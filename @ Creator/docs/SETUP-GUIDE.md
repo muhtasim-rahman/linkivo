@@ -24,7 +24,7 @@ Step-by-step actions only the owner can do. Console menus change over time: if a
 
 1. Cloudflare dashboard > Workers & Pages > `linkivo` > Edit code. Replace everything with the content of `@ Creator/worker/worker.js`, then Deploy.
 2. Open `https://linkivo.programs-turzo.workers.dev/health`: it must return the Worker version (2.2.2 from v2.2.2; it adds `/whoami`, which gives the approximate place of a device in Account > Logged-in devices. Older Workers still work, the place is just empty).
-3. Redeploy the same way whenever a version changes `worker.js` (the AI tells you).
+3. Redeploy the same way whenever a version changes `worker.js` (the AI tells you). Check it: Settings > Testing > Metadata service must say "Online, version X" with the same number as the top of `worker.js` (v2.6.0: 2.6.0); "Outdated" means the new file was not pasted.
 4. Cron triggers (v2.5.0): Worker > Settings > Triggers > Cron Triggers: add what the AI specifies (for example `* * * * *` for background jobs and `0 3 * * *` for the daily purge).
 5. Free plan limits (CPU time, subrequests, requests per day) can return errors under heavy use. If you see Worker errors, tell the AI the message and the time.
 

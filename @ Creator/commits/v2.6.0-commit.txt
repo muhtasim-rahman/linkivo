@@ -1,0 +1,18 @@
+feat(v2.6.0): better titles and thumbnails, Fetch missing details, Preview previous/next, Random back to folder, Settings row fix
+
+- Metadata (Worker 2.6.0): preview-crawler ladder (Facebook, WhatsApp, X, Slack, Telegram, Discord) after a blocked browser fetch; one crawler only after 429 or 5xx; the services that failed in the field test (Jina, Dub, JSONLink, Microlink, AllOrigins) are no longer called from the Worker; login-wall titles are weak; a page with a description but no title gets the start of the description as its name; partial answers are not cached; per-call budget 36 (4 to 10 per URL); guest limit 120 URLs a minute
+- Bug fix: a fetch that read nothing (name built from the URL only) was saved as a normal lookup and made Preview never try again; now nothing is saved for it (app and background cron)
+- App: 3 URLs per Worker call, 120 calls a minute; links the first pass could not read get a second, patient pass (waits for each free service's minute window); skipped services are logged in the engine log
+- Folder menu (folder, favourites, selection): new "Fetch missing details" (reads titles, descriptions, pictures only for links without saved page data); Check links is unchanged (alive or dead only)
+- Preview: Previous and Next link (and Left/Right keys) when opened from a folder, in the folder's own order; Open in new tab is the first button of the action bar; a floating Open in new tab icon at the bottom right; Microlink stays in Preview
+- Random: started from a folder, Back (arrow, phone Back, Back key) returns to that folder, not the Random hub
+- Settings: the Metadata service row no longer squeezes its label to one letter per line on a phone
+- Tests: v260.test.mjs (9), worker.test.mjs rewritten for the ladder (32); version and batch expectations updated
+
+Removed files:
+- none
+
+Owner actions:
+- Paste @ Creator/worker/worker.js (2.6.0) into Cloudflare Workers & Pages > linkivo > Edit code > Deploy (Settings > Testing should then show version 2.6.0)
+- firebase deploy --only hosting; hard reload twice on every device
+- Database rules unchanged

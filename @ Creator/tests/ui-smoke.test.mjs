@@ -237,7 +237,7 @@ test('settings page: sections, controls write prefs, reset restores defaults', a
   router.destroy();
 });
 
-test('worker client + metadata tester: batches of 6, results rendered with engine log', async () => {
+test('worker client + metadata tester: batches of 3, results rendered with engine log', async () => {
   prefs.set('meta.browserFallback', false); // v2.1.3: this test counts Worker calls only; the device-side fallback has its own tests (v213.test.mjs)
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -251,7 +251,7 @@ test('worker client + metadata tester: batches of 6, results rendered with engin
   const map = await fetchMeta(urls);
   assert.equal(map.size, 60);
   const metaCalls = calls.filter((c) => c.body);
-  assert.deepEqual(metaCalls.map((c) => c.body.urls.length), Array(10).fill(6), 'every Worker call gets at most 6 urls (own subrequest budget)');
+  assert.deepEqual(metaCalls.map((c) => c.body.urls.length), Array(20).fill(3), 'every Worker call gets at most 3 urls (v2.6.0: a bigger subrequest share for each)');
   assert.equal((await health()).ok, true);
 
   const { renderTester, SAMPLE_URLS } = await import('../../js/features/settings/metadata-tester.js');

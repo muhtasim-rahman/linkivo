@@ -74,3 +74,12 @@
 
 /* v2.4.2: the stage is the anchor of an embedded floating group (Random Discover). It sits at the bottom right corner of the preview area, above the action bar. */
 .pv-stage { position: relative; }
+
+/* v2.6.0 (owner): Previous / Next link in the header (opened from a folder), the first bar button, the floating Open icon */
+.pv-step { flex: none; } .pv-step:disabled { opacity: 0.35; cursor: default; }
+.pv-step-n { font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: center; }
+@media (max-width: 380px) { .pv-step-n { display: none; } }
+.pv-act-open { color: var(--accent-text); }
+.pv-fab { position: absolute; right: var(--s3); bottom: var(--s3); z-index: 5; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); box-shadow: 0 6px 18px rgb(0 0 0 / 0.28); text-decoration: none; }
+@media (hover: hover) { .pv-fab:hover { filter: brightness(1.08); } }
+.pv-stage.is-full .pv-fab { bottom: calc(var(--s3) + var(--safe-b)); }

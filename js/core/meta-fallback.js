@@ -13,12 +13,14 @@
  *          Pages are never inserted into the DOM: HTML is only scanned with regular expressions for a few meta tags.
  * API: rescueMeta(result, opts) -> Promise<result>        isWeak(result)        ensureBasics(result)        basicFromUrl(url)
  *      faviconFor(url)  parseHtmlMeta(html, baseUrl)  titleOk(title, url)  mergeMeta(base, extra, engine)  PROVIDERS  resetFallbackState()
- *      opts: { enabled(): bool, providers, fetchImpl, now(), deadlineMs, perCallMs }   (all optional; the tests inject fakes)
+ *      opts: { enabled(): bool, providers, fetchImpl, now(), deadlineMs, perCallMs, patientMs, sleep(ms) }   (all optional; the tests inject fakes)
+ *      v2.6.0: login-wall titles are weak; skipped providers are logged; opts.patientMs makes the slow second pass wait for a free minute window.
  */
 import { prefs } from './local-prefs.js';
 import { createRateLimiter } from './rate-limiter.js';
 
-const BLOCK_TITLES = /^(just a moment|attention required|access denied|forbidden|403|429|too many requests|are you a (robot|human)|robot check|security check|please verify|verify you are human|one more step|checking your browser|error|blocked|captcha|cloudflare|ddos protection|pardon our interruption)/i;
+// v2.6.0: a login wall in front of a profile ("Login • Instagram") is not a title
+const BLOCK_TITLES = /^(log ?in|sign ?in|sign ?up|register)(\s*[•|·:\-–—]\s*\S.*)?$|^(just a moment|attention required|access denied|forbidden|403|429|too many requests|are you a (robot|human)|robot check|security check|please verify|verify you are human|one more step|checking your browser|error|blocked|captcha|cloudflare|ddos protection|pardon our interruption)/i;
 const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const clean = (v, max = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -147,8 +149,22 @@ export async function rescueMeta(result, opts = {}) {
     for (const p of providers) {
       if (now() >= deadline) break;
       const s = st(p.id);
-      if (s.until > now() || !dailyOk(p, now())) continue;
-      if (p.perMin) { if (!limiters.has(p.id)) limiters.set(p.id, createRateLimiter({ capacity: p.perMin, perMs: 60000 })); if (limiters.get(p.id).take() > 1500) continue; }
+      // v2.6.0: a skipped provider says so in the log (the owner's field test showed only the Jina line and no way to know why the others were silent)
+      const sleep = opts.sleep || ((ms) => new Promise((res) => setTimeout(res, ms)));   // tests inject a sleep that returns at once
+      if (s.until > now()) {
+        if (opts.patientMs && s.until - now() <= opts.patientMs) await sleep(s.until - now());   // slow second pass: wait for the rest to end
+        else { r.log.push({ engine: 'browser:' + p.id, ok: false, ms: 0, error: 'skipped (resting after failures)' }); continue; }
+      }
+      if (!dailyOk(p, now())) { r.log.push({ engine: 'browser:' + p.id, ok: false, ms: 0, error: 'skipped (daily limit)' }); continue; }
+      if (p.perMin) {
+        if (!limiters.has(p.id)) limiters.set(p.id, createRateLimiter({ capacity: p.perMin, perMs: 60000 }));
+        const wait = limiters.get(p.id).take();
+        if (wait > 1500) {
+          // the fast pass skips (the link goes to the second pass); the patient pass waits for the minute window
+          if (opts.patientMs && wait <= opts.patientMs) await sleep(wait);
+          else { r.log.push({ engine: 'browser:' + p.id, ok: false, ms: 0, error: 'skipped (per-minute limit)' }); continue; }
+        }
+      }
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), opts.perCallMs ?? 4500), t0 = now();
       try {
         countDaily(p, now());

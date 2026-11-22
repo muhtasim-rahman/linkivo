@@ -37,6 +37,9 @@
   .set-sec { scroll-margin-top: var(--s6); }
 }
 .ctl-end { display: flex; align-items: center; gap: var(--s2); }
+/* v2.6.0: a status text next to a button must wrap instead of squeezing the row label (Settings > Testing on a 360px phone) */
+.ctl-end.is-wrap { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.ctl-end.is-wrap > .help, .ctl-end.is-wrap > .mt-ok, .ctl-end.is-wrap > .mt-bad { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
 .row.is-stack { flex-wrap: wrap; }
 .row.is-stack .row-end { width: 100%; justify-content: flex-start; }
 .select { width: auto; min-width: 140px; }

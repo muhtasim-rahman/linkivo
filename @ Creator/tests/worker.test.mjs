@@ -79,21 +79,64 @@ test('chain: direct fetch succeeds, result fields, frameable, favicon fallback, 
   assert.equal(again.cached, true); assert.equal(again.title, 'Hello & welcome');
 });
 
-test('chain: blocked direct fetch retries as preview crawlers, then Jina, then the services, and logs every attempt', async () => {
+test('chain: a blocked direct fetch is retried as every preview crawler in order (the ladder), logs each attempt, and ends partial', async () => {
   T.resetCaches();
   const seen = [];
   const ctx = ctxWith(async (url, init) => {
-    const host = new URL(url).hostname; seen.push([host, (init.headers && init.headers['User-Agent'] || '').split('/')[0]]);
+    const host = new URL(url).hostname; seen.push([host, (init.headers && init.headers['User-Agent'] || '').split(/[\/ ]/)[0]]);
     if (host === 'blocked.test') return new Response('no', { status: 403 });
-    if (host === 'r.jina.ai') return new Response('{"code":200,"data":{"title":"Real page title","description":"A real description","url":"https://blocked.test/page","content":"..."}}', { status: 200 });
-    if (host === 'api.dub.co') return new Response('{}', { status: 500 });
-    throw new Error('unexpected ' + url);
-  });
+    return new Response('{}', { status: 404 });       // the Wayback lookup finds nothing
+  }, 40);
   const r = await T.metaForUrl('https://blocked.test/page', ctx);
-  assert.equal(r.ok, true); assert.equal(r.partial, false); assert.equal(r.engine, 'jina'); assert.equal(r.title, 'Real page title'); assert.equal(r.desc, 'A real description');
-  assert.deepEqual(r.log.map((l) => [l.engine, l.ok]), [['direct', false], ['direct:facebook', false], ['direct:twitterbot', false], ['jina', true]]);
-  assert.deepEqual(seen.map((x) => x[1]), ['Mozilla', 'facebookexternalhit', 'Twitterbot', 'Mozilla']);
-  assert.match(r.log[0].error, /HTTP 403/); assert.equal(r.frameable, null, 'unknown when no headers were seen');
+  assert.equal(r.ok, true); assert.equal(r.partial, true);
+  assert.deepEqual(r.log.slice(0, 7).map((l) => l.engine), ['direct', 'direct:facebook', 'direct:whatsapp', 'direct:twitterbot', 'direct:slack', 'direct:telegram', 'direct:discord']);
+  assert.deepEqual(seen.slice(0, 7).map((x) => x[1]), ['Mozilla', 'facebookexternalhit', 'WhatsApp', 'Twitterbot', 'Slackbot-LinkExpanding', 'TelegramBot', 'Mozilla']);
+  assert.ok(seen.every((x) => x[0] === 'blocked.test' || /archive\.org/.test(x[0])), 'v2.6.0: Jina, Dub, JSONLink, Microlink and AllOrigins are not called from the Worker');
+  assert.match(r.log[0].error, /HTTP 403/);
+});
+
+test('chain (v2.6.0): a site that only answers the WhatsApp crawler is read, and the ladder stops there', async () => {
+  T.resetCaches();
+  const calls = [];
+  const ctx = ctxWith(async (url, init) => { const ua = init.headers['User-Agent']; calls.push(ua.split('/')[0]); return /^WhatsApp/.test(ua) ? htmlRes(GOOD) : new Response('no', { status: 403 }); });
+  const r = await T.metaForUrl('https://wa-only.test/story', ctx);
+  assert.equal(r.engine, 'direct:whatsapp'); assert.equal(r.partial, false); assert.equal(r.title, 'Hello & welcome');
+  assert.deepEqual(calls, ['Mozilla', 'facebookexternalhit', 'WhatsApp']);
+});
+
+test('chain (v2.6.0): after a 429 only ONE crawler is tried (rate limited: more tries make it worse)', async () => {
+  T.resetCaches();
+  const calls = [];
+  const r = await T.metaForUrl('https://busy.test/a', ctxWith(async (url, init) => { calls.push((init.headers['User-Agent'] || '').split('/')[0]); return new Response('slow down', { status: 429 }); }, 40));
+  assert.equal(r.partial, true);
+  assert.ok(calls.filter((c) => c !== 'Mozilla' || true).length <= 3, `made ${calls.length} calls: ${calls.join(',')}`);
+  assert.ok(!r.log.some((l) => l.engine === 'direct:slack' || l.engine === 'direct:discord'));
+});
+
+test('chain (v2.6.0): a login wall (\"Login • Instagram\") is weak: its description is dropped and the name comes from the URL', async () => {
+  T.resetCaches();
+  const wall = '<html><head><title>Login • Instagram</title><meta name="description" content="Welcome back to Instagram. Sign in to check out what your friends have been sharing."></head></html>';
+  const r = await T.metaForUrl('https://www.instagram.com/instagram/', ctxWith(async () => htmlRes(wall), 40));
+  assert.equal(r.partial, true); assert.equal(r.title, '@instagram on Instagram'); assert.ok(!/Sign in/.test(r.desc || ''), 'the wall text is not kept as a description');
+  assert.equal(T.weakTitle('Login • Instagram', new URL('https://www.instagram.com/x/')), true); assert.equal(T.weakTitle('Sign in - Google Accounts', new URL('https://accounts.google.com/')), true);
+  assert.equal(T.weakTitle('Login form patterns for forms', new URL('https://x.test/a')), false, 'only a title that STARTS with login and a short site tail is a wall');
+});
+
+test('chain (v2.6.0): a partial answer is never cached; a good one is', async () => {
+  T.resetCaches();
+  let n = 0;
+  const bad = () => ctxWith(async () => { n++; return new Response('no', { status: 403 }); }, 40);
+  await T.metaForUrl('https://flaky.test/a', bad()); const first = n; await T.metaForUrl('https://flaky.test/a', bad());
+  assert.ok(n > first, 'the second ask tried again');
+  let g = 0; const good = () => ctxWith(async () => { g++; return htmlRes(GOOD); }, 40);
+  await T.metaForUrl('https://good.test/a', good()); const one = g; const again = await T.metaForUrl('https://good.test/a', good());
+  assert.equal(g, one, 'a good answer comes from the cache'); assert.equal(again.cached, true);
+});
+
+test('chain (v2.6.0): a page with a description but no usable title gets the start of the description as its name', async () => {
+  T.resetCaches();
+  const r = await T.metaForUrl('https://www.cloudflare.com/', ctxWith(async () => htmlRes('<html><head><meta name="description" content="Welcome to Cloudflare - Powering the next generation of applications"><meta property="og:image" content="/preview.png"></head></html>'), 40));
+  assert.equal(r.partial, true); assert.equal(r.title, 'Welcome to Cloudflare - Powering the next generation of applications'); assert.equal(r.image, 'https://www.cloudflare.com/preview.png');
 });
 
 test('chain: the preview-crawler retry rescues a site that blocks the browser User-Agent', async () => {
@@ -110,7 +153,7 @@ test('chain: social sites skip the browser attempt; when nothing can be read the
   assert.equal(r.ok, true); assert.equal(r.partial, true); assert.equal(r.engine, 'derived'); assert.equal(r.title, '@instagram on Instagram'); assert.equal(r.site, 'Instagram');
   assert.match(r.favicon, /google\.com\/s2\/favicons\?domain=instagram\.com/);
   assert.ok(!r.log.some((l) => l.engine === 'direct'), 'no browser-UA attempt on a login-wall site');
-  assert.deepEqual(r.log.slice(0, 2).map((l) => l.engine), ['direct:facebook', 'direct:twitterbot']);
+  assert.deepEqual(r.log.slice(0, 2).map((l) => l.engine), ['direct:facebook', 'direct:whatsapp']);
 });
 
 test('chain: a weak title ("Reddit") is replaced by the one built from the URL, and a dead page or unknown domain is ok:false', async () => {
@@ -125,24 +168,19 @@ test('chain: a weak title ("Reddit") is replaced by the one built from the URL, 
 
 test('chain: a weak first answer is completed from later engines (image from one, title from another)', async () => {
   T.resetCaches();
-  const ctx = ctxWith(async (url) => {
-    const host = new URL(url).hostname;
-    if (host === 'shop.test') return htmlRes('<html><head><meta property="og:image" content="/p.png"><title>Shop</title></head></html>');
-    if (host === 'r.jina.ai') return new Response('{"data":{"title":"Blue Mug - Shop","description":"A mug"}}');
-    throw new Error('unexpected');
-  });
+  const ctx = ctxWith(async (url, init) => {
+    if (/facebookexternalhit/.test(init.headers['User-Agent'])) return htmlRes('<html><head><title>Blue Mug - Shop</title><meta name="description" content="A mug"></head></html>');
+    return htmlRes('<html><head><meta property="og:image" content="/p.png"><title>Shop</title></head></html>');
+  }, 40);
   const r = await T.metaForUrl('https://shop.test/items/blue-mug', ctx);
   assert.equal(r.title, 'Blue Mug - Shop'); assert.equal(r.image, 'https://shop.test/p.png'); assert.equal(r.desc, 'A mug'); assert.equal(r.partial, false);
 });
 
-test('circuit breaker: a service that fails 3 times in a row is skipped for a while, "no data" answers do not count', async () => {
+test('chain (v2.6.0): the services that failed in the field test are not called from the Worker any more', async () => {
   T.resetCaches();
-  let jinaCalls = 0;
-  const ctx = () => ctxWith(async (url) => { if (url.includes('r.jina.ai')) { jinaCalls++; return new Response('x', { status: 500 }); } return new Response('no', { status: 403 }); });
-  for (let i = 0; i < 4; i++) await T.metaForUrl(`https://breaker${i}.test/`, ctx());
-  assert.equal(jinaCalls, 3, 'the fourth URL did not call the cooling service');
-  const r = await T.metaForUrl('https://breaker9.test/', ctx());
-  assert.ok(r.log.some((l) => l.engine === 'jina' && /cooling down/.test(l.error)));
+  const hosts = new Set();
+  for (let i = 0; i < 3; i++) await T.metaForUrl(`https://nofree${i}.test/`, ctxWith(async (url) => { hosts.add(new URL(url).hostname); return new Response('no', { status: 403 }); }, 40));
+  for (const h of ['r.jina.ai', 'api.dub.co', 'jsonlink.io', 'api.microlink.io', 'api.allorigins.win']) assert.ok(!hosts.has(h), `${h} must not be called from the Worker`);
 });
 
 test('derive and weak titles: names built from URLs', () => {
@@ -272,7 +310,7 @@ const call = (r, fetchImpl = async () => htmlRes(GOOD)) => T.route(r, {}, { fetc
 
 test('routes: health, CORS allow-list, preflight, unknown path and method', async () => {
   T.resetCaches();
-  const h = await call(req('/health')); assert.equal(h.status, 200); const hb = await h.json(); assert.equal(hb.ok, true); assert.equal(hb.version, '2.5.4'); assert.deepEqual(hb.security, { pepper: false, serviceAccount: false });
+  const h = await call(req('/health')); assert.equal(h.status, 200); const hb = await h.json(); assert.equal(hb.ok, true); assert.equal(hb.version, '2.6.0'); assert.deepEqual(hb.security, { pepper: false, serviceAccount: false });
   assert.equal(h.headers.get('access-control-allow-origin'), 'https://linkivo.web.app'); assert.equal(h.headers.get('cache-control'), 'no-store');
   assert.equal((await call(req('/health', { origin: 'http://localhost:5000' }))).headers.get('access-control-allow-origin'), 'http://localhost:5000');
   const evil = await call(req('/health', { origin: 'https://evil.example' })); assert.equal(evil.status, 403); assert.equal(evil.headers.get('access-control-allow-origin'), null);
@@ -311,7 +349,7 @@ test('POST /meta with an account token allows 25 URLs; a bad token is refused', 
   assert.equal(typeof handler.fetch, 'function'); assert.equal(typeof handler.scheduled, 'function');   // v2.5.0: the cron
 });
 
-test('25 URLs that all need fallbacks stay inside the budget (30 per call, a fair slice per URL)', async () => {
+test('25 URLs that all need fallbacks stay inside the budget (36 per call, a fair slice per URL)', async () => {
   T.resetCaches();
   let n = 0;
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -320,7 +358,7 @@ test('25 URLs that all need fallbacks stay inside the budget (30 per call, a fai
   const token = await makeToken({ key: privateKey });
   const res = await call(req('/meta', { method: 'POST', body: { urls: Array.from({ length: 25 }, (_, i) => `https://worst${i}.test/`) }, headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': '8.8.4.4' } }), fetchImpl);
   const b = await res.json();
-  assert.equal(res.status, 200); assert.ok(n <= 30, `made ${n} subrequests`); assert.ok(b.budget.used <= 30); assert.equal(b.budget.max, 30);
-  assert.ok(b.results.every((r) => r.ok === true && r.partial === true), 'every URL still gets a usable partial answer'); assert.ok(b.results.every((r) => r.log.filter((l) => !/budget/.test(l.error || '')).length <= 3), 'each URL stays inside its own slice');
+  assert.equal(res.status, 200); assert.ok(n <= 36, `made ${n} subrequests`); assert.ok(b.budget.used <= 36); assert.equal(b.budget.max, 36);
+  assert.ok(b.results.every((r) => r.ok === true && r.partial === true), 'every URL still gets a usable partial answer'); assert.ok(b.results.every((r) => r.log.filter((l) => !/budget/.test(l.error || '')).length <= 4), 'each URL stays inside its own slice');
   assert.ok(b.results.some((r) => r.log.some((l) => /budget/.test(l.error || ''))), 'URLs report the budget');
 });

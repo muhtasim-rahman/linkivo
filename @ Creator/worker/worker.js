@@ -1,26 +1,29 @@
 /**
- * Linkivo Worker  (v2.2.2)  -  one Cloudflare Worker, free plan, paste this whole file into Workers & Pages > linkivo > Edit code.
+ * Linkivo Worker  (v2.6.0)  -  one Cloudflare Worker, free plan, paste this whole file into Workers & Pages > linkivo > Edit code.
  *
  * Routes in this version
  *   GET  /health   status and version
  *   GET  /whoami   (v2.2.2) where this request comes from, for the "Logged-in devices" list: approximate city, region and country from Cloudflare's own
  *                  request data (no outside service), the time zone and the IP address with its last part hidden. Nothing is stored by the Worker.
  *   POST /check    v2.3.0: is a link alive? Body: { "urls": [ up to 10 ] } -> results [{ url, state: ok|dead|unsure|invalid, status, ms, finalUrl?, note? }]. HEAD then GET; a made-up domain is found with a DNS lookup.
- *   POST /meta     batch metadata. Body: { "urls": ["https://..."], "shot": false }. The app sends 6 URLs per call (accounts may send 25, guests 10).
+ *   POST /meta     batch metadata. Body: { "urls": ["https://..."], "shot": false }. The app sends 3 URLs per call since 2.6.0 (accounts may send 25, guests 10).
  *
  * What /meta does for each URL. Every attempt is logged; the first engine that returns a REAL title wins, weaker answers are kept and
  * completed from later engines (image from one, description from another):
  *   1. site handler (oEmbed) for YouTube, Vimeo, X, Reddit, TikTok, Spotify, SoundCloud
- *   2. direct fetch with a browser User-Agent; when the site blocks it (403, 429, 503, a captcha page) the same fetch is repeated as the
- *      link-preview crawlers of Facebook and X, which most sites (news, social, shops) answer with full Open Graph tags
- *   3. Jina Reader (renders the page like a browser), then the fallback services in FALLBACKS, then the Wayback Machine snapshot
+ *   2. direct fetch with a browser User-Agent; when the site blocks it (401, 403, a captcha or login page, no usable tags) the same fetch is
+ *      repeated as the link-preview crawlers, one after the other: Facebook, WhatsApp, X, Slack, Telegram, Discord (the "ladder", 2.6.0). Sites
+ *      answer these with full Open Graph tags because that is how a link preview in a chat app works. After a 429 or a 5xx only ONE crawler is tried.
+ *   3. the Wayback Machine snapshot. (2.6.0: Jina, Dub, JSONLink, Microlink and AllOrigins are no longer called from here, see the note at FALLBACKS.
+ *      The real test of 2026-11-21 showed them answering 429, HTML or 403 for every link, because the Worker's address is shared. The app asks
+ *      Jina and the others from the user's own browser instead, which worked.)
  *   4. nothing worked but the site is alive: a PARTIAL result built from the URL itself (title from the path, site name, favicon), so every
  *      link can be stored with a decent name. Only dead pages (404, 410) and unknown domains come back ok:false.
  * Third-party services that fail 3 times in a row are skipped for 5 minutes (circuit breaker) so they stop eating the subrequest budget.
  * The answer also carries `frameable` (can the page be shown in an iframe?) and, on request, a screenshot URL.
  *
  * Free-plan limits (verified 2026-10-22 on developers.cloudflare.com/workers/platform/limits): 100,000 requests/day, 10 ms CPU per
- * request, 50 subrequests per request. Budget: 30 per call, split fairly between the URLs of the call (a URL never uses more than 6).
+ * request, 50 subrequests per request. Budget: 36 per call, split fairly between the URLs of the call (a URL never uses more than 10, never fewer than 4).
  *
  *   POST /pin/set /pin/verify /pin/change /pin/reset, /lock/config /lock /lock/extend   v2.5.0: PIN, unlock sessions, auto-lock (token required, never in guests)
  *   POST /account/summary /account/delete /account/reactivate                           v2.5.0: account lifecycle (delete = marked, purged after 15 days by the cron)
@@ -30,6 +33,9 @@
  * Secrets (Cloudflare > Settings > Variables and Secrets, type Secret; never in this file): PIN_PEPPER (long random string), FIREBASE_SERVICE_ACCOUNT (the service-account JSON), IMGBB_KEY (v2.4.3).
  * Nothing in this file is secret; the Firebase project id below is public.
  */
+// 2.6.0: metadata chain rebuilt from the owner's real test (25 URLs): crawler ladder (Facebook, WhatsApp, X, Slack, Telegram, Discord), the dead services left out of the chain,
+//        login-wall titles ("Login • Instagram") count as weak, a partial answer is no longer cached, the cron no longer marks a link as looked up when nothing real was read,
+//        a title is taken from the description when the page has none. /check, the PIN routes and the account routes are unchanged.
 // 2.5.4: auto lock allows 120 seconds and uses it as the default; the default vault code symbol is % (owner). Nothing else changed.
 // 2.5.0: PIN and unlock sessions (/pin/*, /lock*), account deletion and recovery (/account/*), background enrichment (/jobs/*) and the cron (scheduled). They need the secrets PIN_PEPPER and
 //        FIREBASE_SERVICE_ACCOUNT; without them those routes answer 503 not_configured and /meta, /check, /whoami, /img work as before.
@@ -37,7 +43,7 @@
 // 2.2.2: adds GET /whoami (device location for the Account page). /meta is unchanged, so the app still accepts a 2.1.3 Worker and simply shows no location.
 // 2.1.3: version bump only, no behavior change. The app now compares this number with the one it expects and warns in Settings > App when the
 // deployed Worker is older (the owner's test run in v2.1.2 showed the OLD engine list, so the new worker.js had not been pasted).
-const VERSION = '2.5.4';
+const VERSION = '2.6.0';
 
 const CONFIG = {
   firebaseProject: 'linkivo',
@@ -53,19 +59,24 @@ const CONFIG = {
   fallbackTimeoutMs: 4000,
   jinaTimeoutMs: 9000,           // Jina renders the page in a browser, so it needs longer than a plain service
   maxRedirects: 5,
-  subrequestBudget: 30,          // free plan allows 50 per invocation; v2.1.0 used 45 and still hit the runtime error on 25-URL calls, so keep a wide margin
+  subrequestBudget: 36,          // free plan allows 50 per invocation; v2.1.0 used 45 and still hit the runtime error on 25-URL calls, so keep a wide margin (2.6.0: 36 for 3 URLs per call = 12 each)
   checkMax: 10, checkTimeoutMs: 6000,   // v2.3.0 /check: at most 10 links per call, 6 s each
-  perUrlMax: 6, perUrlMin: 3,    // a URL never uses more than perUrlMax subrequests; with many URLs in one call each gets at least perUrlMin
+  perUrlMax: 10, perUrlMin: 4,    // a URL never uses more than perUrlMax subrequests; with many URLs in one call each gets at least perUrlMin
   poolSize: 6,                   // simultaneous connections per invocation
   cacheTtlMs: 10 * 60 * 1000,
   cacheMax: 300,
-  limits: { account: { capacity: 400, perMs: 60000 }, guest: { capacity: 60, perMs: 60000 }, ipAll: { capacity: 800, perMs: 60000 } }
+  limits: { account: { capacity: 400, perMs: 60000 }, guest: { capacity: 120, perMs: 60000 }, ipAll: { capacity: 800, perMs: 60000 } }
 };
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Linkivo/2.1';
 // Link-preview crawlers: sites that block ordinary servers still answer these with Open Graph tags (that is what a link preview is).
 const UA_FACEBOOK = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
 const UA_TWITTER = 'Twitterbot/1.0';
+// 2.6.0: the other chat apps' preview crawlers. Many sites decide by User-Agent only, and sites that render for people with JavaScript still send Open Graph tags to these.
+const UA_WHATSAPP = 'WhatsApp/2.24.6.77 A';
+const UA_SLACK = 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)';
+const UA_TELEGRAM = 'TelegramBot (like TwitterBot)';
+const UA_DISCORD = 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)';
 const ALLOWED_PORTS = new Set(['', '80', '443', '8080', '8443']);
 // Sites whose browser view is a login wall: the browser-UA attempt is pointless, go straight to the preview crawlers.
 const SOCIAL_HOSTS = ['linkedin.com', 'facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'threads.net', 'threads.com'];
@@ -358,7 +369,11 @@ function oembedStep(h) {
 const DIRECT_STEPS = [
   { id: 'direct', direct: true, run: (u, ctx) => engineDirect(u, ctx, BROWSER_UA) },
   { id: 'direct:facebook', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_FACEBOOK) },
-  { id: 'direct:twitterbot', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_TWITTER) }
+  { id: 'direct:whatsapp', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_WHATSAPP) },
+  { id: 'direct:twitterbot', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_TWITTER) },
+  { id: 'direct:slack', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_SLACK) },
+  { id: 'direct:telegram', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_TELEGRAM) },
+  { id: 'direct:discord', direct: true, retry: true, run: (u, ctx) => engineDirect(u, ctx, UA_DISCORD) }
 ];
 
 /* ------------------------------------------------------------------------------------------------------------- third-party services (ordered by usefulness; edit here) */
@@ -409,7 +424,9 @@ const WAYBACK = { id: 'wayback', service: true, async run(u, ctx) {
   return { ...p, frameable: null, archived: true, finalUrl: u.href };
 } };
 
-const FALLBACKS = [
+// ! 2.6.0: SERVICES_PAUSED is NOT used any more (kept so the code is not lost; the owner's field test of 2026-11-21 showed every one of them failing from the Worker:
+// ! Jina 429, Dub answered an HTML page, JSONLink 403, Microlink 429, AllOrigins timeout, because all Workers share a few addresses). The app calls Jina and the rest from the browser (core/meta-fallback.js).
+const SERVICES_PAUSED = [
   JINA,
   // Dub.co public metatags endpoint (GET /metatags?url=, no key; documented at dub.co/docs). Free limit not documented [verify].
   jsonFallback('dub', (u) => `https://api.dub.co/metatags?url=${encodeURIComponent(u.href)}`, (j) => ({ title: j.title, desc: j.description, image: j.image })),
@@ -417,7 +434,7 @@ const FALLBACKS = [
   jsonFallback('jsonlink', (u) => `https://jsonlink.io/api/extract?url=${encodeURIComponent(u.href)}`, (j) => ({ title: j.title, desc: j.description, image: Array.isArray(j.images) ? j.images[0] : '', favicon: j.favicon, site: j.sitename, author: j.author })),
   // Microlink: the free plan is very small (about 50 requests a day [verify]).
   jsonFallback('microlink', (u) => `https://api.microlink.io?url=${encodeURIComponent(u.href)}`, (j) => (j.status === 'success' && j.data ? { title: j.data.title, desc: j.data.description, image: j.data.image && j.data.image.url, favicon: j.data.logo && j.data.logo.url, site: j.data.publisher, author: j.data.author, lang: j.data.lang } : null)),
-  WAYBACK,
+  // (WAYBACK moved to FALLBACKS below)
   // AllOrigins returns the raw page, so it is parsed like a direct fetch. It timed out on every call in the v2.1.0 field test: last resort.
   { id: 'allorigins', service: true, async run(u, ctx) {
     if (!ctx.budget.spend()) throw err('subrequest budget used up', { budget: true });
@@ -428,6 +445,8 @@ const FALLBACKS = [
     return { ...p, frameable: null, finalUrl: u.href };
   } }
 ];
+/** The services the chain really uses after the crawler ladder: only the Wayback Machine (the one that answered in the field test, for news.ycombinator.com). */
+const FALLBACKS = [WAYBACK];
 
 /* ------------------------------------------------------------------------------------------------------------- names built from the URL itself */
 function slugTitle(seg) {
@@ -457,9 +476,11 @@ function deriveFromUrl(u) {
 
 const GENERIC_TITLE = /^(reddit|x|twitter|facebook|instagram|linkedin|log in|login|sign in|sign up|home|homepage|welcome|untitled|loading\.{0,3}|just a moment\.{0,3}|attention required.*|access denied|403 forbidden|404( not found)?|not found|page not found|error|robot check|post on x|captcha|enable javascript.*)$/i;
 /** A title that says nothing about the page: too short, a login or error page, or only the site name on a deep link. */
+// 2.6.0: a login wall in front of a profile or post: "Login • Instagram", "Sign in - Google Accounts". Seen in the owner's field test (Instagram).
+const LOGIN_TITLE = /^(log ?in|sign ?in|sign ?up|register|create an account)(\s*[•|·:\-–—]\s*\S.*)?$/i;
 function weakTitle(title, u) {
   const t = String(title || '').trim();
-  if (t.length < 3 || GENERIC_TITLE.test(t)) return true;
+  if (t.length < 3 || GENERIC_TITLE.test(t) || LOGIN_TITLE.test(t)) return true;
   return t.toLowerCase() === prettyHost(u.hostname).toLowerCase() && u.pathname.length > 1;
 }
 
@@ -487,6 +508,14 @@ function fill(base, extra) {
   if (!out.finalUrl && extra.finalUrl) out.finalUrl = extra.finalUrl;
   return out;
 }
+/** 2.6.0: the title of a partial answer. The path words win; when there are none (the title would be only the site name) the start of the page's own description is better (cloudflare.com in the field test). */
+function partialTitle(derived, data, u) {
+  const host = u.hostname.replace(/^www\./, '').toLowerCase(), t = String(derived.title || '').trim();
+  const bare = !t || t.toLowerCase() === host || t.toLowerCase() === String(derived.site || '').toLowerCase();
+  const desc = clean(data && data.desc, 160);
+  if (bare && desc.length >= 12) { const cut = desc.length > 80 ? desc.slice(0, 80).replace(/\s+\S*$/, '') + '...' : desc; return cut; }
+  return t || (data && data.title) || '';
+}
 const FINAL_ERROR = /^HTTP (404|410|530)$/; // the page is gone or the domain does not exist: other engines can not help
 
 async function metaForUrl(input, ctx, opts = {}) {
@@ -507,10 +536,11 @@ async function metaForUrl(input, ctx, opts = {}) {
   if (handler) steps.push(oembedStep(handler));
   steps.push(...DIRECT_STEPS.filter((d) => !(social && d.id === 'direct')), ...FALLBACKS);
 
-  let best = null, bestEngine = '', directBlocked = false, finalError = '';
+  let best = null, bestEngine = '', directBlocked = false, finalError = '', slow = 0;   // slow: how many direct tries ended in 429 or 5xx
   for (const step of steps) {
     if (c.budget.left() <= 0) { log.push({ engine: step.id, ok: false, error: 'subrequest budget used up' }); break; }
     if (step.retry && !directBlocked && !social) continue;  // preview-crawler retries only after a blocked browser fetch, never after a plain 404
+    if (step.retry && slow >= 2) continue;                   // 2.6.0: rate-limited or down (429, 5xx): one crawler was enough, more tries only make it worse
     if (step.service && cooling(step.id)) { log.push({ engine: step.id, ok: false, ms: 0, error: 'skipped (cooling down after repeated failures)' }); continue; }
     const s = nowMs();
     try {
@@ -520,12 +550,13 @@ async function metaForUrl(input, ctx, opts = {}) {
       const good = !weakTitle(d.title, u) && !!(d.title || d.image);
       if (!best) { best = d; bestEngine = step.id; } else if (good && weakTitle(best.title, u)) { best = fill(d, best); bestEngine = step.id; } else best = fill(best, d);
       if (good) break;
+      if (step.direct) directBlocked = true;   // 2.6.0: the page answered but with nothing real (login wall, empty shell): the crawler ladder is worth trying too
     } catch (e) {
       if (step.service) noteService(step.id, e);
       const msg = shortErr(e);
       log.push({ engine: step.id, ok: false, ms: nowMs() - s, error: msg });
       if (msg === 'blocked target') return { ...base, error: 'blocked target', ms: nowMs() - t0 }; // a redirect led to a private address: stop everything
-      if (step.direct) { directBlocked = true; if (FINAL_ERROR.test(msg)) { finalError = msg; break; } }
+      if (step.direct) { directBlocked = true; if (FINAL_ERROR.test(msg)) { finalError = msg; break; } if (/^HTTP (429|5\d\d)$/.test(msg)) slow++; }
     }
   }
 
@@ -536,10 +567,12 @@ async function metaForUrl(input, ctx, opts = {}) {
   }
   // Nothing readable, but the site is alive: a partial result keeps the link usable (title from the path, site name, favicon).
   const partial = !best || weakTitle(best.title, u);
-  const data = best || { type: 'website', frameable: null };
+  // 2.6.0: a login wall's description and picture say nothing about the page ("Welcome back to Instagram. Sign in ..."): they are dropped, the name from the URL stays.
+  const wall = !!best && LOGIN_TITLE.test(String(best.title || '').trim());
+  const data = best && !wall ? best : { type: 'website', frameable: null, finalUrl: best && best.finalUrl };
   const result = {
     url: input, ok: true, partial,
-    title: clean(partial ? (derived.title || data.title) : data.title, 300), desc: clean(data.desc, 1000), kw: clean(data.kw, 200), lang: data.lang || '',
+    title: clean(partial ? partialTitle(derived, data, u) : data.title, 300), desc: clean(data.desc, 1000), kw: clean(data.kw, 200), lang: data.lang || '',
     author: clean(data.author, 100), site: clean(data.site || derived.site, 100), published: clean(data.published, 40),
     canonical: data.canonical || '', favicon: absolute(data.favicon, u.href) || `https://www.google.com/s2/favicons?domain=${host}&sz=64`,
     image: absolute(data.image, u.href), video: absolute(data.video, u.href), type: data.type || 'website',
@@ -547,8 +580,10 @@ async function metaForUrl(input, ctx, opts = {}) {
     frameable: data.frameable === undefined ? null : data.frameable, engine: bestEngine || 'derived', finalUrl: data.finalUrl || u.href, log, ms: nowMs() - t0
   };
   if (opts.shot) result.shot = `https://s.wordpress.com/mshots/v1/${encodeURIComponent(result.finalUrl)}?w=1200&h=800`;
-  resultCache.set(u.href, { t: nowMs(), result });
-  if (resultCache.size > CONFIG.cacheMax) resultCache.delete(resultCache.keys().next().value);
+  if (!partial) {   // 2.6.0: a partial answer is never cached, so the next ask (maybe with a free service or a calmer site) can do better
+    resultCache.set(u.href, { t: nowMs(), result });
+    if (resultCache.size > CONFIG.cacheMax) resultCache.delete(resultCache.keys().next().value);
+  }
   return result;
 }
 
@@ -971,6 +1006,7 @@ async function runJobs(sec, ctx, now = nowMs()) {
         if (!link || link.del || !link.url) { failed++; continue; }
         const r = await metaForUrl(link.url, { fetch: sec.fetch, budget: childBudget(sec.budget, 4), perUrl: 4 }).catch(() => null);
         if (!r || !r.ok) { failed++; continue; }
+        if (r.partial && !r.image && !r.desc && !r.video) { failed++; continue; }   // 2.6.0: nothing real was read: the link is NOT marked as looked up, so the app tries again when it is opened
         const patch = jobPatch(link, r);
         if (patch) { for (const [k, v] of Object.entries(patch)) up[`links/${uid}/${lid}/${k}`] = v; up[`links/${uid}/${lid}/up`] = now; }   // `up` makes every device's delta sync pick the change up
         for (const [k, v] of Object.entries({ ...jobExtras(r), checkedAt: now })) up[`linkMeta/${uid}/${lid}/${k}`] = v;

@@ -11,6 +11,8 @@
  *          v2.3.2 (owner): the bar is icons only on every screen size; from 600px wide it also has Read later and Refresh data (Microlink first); the three-dot
  *          menu gets Microlink and thum.io on/off lines; a slim "Data Fetching (SERVICE)" strip shows while details are being loaded; opening a link starts
  *          the fetch by itself; the Details tab updates live (points); the card has a fixed, sensible height and its two columns scroll on their own.
+ *          v2.6.0 (owner): from a folder the header gets Previous and Next link (the folder's own order, preview-queue.js; Left and Right arrow keys too); Open in new tab is the
+ *          first button of the action bar; a floating Open in new tab icon sits at the bottom right of the preview area.
  * Page module: mount(container, ctx)
  * v2.4.2: `embedded.float()` returns one element placed at the bottom right corner of the preview area, above the action bar (Random's Random / Filters /
  *         Settings group). `embedded.bar()` should return nothing now: more buttons made the action bar wrap to two lines.
@@ -33,6 +35,7 @@ import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relate
 import { buildPanel } from './preview-tabs.js';
 import { ensureMeta, fetchStatus } from './preview-meta.js';   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
 import { setInRandom } from './preview-ctx.js';
+import { neighbours } from './preview-queue.js';   // v2.6.0
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { shotQuota, isAdminView } from '../../core/admin.js';
 
@@ -76,9 +79,32 @@ export async function mount(container, ctx) {
   const offFetch = fetchStatus.subscribe(paintFetch);
   stage.append(tabsEl, panel);
   if (emb && emb.float) { try { stage.appendChild(emb.float()); } catch { /* optional */ } }   // v2.4.2: Random's floating group, bottom right of the preview area
+  // v2.6.0 (owner): the normal Preview also gets one floating icon in the bottom right corner of the preview area: Open in new tab, always in reach on top of any page
+  let fab = null;
+  function paintFab() {
+    const l = link(); if (!l || emb) return;
+    const href = safeHref(l.url);
+    if (!fab) { fab = h('a', { class: 'pv-fab', target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 })); stage.appendChild(fab); }
+    fab.setAttribute('href', href);
+  }
   const detachTabs = attachScrollRow(tabsEl, { arrows: false });
 
   // ---- header ------------------------------------------------------------------------------------------------------
+  // v2.6.0 (owner): opened from a folder, the Preview can step to the folder's previous and next link, in the order the folder showed them.
+  // The entry is REPLACED (not pushed), so Back still leaves for the folder in one step, whatever number of links were stepped through.
+  const around = () => (emb ? null : neighbours(lid, ctx.from, (id) => { const x = engine.getLink(id); return !!x && !x.del; }));
+  const stepTo = (id) => { if (id) router.navigate(`/link/${encodeURIComponent(id)}`, { replace: true, from: ctx.from }); };
+  function stepButtons() {
+    const n = around(); if (!n) return [];
+    const b = (ic, label, id) => h('button', { type: 'button', class: 'btn-icon pv-step', 'aria-label': label, 'data-tip': label, disabled: id ? null : '', on: { click: () => stepTo(id) } }, icon(ic, { size: 22 }));
+    return [b('chevron-left', 'Previous link', n.prev), h('span', { class: 'pv-step-n', 'aria-label': `Link ${n.index} of ${n.total}`, text: `${n.index}/${n.total}` }), b('chevron-right', 'Next link', n.next)];
+  }
+  const onKey = (e) => {   // Left and Right arrow step too (not while typing, not with a modifier key)
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    const t = e.target; if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''))) return;
+    const n = around(); if (n) stepTo(e.key === 'ArrowLeft' ? n.prev : n.next);
+  };
+  document.addEventListener('keydown', onKey);
   const fsBtn = h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Fullscreen', 'data-tip': 'Fullscreen', on: { click: toggleFull } }, icon('expand', { size: 20 }));
   function paintHead() {
     const l = link(); if (!l) return;
@@ -88,7 +114,7 @@ export async function mount(container, ctx) {
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back', 'data-tip': 'Back', on: { click: back } }, icon('arrow-left', { size: 22 })),
       fav,
       h('div', { class: 'pv-id' }, h('h1', { class: 'pv-title', text: linkTitle(l) }), h('p', { class: 'pv-url', text: l.url })),
-      h('div', { class: 'pv-head-actions' }, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row
+      h('div', { class: 'pv-head-actions' }, ...stepButtons(), fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
     document.title = `${linkTitle(l)} | Linkivo`;
   }
 
@@ -117,9 +143,10 @@ export async function mount(container, ctx) {
       if (!wide) items.unshift({ label: 'Refresh data', icon: 'refresh', onSelect: () => load(true) }, { separator: true });
       more._m = openMenu(more, tidy([...items, { separator: true }, ...svc]));
     });
-    const open = h('a', { class: 'pv-act', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
-    bar.replaceChildren(b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), b('thumb-up', 'Point up', () => bulk.like(engine, [lid])), b('thumb-down', 'Point down', () => bulk.dislike(engine, [lid])),
-      b('copy', 'Copy link', () => copyText(l.url, 'Link copied.')), open,
+    const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
+    // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
+    bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), b('thumb-up', 'Point up', () => bulk.like(engine, [lid])), b('thumb-down', 'Point down', () => bulk.dislike(engine, [lid])),
+      b('copy', 'Copy link', () => copyText(l.url, 'Link copied.')),
       b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('refresh', 'Refresh data', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
@@ -179,11 +206,11 @@ export async function mount(container, ctx) {
   }
 
   // ---- first paint ------------------------------------------------------------------------------------------------------------------------------
-  paintHead(); paintBar(); paintSide();
+  paintHead(); paintBar(); paintSide(); paintFab();
   choose(firstTab(avail()), false);
   recordOpen(link(), emb ? emb.src : 'preview');   // v2.4.1: every preview is one History entry (repeats within seconds count once)
   const off = engine.subscribe((e) => { if (e.type === 'change' && (e.links || []).includes(lid)) { if (!link() || link().del) { if (emb && emb.onGone) emb.onGone(); else back(); return; } paintHead(); paintBar(); if (tab === 'details') panelNode?.update?.({ link: link(), meta }); } });   // v2.3.2: points and flags update live in Details
   load();
 
-  return () => { disposed = true; setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+  return () => { disposed = true; document.removeEventListener('keydown', onKey); setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

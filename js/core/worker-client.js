@@ -5,7 +5,8 @@
  *          v2.1.3: results that are weak (Worker failed, or only a title guessed from the URL) are rescued on this device by
  *          core/meta-fallback.js, so every link ends with at least a title and a favicon. The Worker is still asked first.
  * v2.2.2: whoami() -> { ip (hidden end), city, region, cc, tz } | null   (Worker route /whoami, used for the device list; null when the Worker is older or offline)
- * API: setTokenProvider(fn)   health() -> { ok, version, ms }   fetchMeta(urls, { onBatch }) -> Map<url, result>   META_BATCH
+ * v2.6.0: fetchMeta(urls, { onBatch, patient }): `patient` is the slow second pass for links the first pass could not read (see import-job.js).
+ * API: setTokenProvider(fn)   health() -> { ok, version, ms }   fetchMeta(urls, { onBatch, patient }) -> Map<url, result>   META_BATCH
  *      EXPECTED_WORKER  isWorkerOutdated(version) -> boolean   (the app knows which Worker version it was built for)
  *   A meta result: { url, ok, title, desc, kw, lang, author, site, canonical, favicon, image, video, type, frameable,
  *                    engine, log:[{engine, ok, ms, error?}], ms, error? }
@@ -18,13 +19,14 @@ import { log } from './logger.js';
 import { rescueMeta, isWeak } from './meta-fallback.js';
 
 // 6 per call (v2.1.2): every Worker call has its own budget of 50 subrequests; 25 URLs in one call starved each other and many came back empty.
-export const META_BATCH = 6;
+// v2.6.0: 3 per call. The Worker gives every URL a bigger share of its 36 subrequests (12 instead of 5), so the crawler ladder can run to its end, and a call needs less CPU (free plan: 10 ms).
+export const META_BATCH = 3;
 /** The Worker version this app build expects. A lower number means the owner has not pasted the newest worker.js yet. */
-export const EXPECTED_WORKER = '2.5.4';   // v2.5.4: auto lock allows 120 s (default). Before: 2.5.2   // v2.5.1: one Auto lock setting (`away`) and the re-delete block arrived in Worker 2.5.1. v2.5.0: PIN, sessions, account and cron routes arrived in Worker 2.5.0 (2.3.0 added /check)
+export const EXPECTED_WORKER = '2.6.0';   // v2.6.0: crawler ladder, dead services left out of the chain, login-wall titles. Before: '2.5.4'   // v2.5.4: auto lock allows 120 s (default). Before: 2.5.2   // v2.5.1: one Auto lock setting (`away`) and the re-delete block arrived in Worker 2.5.1. v2.5.0: PIN, sessions, account and cron routes arrived in Worker 2.5.0 (2.3.0 added /check)
 const vnum = (v) => String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
 export function isWorkerOutdated(version) { const a = vnum(version), b = vnum(EXPECTED_WORKER); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); } return false; }
 let tokenProvider = async () => null;
-const limiter = createRateLimiter({ capacity: 40, perMs: 60000 });
+const limiter = createRateLimiter({ capacity: 120, perMs: 60000 });   // v2.6.0: 3 URLs per call means three times as many calls (the Worker's own per-account limit counts URLs: 400 a minute)
 /** v2.2.2: where this device appears to be (approximate, from the Worker). Never throws: no answer is just null. */
 export async function whoami() { try { const { data } = await call('/whoami', { method: 'GET', timeout: 5000 }); return data && data.ok ? data : null; } catch { return null; } }
 /** v2.4.3: profile photo. Returns { url, deleteUrl } or throws an Error whose message is a short code ('not_configured', 'rate_limited', 'too_large' ...). */
@@ -67,15 +69,16 @@ export async function health() {
 }
 
 /** Rescues the weak results of one batch on this device, two links at a time (the free services have per-minute limits). */
-async function rescueBatch(results) {
+async function rescueBatch(results, { patient = false } = {}) {
   const weak = results.filter(isWeak);
   if (!weak.length) return results;
   const byUrl = new Map(results.map((r) => [r.url, r]));
-  await runParallel(weak, async (r) => { byUrl.set(r.url, await rescueMeta(r)); }, { concurrency: 2, min: 1, max: 2, retries: 0 });
+  // v2.6.0: `patient` (the second pass of a title fetch) waits for a free service's minute window instead of skipping it
+  await runParallel(weak, async (r) => { byUrl.set(r.url, await rescueMeta(r, patient ? { patientMs: 25000, deadlineMs: 40000 } : {})); }, { concurrency: patient ? 1 : 2, min: 1, max: 2, retries: 0 });
   return results.map((r) => byUrl.get(r.url) || r);
 }
 
-export async function fetchMeta(urls, { onBatch } = {}) {
+export async function fetchMeta(urls, { onBatch, patient = false } = {}) {
   const out = new Map();
   const unique = [...new Set(urls)];
   const batches = chunk(unique, META_BATCH);
@@ -84,16 +87,16 @@ export async function fetchMeta(urls, { onBatch } = {}) {
       const { data } = await call('/meta', { body: { urls: batch } });
       for (const r of data.results || []) out.set(r.url, r);
       for (const u of batch) if (!out.has(u)) out.set(u, { url: u, ok: false, error: 'no result', log: [] });
-      for (const r of await rescueBatch(batch.map((u) => out.get(u)))) out.set(r.url, r);
+      for (const r of await rescueBatch(batch.map((u) => out.get(u)), { patient })) out.set(r.url, r);
     } catch (e) {
       if (e.status === 429 && e.retryAfter) await sleep(Math.min(e.retryAfter, 10) * 1000);
-      if (e.status && e.status < 500 && e.status !== 429) { for (const u of batch) out.set(u, { url: u, ok: false, error: e.message, log: [] }); log.warn('worker', 'meta rejected', { status: e.status }); for (const r of await rescueBatch(batch.map((u) => out.get(u)))) out.set(r.url, r); onBatch?.(batch.map((u) => out.get(u))); return; }
+      if (e.status && e.status < 500 && e.status !== 429) { for (const u of batch) out.set(u, { url: u, ok: false, error: e.message, log: [] }); log.warn('worker', 'meta rejected', { status: e.status }); for (const r of await rescueBatch(batch.map((u) => out.get(u)), { patient })) out.set(r.url, r); onBatch?.(batch.map((u) => out.get(u))); return; }
       throw e; // transient: runParallel retries with backoff
     }
     onBatch?.(batch.map((u) => out.get(u)));
   }, { concurrency: 3, min: 1, max: 4, retries: 2, backoffMs: 800 }).then((res) => {
     // the Worker could not be reached at all for these batches: the device-side chain and the basic floor still give them a title and favicon
-    return Promise.all(res.failed.map(async (f) => { for (const u of f.item) out.set(u, await rescueMeta({ url: u, ok: false, error: f.error?.message || 'failed', log: [] })); }));
+    return Promise.all(res.failed.map(async (f) => { for (const u of f.item) out.set(u, await rescueMeta({ url: u, ok: false, error: f.error?.message || 'failed', log: [] }, patient ? { patientMs: 25000, deadlineMs: 40000 } : {})); }));
   });
   return out;
 }

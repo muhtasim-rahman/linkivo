@@ -4,8 +4,10 @@
  *   'import' job: params { items, updates?, fid, imp, dedupe, perItemFolder?, folderIds?, enrich?, speed? }. Items are written in chunks of 100,
  *                 several chunks in parallel (gentle 2 / normal 4 / fast 6). Every item has its own id from the start, so a job that is resumed
  *                 after a reload (or after Pause) never creates a link twice. Pause and Stop act between chunks.
- *   'enrich' job: params { ids }. Fetches title, description and keywords through the Worker in groups and writes them with one update per
+ *   'enrich' job: params { ids, onlyMissing? }. Fetches title, description and keywords through the Worker in groups and writes them with one update per
  *                 group. The fetched title replaces the imported one unless the user edited it (tEdit).
+ *                 v2.6.0: links the first pass could not read (a blocked site, a busy free service) get a SECOND, patient pass after a short pause
+ *                 (job.weak, job.pass2Done); `onlyMissing` (folder menu "Fetch missing details") skips links whose page data is already saved.
  *   Extra fields the handler sets on the job (they are saved with it): stats {saved, skipped, invalid}, live [recent hosts], startedAt, result.
  * API: registerImportJobs({ queue, engine, fetchMeta }) -> void      startImport({ queue, engine, items, fid, options, updates, folderIds }) -> Promise<job>
  *      undoImport(engine, imp) -> Promise<number>      metaPatch(link, result) -> patch|null      metaExtras(result) -> linkMeta fields|null      groupsOf(items, size)     SPEEDS
@@ -15,6 +17,7 @@ import { newId } from '../../core/utils.js';
 import { cleanTracking } from '../../core/url-tools.js';
 import { logActivity } from '../../core/activity.js';
 import { log } from '../../core/logger.js';
+import { isWeak } from '../../core/meta-fallback.js';
 
 export const SPEEDS = { gentle: 2, normal: 4, fast: 6 };
 const CHUNK = 100;
@@ -36,6 +39,9 @@ export function metaPatch(link, r) {
  *  and keywords still go to the link itself (metaPatch); this is everything else the Worker found in the same pass. */
 export function metaExtras(r) {
   if (!r || typeof r !== 'object') return null;
+  // v2.6.0 BUG FIX: a result built only from the URL (no image, video, audio or description) used to be saved as a normal lookup (site name + Google favicon),
+  // which set `checkedAt` and made Preview think the page had been read for good, so a link whose fetch failed never got another try. Now nothing is saved for it.
+  if (r.partial === true && !r.image && !r.video && !r.audio && !r.desc) return null;
   const o = { image: r.image, video: r.video, audio: r.audio, long: r.desc, site: r.site, author: r.author, lang: r.lang, pub: r.published, canon: r.canonical, icon: r.favicon, type: r.type, theme: r.themeColor || r.theme, frameable: r.frameable === true ? true : undefined, nf: r.frameable === false ? true : undefined };   // v2.3.0: nf = refuses framing
   for (const k of Object.keys(o)) if (o[k] == null || o[k] === '' || o[k] === false) delete o[k];
   return Object.keys(o).length ? o : null;
@@ -116,26 +122,62 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
 
   queue.register('enrich', async (job, ctx) => {
     const ids = job.params.ids;
-    const GROUP = 36;                                    // 6 URLs per Worker call, three calls at a time (worker-client)
+    const GROUP = 36;                                    // 3 URLs per Worker call (v2.6.0), three calls at a time (worker-client)
+    const PASS2_GROUP = 12;
     let at = job.cursor || 0;
     job.startedAt = job.startedAt || engine.now();
+    job.weak = job.weak || [];                           // link ids the first pass could not read properly (saved with the job, so a reload keeps them)
+    job.stats = job.stats || { read: 0 };
     ctx.progress({ done: at, total: ids.length });
+
+    /** Writes one group's answers (title/desc/keywords to the link, the rest to linkMeta) and returns the links that stayed weak. */
+    const apply = async (group, results) => {
+      const patches = new Map(), weak = [];
+      for (const l of group) {
+        const r = results.get(l.url);
+        const patch = metaPatch(l, r); if (patch) patches.set(l.id, patch);
+        if (isWeak(r)) weak.push(l.id); else job.stats.read += 1;
+      }
+      if (patches.size) await engine.updateLinks([...patches.keys()], (l) => patches.get(l.id) || {});
+      // v2.2.1: everything else the page offered (image, site, author, language, ...) is kept in the separate linkMeta tree
+      const extras = []; for (const l of group) { const x = metaExtras(results.get(l.url)); if (x) extras.push([l.id, x]); }
+      if (extras.length) await engine.saveLinkMeta(extras).catch((e) => log.warn('enrich', 'extra page data not saved', e));
+      return weak;
+    };
+    /** `onlyMissing`: keep the links whose extra page data was never saved (cloud: asks the account, four at a time). */
+    const needing = async (links) => {
+      if (!job.params.onlyMissing) return links;
+      const flags = new Array(links.length).fill(true);
+      await runParallel(links.map((l, i) => i), async (i) => { const m = await engine.getLinkMeta(links[i].id); flags[i] = !(m && m.checkedAt); }, { concurrency: 4, min: 2, max: 6, retries: 0 });
+      return links.filter((_, i) => flags[i]);
+    };
+
     while (at < ids.length) {
       if (ctx.shouldStop()) return;
-      const group = ids.slice(at, at + GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
-      if (group.length) {
-        try {
-          const results = await fetchMeta(group.map((l) => l.url));
-          const patches = new Map();
-          for (const l of group) { const patch = metaPatch(l, results.get(l.url)); if (patch) patches.set(l.id, patch); }
-          if (patches.size) await engine.updateLinks([...patches.keys()], (l) => patches.get(l.id) || {});
-          // v2.2.1: everything else the page offered (image, site, author, language, ...) is kept in the separate linkMeta tree
-          const extras = []; for (const l of group) { const x = metaExtras(results.get(l.url)); if (x) extras.push([l.id, x]); }
-          if (extras.length) await engine.saveLinkMeta(extras).catch((e) => log.warn('enrich', 'extra page data not saved', e));
-        } catch (e) { log.warn('enrich', 'a group of links could not be enriched', e); job.failed = (job.failed || 0) + group.length; }
-      }
+      const all = ids.slice(at, at + GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
+      try {
+        const group = await needing(all);
+        if (group.length) job.weak.push(...await apply(group, await fetchMeta(group.map((l) => l.url))));
+      } catch (e) { log.warn('enrich', 'a group of links could not be enriched', e); job.failed = (job.failed || 0) + all.length; }
       at += GROUP;
       ctx.progress({ done: Math.min(at, ids.length), total: ids.length, cursor: at });
     }
+
+    // v2.6.0: second, patient pass for the weak ones. The free services (Jina: 20 a minute) answer more when asked slowly, and a site that
+    // was busy a minute ago often answers now. One pause, then twelve links at a time, waiting for each service's minute window.
+    if (!job.pass2Done && job.weak.length) {
+      const pause = (ms) => (engine.sleep ? engine.sleep(ms) : new Promise((res) => setTimeout(res, ms)));   // tests inject a sleep that returns at once
+      for (let w = 0; w < 20 && !job.pass2At; w++) { if (ctx.shouldStop()) return; await pause(1000); }
+      job.pass2At = job.pass2At || engine.now();
+      const left = [];
+      for (let i = job.at2 || 0; i < job.weak.length; i += PASS2_GROUP) {
+        if (ctx.shouldStop()) return;
+        const group = job.weak.slice(i, i + PASS2_GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
+        try { if (group.length) left.push(...await apply(group, await fetchMeta(group.map((l) => l.url), { patient: true }))); } catch (e) { log.warn('enrich', 'second pass failed for a group', e); }
+        job.at2 = i + PASS2_GROUP;
+      }
+      job.weak = left; job.pass2Done = true;
+    }
+    job.result = { read: job.stats.read, unread: job.weak.length, total: ids.length };
   });
 }

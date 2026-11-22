@@ -149,7 +149,7 @@ export async function mount(container, ctx) {
     stage.replaceChildren(); hub.hidden = true; stage.hidden = false; strip.hidden = false; mini.sync();
     document.documentElement.dataset.rnd = '1'; setBar(false);
     // v2.5.1 (owner): Back from the playing preview returns to the Random hub, not to the page before Random. The playing view is a back layer, like a popup.
-    if (!playLayer) playLayer = pushLayer(() => { playLayer = null; showHub(); });
+    if (!playLayer) playLayer = pushLayer(() => { playLayer = null; if (cameFrom) leaveToFolder(); else showHub(); });   // v2.6.0: started from a folder = Back returns to that folder
     const m = await import('../preview/preview-page.js');
     if (disposed) return;
     const fab = h('div', { class: 'rnd-fab', role: 'group', 'aria-label': 'Random controls' },
@@ -158,12 +158,22 @@ export async function mount(container, ctx) {
       h('button', { type: 'button', class: 'rnd-fab-b', 'aria-label': 'Filters', 'data-tip': 'Filters', on: { click: openFilters } }, icon('filter', { size: 20 })),
       h('button', { type: 'button', class: 'rnd-fab-b', 'aria-label': 'Random options', 'data-tip': 'Random options', on: { click: openOptions } }, icon('settings', { size: 20 })));
     // v2.5.0 (owner): deleting the link that is open in Random does not close the preview: the next random link opens (onGone). Only when nothing is left does it return to the hub.
-    const embedded = { src: 'random', onClose: showHub, onGone: () => { toast('Link deleted. Here is the next one.', { duration: 2200 }); next(); }, bar: () => [], float: () => fab };   // v2.4.2: the action bar keeps its normal single line
+    const embedded = { src: 'random', onClose: cameFrom ? leaveToFolder : showHub, onGone: () => { toast('Link deleted. Here is the next one.', { duration: 2200 }); next(); }, bar: () => [], float: () => fab };   // v2.4.2: the action bar keeps its normal single line
     stopPreview = await m.mount(stage, { params: { lid }, query: {}, router, embedded });
     fabEl = fab; paintStrip(); placeStrip(); paintRecent(); startAuto();
   }
 
   let playLayer = null;
+  // v2.6.0 (owner): Random started from a folder ("Random from this folder") returns to THAT folder on Back (the preview's arrow, the phone's Back, the Back key),
+  // not to the Random hub. A Random started from the menu keeps the v2.5.1 behaviour: Back from the playing view shows the hub.
+  const cameFrom = presetFolder && ctx.from && /^\/folder\//.test(String(ctx.from).split('?')[0]) ? String(ctx.from) : null;
+  function leaveToFolder() {
+    if (playLayer) { const l = playLayer; playLayer = null; l.remove(); }   // a button close: drop the playing view's own history entry first
+    setTimeout(() => {
+      history.back();                                                      // one step: the folder page opened Random with a normal navigation
+      setTimeout(() => { if (!disposed && location.pathname.startsWith('/random')) router.navigate(cameFrom, { replace: true }); }, 600);   // no usable entry (a reload): go there directly
+    }, 30);
+  }
   function showHub() {
     if (playLayer) { const l = playLayer; playLayer = null; l.remove(); }   // v2.5.1: leaving the playing view by a button also drops its history entry
     stopAuto(); fabEl = null; placeStrip();

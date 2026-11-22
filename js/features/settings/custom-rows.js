@@ -133,7 +133,8 @@ function worker() {
     out.textContent = r.ok ? `Online, version ${r.version}, ${r.ms} ms${old ? `. Outdated: this app expects ${EXPECTED_WORKER}. Paste the newest worker.js into Cloudflare.` : ''}` : `Not reachable (${r.error || 'error'})`;
     out.className = r.ok && !old ? 'mt-ok' : 'mt-bad';
   });
-  return row('Metadata service', 'The Cloudflare Worker that reads page titles and icons.', h('span', { class: 'ctl-end' }, out, btn));
+  // v2.6.0 (owner screenshot): the long status text sat in a no-shrink end slot and squeezed the label to one letter per line. The row now wraps (stack) and the text may break.
+  return row('Metadata service', 'The Cloudflare Worker that reads page titles and icons.', h('span', { class: 'ctl-end is-wrap' }, out, btn), { stack: true });
 }
 
 // ---- v2.2.0: import, export and Recycle Bin rows ----------------------------------------------------------------------------

@@ -34,6 +34,8 @@ import { FAV_ID, favouritesFolder, colorOf, folderTile } from './folder-style.js
 import { createLinkRow, ROW_HEIGHT, CARD_HEIGHT, CARD_MIN_WIDTH } from './link-row.js';
 import { linkMenuItems, bulk, openInPreview } from './link-actions.js';
 import { runCheck } from '../check/check-sheet.js';
+import { runFetchMissing } from './fetch-missing.js';   // v2.6.0
+import { setPreviewQueue } from '../preview/preview-queue.js';   // v2.6.0
 import { folderMenuItems } from './folder-actions.js';
 import { openQuickAdd } from './quick-add.js';
 import { pref, setPref, LIB } from './lib-prefs.js';
@@ -142,6 +144,7 @@ export async function mount(container, ctx) {
         { icon: 'trash', label: 'Delete', danger: true, onClick: () => done(bulk.remove(engine, ids())) }],
       more: () => [
         { label: 'Check links', icon: 'refresh', onSelect: () => { runCheck({ engine, queue, router, ids: ids() }); } },
+        { label: 'Fetch missing details', icon: 'download', onSelect: () => { runFetchMissing({ engine, queue, ids: ids() }); } },   // v2.6.0
         { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
         { label: 'Copy to folder', icon: 'copy', onSelect: () => done(bulk.copy(engine, ids())) }, { label: 'Read later', icon: 'clock', onSelect: () => done(bulk.readLater(engine, ids())) }, { label: 'Pin', icon: 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
         { label: 'Block from Random', icon: 'block', onSelect: () => done(bulk.block(engine, ids())) }, { label: 'Export selection', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'links', lids: ids() }, title: `Export ${plural(n, 'link')}` })) }]
@@ -186,8 +189,8 @@ export async function mount(container, ctx) {
     const pick = phone ? [{ label: st.view === 'grid' ? 'List view' : 'Grid view', icon: st.view === 'grid' ? 'list' : 'grid', onSelect: toggleView }, { label: st.selecting ? 'Done selecting' : 'Select links', icon: 'check-square', onSelect: () => setSelecting(!st.selecting) }, { separator: true }] : [];
     const rnd = !isFav && phone && isEnabled('randomFromFolder') ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) }] : [];   // phones: Random is the FIRST item
     const refreshItem = { label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } }, settingsItem = [{ separator: true }, { label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }];
-    const items = isFav ? [...rnd, refreshItem, ...pick, { label: 'Check links', icon: 'refresh', onSelect: () => runCheck({ engine, queue, router, ids: sourceLinks().map((l) => l.id), title: 'Checking favourites' }) }, { label: 'Export favourites', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'favourites' }, title: 'Export favourites' })) }, ...settingsItem]
-      : [...rnd, refreshItem, ...pick, ...(isEnabled('randomFromFolder') && !phone ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${fid}`) }] : []), { label: 'Add link', icon: 'plus', onSelect: () => openQuickAdd({ engine, queue, fid }) }, { label: 'Check links', icon: 'refresh', onSelect: () => runCheck({ engine, queue, router, ids: sourceLinks().map((l) => l.id), title: 'Checking folder' }) }, { separator: true }, ...folderMenuItems({ engine, router, folder: f }), ...settingsItem];
+    const items = isFav ? [...rnd, refreshItem, ...pick, { label: 'Check links', icon: 'refresh', onSelect: () => runCheck({ engine, queue, router, ids: sourceLinks().map((l) => l.id), title: 'Checking favourites' }) }, { label: 'Fetch missing details', icon: 'download', onSelect: () => runFetchMissing({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Reading favourites' }) }, { label: 'Export favourites', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'favourites' }, title: 'Export favourites' })) }, ...settingsItem]
+      : [...rnd, refreshItem, ...pick, ...(isEnabled('randomFromFolder') && !phone ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${fid}`) }] : []), { label: 'Add link', icon: 'plus', onSelect: () => openQuickAdd({ engine, queue, fid }) }, { label: 'Check links', icon: 'refresh', onSelect: () => runCheck({ engine, queue, router, ids: sourceLinks().map((l) => l.id), title: 'Checking folder' }) }, { label: 'Fetch missing details', icon: 'download', onSelect: () => runFetchMissing({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Reading folder' }) }, { separator: true }, ...folderMenuItems({ engine, router, folder: f }), ...settingsItem];
     moreBtn._m = openMenu(moreBtn, items);
   });
   body.addEventListener('click', (e) => {
@@ -197,6 +200,8 @@ export async function mount(container, ctx) {
     if (act === 'toggle' && !st.selecting) {   // v2.2.2: the favicon turned into a checkbox on hover: a click on it starts selecting
       e.preventDefault(); setSelecting(true); st.selected.add(id); st.last = st.rows.findIndex((x) => x.id === id); paintBar(); vl?.refresh(); return;
     }
+    // v2.6.0: the Preview gets the folder's current order (sort, filter, search), so it can offer Previous and Next link
+    if (act === 'open' && !st.selecting && e.target.closest('.lmain')) setPreviewQueue({ ids: st.rows.map((x) => x.id), from: location.pathname + location.search });
     if (act === 'open' && !st.selecting && e.target.closest('.lmain') && openInPreview(e, l, router)) return;   // v2.3.0: the row opens the Preview (the Preview records it)
     if (act === 'open' && !st.selecting) recordOpen(l, 'click');   // v2.4.1 (owner): a link opened in a new tab or page goes to History too
     if (st.selecting && act !== 'menu') {

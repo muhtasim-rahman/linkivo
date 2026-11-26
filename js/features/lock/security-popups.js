@@ -63,7 +63,7 @@ function appLockPopup(row) {
     kids.push(toggleRow(row, 'App lock', s.scope === 'guest' ? 'Asks for a PIN every time Linkivo opens. Your links on this device are stored encrypted with it.' : 'Asks for a PIN every time Linkivo opens. Your data is also closed on the server until the PIN is entered, and the copy on this device is encrypted.', s.enabled, flip));
     if (!s.enabled) { kids.push(h('p', { class: 'help', text: 'Turning it on asks you to choose a PIN of 4 to 8 digits. Pick something others can not guess. For extra privacy and security, install Linkivo as an app and also turn on your device\'s own app lock.' })); return kids; }
     kids.push(row('Change PIN', 'Choose a new 4 to 8 digit PIN.', button('Change', () => guard(async () => { if (await requireSensitive('security') && await changePinFlow()) markSecurityVerified(); }))));
-    const sel = createSelect({ options: AUTO_LOCK, value: String(s.away), label: 'Auto lock', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) { await setAway(Number(v)); toast('Auto lock saved.'); } }) });
+    const sel = createSelect({ options: AUTO_LOCK, value: String(s.away), label: 'Auto lock', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) { await setAway(Number(v)); /* v2.6.1: no toast, the screen already shows the result */ } }) });
     kids.push(row('Auto lock', 'Locks after Linkivo has been minimized or on another tab for this long. It follows your account on every device.', sel));
     // v2.5.5 (owner): a switch for the PIN gate after a reload. ON (default): every reload or reopening asks for the PIN. OFF: within the Auto lock time a reload goes straight in. This device only.
     const onReload = askOnReload();
@@ -87,7 +87,7 @@ function folderLockPopup(row) {
     }
     const open = getVault().open;
     kids.push(toggleRow(row, 'Folder lock', 'On. Lock a folder from its menu in Library. Locked folders show up everywhere once unlocked, with a small lock icon. Unlock them by typing your code into the search box.', true, () => guard(async () => { await removeVaultFlow(); })));
-    kids.push(row('Locked folders', open ? 'Unlocked right now.' : 'Hidden right now.', open ? button('Lock now', () => guard(async () => { await closeVault(); toast('Locked folders are hidden again.'); })) : button('Unlock', () => guard(async () => { await unlockFlow(); }))));
+    kids.push(row('Locked folders', open ? 'Unlocked right now.' : 'Hidden right now.', open ? button('Lock now', () => guard(async () => { await closeVault(); })) : button('Unlock', () => guard(async () => { await unlockFlow(); }))));
     // v2.5.5 (owner): the "Stay unlocked for" row is gone. The vault locks when the app locks; without an app lock on this device it locks on a reload or after 15 minutes without use.
     kids.push(h('p', { class: 'help', text: s.enabled ? 'Locked folders lock again whenever the app locks (the Auto lock time, Lock now, logging out) and always on a reload.' : 'The app lock is off on this device, so locked folders lock again after a reload or 15 minutes without use. Turn the app lock on to make them follow it.' }));
     // v2.5.4 (owner): the row "Unlock only through the search box" is gone: the Unlock card left Menu and Settings, so the choice has nothing left to switch.

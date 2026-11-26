@@ -17,6 +17,7 @@ import { createSelect } from '../../ui/select.js';
 import { loadCss } from '../../core/css-loader.js';
 import { plural, formatBytes } from '../../core/format.js';
 import { logActivity } from '../../core/activity.js';
+import { copyToClipboard } from './copy-clipboard.js';   // v2.6.1
 import appInfo from '../../core/app-info.js';
 import { FORMATS, getFormat, defaultOptions } from './formats/index.js';
 import { passphraseProblem } from './backup-crypto.js';
@@ -32,7 +33,7 @@ export function downloadBlob(blob, name) {
 }
 
 const NATIVE = { id: NATIVE_ID, label: 'Linkivo backup', icon: 'shield', ext: 'linkivo.json', options: [] };
-const ICONS = { pdf: 'file', json: 'code', csv: 'table', xlsx: 'table', txt: 'file', md: 'file', bookmarks: 'bookmark', opml: 'share' };
+const ICONS = { copy: 'copy', pdf: 'file', json: 'code', csv: 'table', xlsx: 'table', txt: 'file', md: 'file', bookmarks: 'bookmark', opml: 'share' };
 const GROUPS = { content: ['Content', 'list'], layout: ['Layout', 'panel'], style: ['Style', 'palette'], order: ['Order', 'sort'], filter: ['Filter', 'filter'] };
 const GROUP_BY_ID = { sort: 'order', group: 'order', dateFormat: 'order', skipBlocked: 'filter', onlyFavourites: 'filter', onlyTag: 'filter', delimiter: 'style', lineEnding: 'style', bom: 'style', pretty: 'style', header: 'layout', sheets: 'layout' };
 /** Which group an option belongs to: its own `group`, else by id, else by control type. Pure, tested. */
@@ -94,7 +95,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
     scope = picked.size === allFolders.length ? { type: 'all' } : { type: 'folders', fids: [...picked] };
     ({ links, folders } = collect(engine, scope));
     paintScope(); paintFolders();
-    go.textContent = `Export ${plural(links.length, 'link')}`; go.disabled = !links.length && fmtId !== NATIVE_ID; preview();
+    go.textContent = goLabel(); go.disabled = !links.length && fmtId !== NATIVE_ID; preview();
   }
   function paintFolders() {
     const allOn = picked.size === allFolders.length;
@@ -103,6 +104,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
       ...allFolders.map((f) => chip(f.name, picked.has(f.id), () => { if (picked.has(f.id)) picked.delete(f.id); else picked.add(f.id); recollect(); }, f.lc || 0)));
   }
 
+  const goLabel = () => `${cur() && cur().copy ? 'Copy' : 'Export'} ${plural(links.length, 'link')}`;   // v2.6.1
   function pick(id) { fmtId = id; setPref(LIB.exportFormat, id); paint(); }
   let timer = 0, token = 0;
   function preview() {
@@ -132,8 +134,9 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
     const order = Object.keys(GROUPS).filter((g) => groups.has(g));
     optsBox.replaceChildren(...order.map((g, idx) => h('details', { class: 'ex-sec', open: idx < 2 }, h('summary', null, icon(GROUPS[g][1], { size: 16 }), h('span', { text: GROUPS[g][0] })),
       h('div', { class: 'ex-sec-body' }, groups.get(g).map((o) => control(o, opts[o.id], (v) => { opts[o.id] = v; setPref(LIB.exportOpts, { ...saved(), [fmtId]: opts }); preview(); }))))));
-    if (fmtId !== NATIVE_ID || true) optsBox.appendChild(h('div', { class: 'ex-file' }, icon('file', { size: 16 }), fileInput, h('span', { class: 'ex-ext', text: '.' + f.ext })));
-    go.textContent = `Export ${plural(links.length, 'link')}`; go.disabled = !links.length && fmtId !== NATIVE_ID;
+    // v2.6.1: the Copy card puts the text on the clipboard, so it has no file name
+    if (!f.copy) optsBox.appendChild(h('div', { class: 'ex-file' }, icon('file', { size: 16 }), fileInput, h('span', { class: 'ex-ext', text: '.' + f.ext })));
+    go.textContent = goLabel(); go.disabled = !links.length && fmtId !== NATIVE_ID;
     preview();
   }
   go.addEventListener('click', async () => {
@@ -142,13 +145,31 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
       if (bad) { secretErr.textContent = bad; return; }
     }
     go.disabled = true; go.textContent = 'Preparing...';
+    if (cur().copy) {   // v2.6.1: the Copy card: same text as the Text format, to the clipboard, nothing is downloaded
+      try {
+        // the clipboard write must START inside this tap (Safari), so the text is passed as a promise, not awaited first
+        const built = runExport({ engine, scope, formatId: fmtId, options: { ...opts }, app: appInfo.version });
+        const how = await copyToClipboard(built.then((x) => x.text()));
+        const r = await built;
+        if (how === 'manual') { showManualCopy(await r.text()); go.disabled = false; go.textContent = goLabel(); return; }
+        await logActivity(engine, 'export', `${r.count} links copied`);
+        toast(`Copied ${plural(r.count, 'link')}.`); sheet.close();
+      } catch (e) { toast('Could not copy. Try the Text format instead.', { type: 'error' }); go.disabled = false; go.textContent = goLabel(); }
+      return;
+    }
     try {
       const r = await runExport({ engine, scope, formatId: fmtId, options: { ...opts, fileName: fileName.trim() || undefined, passphrase: fmtId === NATIVE_ID && secret.on ? pass1.value : undefined }, app: appInfo.version });
       downloadBlob(r.blob, r.name); await logActivity(engine, 'export', `${r.count} links as ${fmtId}${r.encrypted ? ' (protected)' : ''}`);
       if (fmtId === NATIVE_ID) markBackupDone();   // v2.5.3: the backup reminder counts from here
       toast(`Exported ${plural(r.count, 'link')} (${formatBytes(r.size)}).`); wipeSecret(); sheet.close();
-    } catch (e) { toast('The export failed. Try another format.', { type: 'error' }); go.disabled = false; go.textContent = `Export ${plural(links.length, 'link')}`; }
+    } catch (e) { toast('The export failed. Try another format.', { type: 'error' }); go.disabled = false; go.textContent = goLabel(); }
   });
+  /** The browser refused the clipboard: show the text in a box, selected, so one long press or Ctrl+C finishes the job. */
+  function showManualCopy(text) {
+    const ta = h('textarea', { class: 'input ex-manual', readonly: true, rows: '6', 'aria-label': 'Text to copy', text });
+    previewBox.replaceChildren(h('p', { class: 'help', text: 'The browser blocked the clipboard. Select the text below and copy it.' }), ta);
+    ta.focus(); ta.select();
+  }
   const body = h('div', { class: 'form ex' }, scopeRow, folderBox, nativeTile, grid, previewBox, secretBox, optsBox, h('div', { class: 'imp-foot' }, h('button', { type: 'button', class: 'btn', on: { click: () => sheet.close() } }, 'Cancel'), go));
   const sheet = openSheet({ title, wide: true, body, actions: [], onClose: wipeSecret });
   paintScope(); if (allFolders.length > 1) paintFolders();

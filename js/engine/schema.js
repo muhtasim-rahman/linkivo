@@ -22,7 +22,7 @@ export const LINK = {
   fields: {
     url: s(2048, 1), host: s(253), title: s(300), desc: s(300), kw: s(200), fid: s(40, 1),
     pt: n(0, 1000), pb: n(0, 1000), oc: n(0, 1e7), lo: ts(), ls: n(0, 3), ds: b(), pw: ts(),
-    pn: b(), fv: b(), bl: b(), rl: b(), dd: b(), tEdit: b(), tags: s(200), imp: s(40), ts: ts(), up: ts(), del: ts()
+    pn: b(), fv: b(), bl: b(), rl: b(), dd: b(), tEdit: b(), tags: s(200), fl: s(4) /* v2.6.1: content flags, one letter each: a = adult, v = violence; the app can blur such a link's picture */, imp: s(40), ts: ts(), up: ts(), del: ts()
   }
 };
 

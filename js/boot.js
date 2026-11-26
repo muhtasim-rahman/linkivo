@@ -134,6 +134,7 @@ export async function boot() {
   });
   initOfflineNotice();   // v2.5.5: the offline toast with "What works?" and the notice when the app starts offline
   // ! v2.5.4 offline toast, replaced by initOfflineNotice(): window.addEventListener('offline', () => toast('You are offline. Changes are saved on this device.', { duration: 3500 }));
-  window.addEventListener('online', () => toast('Back online.'));
+  // ! v2.6.1: the offline banner (offline-notice.js) already disappears when the connection is back, so no 'Back online.' toast:
+  // window.addEventListener('online', () => toast('Back online.'));
   await router.start();
 }

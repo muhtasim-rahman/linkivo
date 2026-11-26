@@ -13,7 +13,8 @@ import { relativeTime, dateTime, plural } from '../../core/format.js';
 import { prefs } from '../../core/local-prefs.js';
 import { installState, installStatus, promptInstall } from '../../core/install.js';
 import { checkForUpdates, updateState } from '../../core/update.js';
-import { health, EXPECTED_WORKER, isWorkerOutdated } from '../../core/worker-client.js';
+import { health, healthCheck, EXPECTED_WORKER, isWorkerOutdated } from '../../core/worker-client.js';
+import { statusNodes } from './worker-status.js';   // v2.6.1
 import { getEngine } from '../../core/app-data.js';
 import { resendVerification, sendReset } from '../auth/auth-service.js';
 import { sendAllowed, friendlyWait } from '../../core/send-limit.js';
@@ -124,17 +125,24 @@ function sync() {
 
 function worker() {
   const out = h('span', { class: 'help', text: 'Not checked' });
+  const more = h('div', { class: 'wk-more' });   // v2.6.1: the setup check (admins): what is set up and whether it works
   const btn = h('button', { type: 'button', class: 'btn btn-sm', text: 'Check' });
   btn.addEventListener('click', async () => {
-    btn.classList.add('is-loading');
+    btn.classList.add('is-loading'); more.replaceChildren();
     const r = await health();
-    btn.classList.remove('is-loading');
     const old = r.ok && isWorkerOutdated(r.version);
-    out.textContent = r.ok ? `Online, version ${r.version}, ${r.ms} ms${old ? `. Outdated: this app expects ${EXPECTED_WORKER}. Paste the newest worker.js into Cloudflare.` : ''}` : `Not reachable (${r.error || 'error'})`;
+    const stamp = r.ok && r.data && r.data.updated ? `, updated ${r.data.updated}` : '';
+    out.textContent = r.ok ? `Online, version ${r.version}${stamp}, ${r.ms} ms${old ? `. Outdated: this app expects ${EXPECTED_WORKER}. Paste the newest worker.js into Cloudflare and press Deploy.` : ''}` : `Not reachable (${r.error || 'error'})`;
     out.className = r.ok && !old ? 'mt-ok' : 'mt-bad';
+    if (r.ok && isAdminView()) {
+      const c = await healthCheck();
+      if (c.ok) more.replaceChildren(...statusNodes(c.check));
+      else more.replaceChildren(h('p', { class: 'help', text: c.error === 'rate_limited' ? 'The setup check was run too often. Try again in a minute.' : 'The setup check is not available on this Worker version or for this account.' }));
+    }
+    btn.classList.remove('is-loading');
   });
   // v2.6.0 (owner screenshot): the long status text sat in a no-shrink end slot and squeezed the label to one letter per line. The row now wraps (stack) and the text may break.
-  return row('Metadata service', 'The Cloudflare Worker that reads page titles and icons.', h('span', { class: 'ctl-end is-wrap' }, out, btn), { stack: true });
+  return h('div', null, row('Metadata service', 'The Cloudflare Worker that reads page titles and icons.', h('span', { class: 'ctl-end is-wrap' }, out, btn), { stack: true }), more);
 }
 
 // ---- v2.2.0: import, export and Recycle Bin rows ----------------------------------------------------------------------------
@@ -169,7 +177,7 @@ function historyKeepRow() {
     const opts = KEEP_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
     if (isAdminView()) opts.push({ value: 'never', label: 'No limit (Admin)' });   // v2.4.2: only admins get this choice; the label says so
     let cur = prefs.get('history.keep', '7d'); if (!opts.some((o) => o.value === cur)) cur = '7d';
-    const sel = createSelect({ options: opts, value: cur, label: 'Keep history for', align: 'end', onChange: (v) => { prefs.set('history.keep', v); toast(v === 'off' ? 'History is off. Existing entries are removed.' : 'History keep time saved.'); } });
+    const sel = createSelect({ options: opts, value: cur, label: 'Keep history for', align: 'end', onChange: (v) => { prefs.set('history.keep', v); if (v === 'off') toast('History is off. Existing entries are removed.'); } });
     box.replaceChildren(row('Keep history for', 'Older entries are removed automatically. Off stops recording and clears the list.', sel));
   };
   draw(); subscribeAdmin(() => { if (box.isConnected) draw(); });

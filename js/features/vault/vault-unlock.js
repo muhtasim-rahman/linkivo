@@ -18,7 +18,7 @@ export async function unlockFlow({ title = 'Unlock locked folders' } = {}) {
   const flow = await openPinFlow({ title });
   const done = await stagePad(flow, { digits: 6, text: 'Enter your six-digit code.', submitLabel: 'Unlock', check: async (code) => { await openVault(code); return ''; } });   // a wrong code throws: the pad shows the same message as a wrong PIN
   if (!done) return false;
-  await flow.finish(); toast('Locked folders are unlocked.'); return true;
+  await flow.finish(); return true;
 }
 
 /** For actions that need the vault (locking a folder): opens it when it is closed and says whether it was open before (the caller closes it again afterwards). */

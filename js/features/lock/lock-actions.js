@@ -31,7 +31,7 @@ export async function enableLockFlow() {
   flow.working('Turning on the lock...');
   try { await enableLock(pin); await teardownData(); } catch (e) { await flow.finish(); await reinitApp().catch(() => {}); return fail(e); }
   await flow.finish();
-  try { await reinitApp(); markVerified(); toast('App lock is on.'); return true; }
+  try { await reinitApp(); markVerified(); return true; }
   catch { toast('The lock is on, but the app could not restart. Reload the page.', { type: 'error' }); return true; }
 }
 
@@ -44,7 +44,7 @@ export async function disableLockFlow() {
     const old = await disableLock(pin);
     if (old) { const db = await rawDb(); await decryptAll(db, old); db.close && db.close(); }   // the device copy is stored plain again
   } catch (e) { await flow.finish(); await reinitApp().catch(() => {}); return fail(e); }
-  await flow.finish(); await reinitApp().catch(() => {}); toast('App lock is off.'); return true;
+  await flow.finish(); await reinitApp().catch(() => {}); return true;
 }
 
 export async function changePinFlow() {

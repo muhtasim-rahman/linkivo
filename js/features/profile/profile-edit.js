@@ -122,7 +122,7 @@ export function openProfileEdit({ session, adapter, profile = {}, now = () => Da
       const next = Object.keys(patch).length ? await saveProfile(adapter, u.uid, patch) : profile;   // saveProfile also writes the copy on this device: the sidebar, Menu and Settings follow it
       if (oldDel && (newPhoto || removePhoto)) deleteImage(oldDel);   // the replaced photo leaves imgbb (best effort, not awaited)
       setSession({ user: { ...u, name: next.name || u.name, photo: next.photo || u.photo } });
-      applyProfileLook(next); toast('Profile saved.'); saved = true; onSaved(next); sheet && sheet.close();
+      applyProfileLook(next); saved = true; onSaved(next); sheet && sheet.close();
     } catch (e) { toast(ERR[e && e.message] || 'Could not save the profile. Check your connection.', { type: 'error' }); busy = false; save.disabled = false; save.textContent = 'Save'; }
   }
   form.append(

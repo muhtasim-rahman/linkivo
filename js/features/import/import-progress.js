@@ -8,11 +8,16 @@
  * API: openJobDetails({ queue, engine, router?, jobId, autoClose? }) -> sheet api | null      etaText(done, total, startedAt, now) -> string      AUTO_CLOSE_S
  */
 import { h } from '../../core/dom.js';
+import { loadCss } from '../../core/css-loader.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
 import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
 import { undoImport } from './import-job.js';
+
+// v2.6.1: this popup is opened from the task chip or a header icon on ANY page, so it must bring its own stylesheet (.jp-* rules live in data.css).
+// Starting the load when the module is imported gives it a head start before the first tap; loadCss() loads each file once.
+loadCss('/css/pages/data.css');
 
 export function etaText(done, total, startedAt, now = Date.now()) {
   const s = Math.max(1, (now - startedAt) / 1000);

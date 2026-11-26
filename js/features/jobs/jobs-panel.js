@@ -10,6 +10,7 @@
  *      pruneOldJobs(queue, now) -> Promise<number> (removes finished jobs older than 24 hours)      isStale(job, now) -> boolean      jobStamp(job) -> string
  */
 import { h } from '../../core/dom.js';
+import { loadCss } from '../../core/css-loader.js';
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { openSheet } from '../../ui/sheet.js';
@@ -17,6 +18,10 @@ import { getSession } from '../../core/session.js';
 import { securePost } from '../../core/worker-client.js';
 import { log } from '../../core/logger.js';
 import { dateTime, relativeTime, plural } from '../../core/format.js';
+
+// v2.6.1: this popup is opened from the task chip or a header icon on ANY page, so it must bring its own stylesheet (.jobs-* rules live in pages.css).
+// Starting the load when the module is imported gives it a head start before the first tap; loadCss() loads each file once.
+loadCss('/css/pages/pages.css');
 
 const NAMES = { import: 'Import', enrich: 'Fetching titles', check: 'Checking links', 'vault-move': 'Locked folders', backup: 'Backup' };
 const STATUS = { queued: 'Waiting', running: 'Running', paused: 'Paused', done: 'Done', failed: 'Failed', stopped: 'Stopped' };

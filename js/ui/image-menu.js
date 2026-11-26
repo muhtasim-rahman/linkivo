@@ -51,7 +51,7 @@ async function download(url) {
     const blob = await res.blob();
     if (!/^image\//i.test(blob.type)) throw new Error('not an image');
     saveBlob(blob, fileNameFor(url, blob.type));
-    toast('Image saved.');
+    /* v2.6.1: no toast, the screen already shows the result */
   } catch (e) {
     log.debug('image-menu', 'download fell back to a new tab', e && e.message);
     if (/^https?:/i.test(url)) { window.open(url, '_blank', 'noopener,noreferrer'); toast('Opened in a new tab. Save it from there.'); }

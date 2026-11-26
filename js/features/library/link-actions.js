@@ -134,7 +134,7 @@ export const bulk = {
     if (ask && !(await confirmDialog({ title: `Delete ${plural(ids.length, 'link')}?`, message: 'They move to the Recycle Bin for 15 days.', confirmLabel: 'Delete', danger: true }))) return 0;
     await engine.deleteLinks(ids);
     await logActivity(engine, 'delete', plural(ids.length, 'link'));
-    toast(`Deleted ${plural(ids.length, 'link')}.`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await engine.restoreLinks(ids); toast('Restored.'); } } });
+    toast(`Deleted ${plural(ids.length, 'link')}.`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await engine.restoreLinks(ids); } } });
     return ids.length;
   }
 };

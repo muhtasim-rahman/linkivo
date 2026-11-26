@@ -11,6 +11,7 @@
 import { h } from '../core/dom.js';
 import { prefs } from '../core/local-prefs.js';
 import { faviconFace } from './pick-tile.js';
+import { markSensitive } from '../core/blur.js';   // v2.6.1
 
 const web = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
 export const SHOT_W = 320;
@@ -47,8 +48,9 @@ async function sourcesFor(engine, id, url) {
   return list;
 }
 
-export function createThumb({ engine, id, host, url = '', favicon, variant = 'row' }) {
+export function createThumb({ engine, id, host, url = '', favicon, variant = 'row', fl = '' }) {
   const el = h('span', { class: `thb is-${variant}`, 'aria-hidden': 'true' }, faviconFace(host, favicon, variant === 'card' ? 40 : 28));
+  markSensitive(el, fl);   // v2.6.1: a link marked adult or violent has its picture blurred when the person turned that on
   if (!thumbsOn() || !id) return el;
   sourcesFor(engine, id, url).then((list) => {
     const queue = [...list];

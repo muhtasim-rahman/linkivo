@@ -14,7 +14,7 @@ import { createJobQueue } from '../engine/job-queue.js';
 import { registerImportJobs, pruneJobs } from '../features/import/import-job.js';
 import { registerCheckJob } from '../features/check/check-job.js';
 import { checkLinks } from './worker-client.js';
-import { fetchMeta, whoami } from './worker-client.js';
+import { fetchMeta, whoami, setMasterReader } from './worker-client.js';
 import { createDeviceService } from './devices.js';
 import { loadFirebase } from './firebase-loader.js';
 import { log } from './logger.js';
@@ -50,6 +50,7 @@ export async function initData(session) {
     bindVaultEngine(engine);   // v2.5.3: locked folders live in this engine while the vault is open
     registerVaultMoveJob({ queue, engine, getHistory: () => history });
     engine.subscribe((e) => { if (e.type === 'vault-failed') { closeVaultLocal(); toast('Locked folders were closed because they could not be saved. Unlock again and retry.', { type: 'error' }); } });
+    setMasterReader(session.mode === 'account' ? (key) => engine.adapter.get(`metaMaster/${key}`) : null);   // v2.6.1: an account reads single records of the shared list straight from the database (guests ask the Worker)
     registerImportJobs({ queue, engine, fetchMeta }); // v2.2.0: import and title-fetch handlers must exist before start() resumes interrupted jobs
     await queue.start();
     pruneJobs(queue).catch(() => {});
@@ -122,6 +123,7 @@ export const getSettingsSync = () => settingsSync;
 export const getDevices = () => devices;
 
 export async function teardownData() {
+  setMasterReader(null);   // v2.6.1: nobody is signed in on this engine any more
   closeVaultLocal();   // v2.5.2: logout, account switch and the app lock all empty the vault's memory
   bindVaultEngine(null);
   try { (await import('./admin.js')).clearAdmin(); } catch { /* ignore */ }

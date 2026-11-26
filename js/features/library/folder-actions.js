@@ -19,7 +19,7 @@ import { getQueue, getHistory } from '../../core/app-data.js';
 import { ensureVaultOpen } from '../vault/vault-unlock.js';
 import { startVaultMove } from '../vault/lock-job.js';
 
-export async function togglePin(engine, f) { await engine.updateFolder(f.id, { pinned: f.pinned ? null : true }); toast(f.pinned ? 'Unpinned.' : 'Pinned to the top.'); }
+export async function togglePin(engine, f) { await engine.updateFolder(f.id, { pinned: f.pinned ? null : true }); /* v2.6.1: no toast, the screen already shows the result */ }
 export const editFolder = (engine, f) => openFolderForm({ engine, folder: f });
 
 export async function duplicateFolder(engine, f) {
@@ -51,7 +51,7 @@ export async function lockFolderAction(engine, router, f) {
   try {
     const job = await startVaultMove({ queue: getQueue(), dir: 'lock', fids: [f.id], closeAfter: !gate.wasOpen, title: 'Locking a folder' });
     if (router.current()?.route.id === 'folder' && !gate.wasOpen) router.navigate('/library', { replace: true });
-    toast(gate.wasOpen ? `Locking \"${f.name}\"...` : 'Locking the folder...');
+    /* v2.6.1: the task chip shows the work, no toast */
     return !!job;
   } catch { if (!gate.wasOpen) await closeVault(); toast('Could not lock it. Nothing was lost: try again.', { type: 'error' }); return false; }
 }
@@ -60,7 +60,7 @@ export async function lockFolderAction(engine, router, f) {
 export async function removeLockAction(engine, router, f) {
   const ok = await confirmDialog({ title: `Remove the lock from \"${f.name}\"?`, message: 'The folder and its links go back to your normal library. They stay visible even when locked folders are locked.', confirmLabel: 'Remove lock' });
   if (!ok) return false;
-  try { await startVaultMove({ queue: getQueue(), dir: 'unlock', fids: [f.id], title: 'Removing a lock' }); toast('Removing the lock...'); return true; }
+  try { await startVaultMove({ queue: getQueue(), dir: 'unlock', fids: [f.id], title: 'Removing a lock' }); return true; }
   catch { toast('Could not remove the lock. Nothing was lost: try again.', { type: 'error' }); return false; }
 }
 
@@ -72,7 +72,7 @@ export async function deleteFolder(engine, f) {
   if (!ok) return false;
   await engine.deleteFolders([f.id]);
   await logActivity(engine, 'folder-delete', `${nameFor(f)} (${f.lc || 0} links)`);
-  toast(`Deleted "${f.name}".`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await engine.restoreFolders([f.id]); toast('Folder restored.'); } } });
+  toast(`Deleted "${f.name}".`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await engine.restoreFolders([f.id]); } } });
   return true;
 }
 

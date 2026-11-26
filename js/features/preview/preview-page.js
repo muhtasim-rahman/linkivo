@@ -129,8 +129,8 @@ export async function mount(container, ctx) {
       const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Point up', 'Point down', 'Copy URL', ...(wide ? ['Read later', 'Remove from read later'] : [])]);
       const q = mlQuota(), s = shotQuota();
       const svc = [
-        { label: mlEnabled() ? `Turn off Microlink (${q.left}/${q.limit} left)` : 'Turn on Microlink', icon: 'zap', onSelect: () => { prefs.set('meta.microlink', !mlEnabled()); toast(mlEnabled() ? 'Microlink is on.' : 'Microlink is off.'); } },
-        { label: prefs.get('preview.thum', true) !== false ? `Turn off thum.io${s.limit === null ? '' : ` (${s.left}/${s.limit} left)`}` : 'Turn on thum.io', icon: 'monitor', onSelect: () => { prefs.set('preview.thum', prefs.get('preview.thum', true) === false); toast(prefs.get('preview.thum', true) !== false ? 'thum.io is on.' : 'thum.io is off.'); } }
+        { label: mlEnabled() ? `Turn off Microlink (${q.left}/${q.limit} left)` : 'Turn on Microlink', icon: 'zap', onSelect: () => { prefs.set('meta.microlink', !mlEnabled()); /* v2.6.1: no toast, the screen already shows the result */ } },
+        { label: prefs.get('preview.thum', true) !== false ? `Turn off thum.io${s.limit === null ? '' : ` (${s.left}/${s.limit} left)`}` : 'Turn on thum.io', icon: 'monitor', onSelect: () => { prefs.set('preview.thum', prefs.get('preview.thum', true) === false); /* v2.6.1: no toast, the screen already shows the result */ } }
       ];
       let items = linkMenuItems({ engine, link: link() }).filter((it) => !SHOWN.has(it.label));
       // v2.5.0 (owner review): the Random preview keeps what helps while you browse (block from Random, tags, read later, check, delete, and a way to the folder) and drops the
@@ -199,7 +199,7 @@ export async function mount(container, ctx) {
     if (res.error) { toast(res.error, { type: 'error' }); panelNode?.update?.({ link: link(), meta, error: res.error }); return; }
     if (res.cached && !force) return;               // nothing new arrived
     meta = await engine.getLinkMeta(lid);
-    if (force) toast('Details refreshed.');
+    /* v2.6.1: the refreshed details show on the page, no toast */
     paintHead(); paintTabs();
     if (!avail().includes(tab)) choose(firstTab(avail()), false);
     else if (tab === 'details' || tab === 'photo' || tab === 'video' || tab === 'page') choose(tab, false);   // new data for the open tab

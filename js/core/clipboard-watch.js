@@ -28,7 +28,7 @@ export async function askClipboard() {
   const state = await clipboardPermission();
   if (state === 'unsupported') { toast('This browser cannot let Linkivo watch the clipboard. Use the Paste button instead.', { duration: 4200 }); return false; }
   if (state === 'denied') { toast('Clipboard access is blocked for this site. Allow it in the browser\'s site settings.', { duration: 4200 }); return false; }
-  try { await navigator.clipboard.readText(); toast('Clipboard access is on.'); return true; }
+  try { await navigator.clipboard.readText(); /* v2.6.1: no toast, the screen already shows the result */ return true; }
   catch { toast('Clipboard access was not allowed.', { type: 'error' }); return false; }
 }
 

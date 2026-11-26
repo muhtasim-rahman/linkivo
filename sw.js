@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.0';
+const VERSION = '2.6.1';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -99,6 +99,7 @@ const PRECACHE = [
   '/js/core/app-info.js',
   '/js/core/appearance.js',
   '/js/core/back-logic.js',
+  '/js/core/blur.js',
   '/js/core/clear-local.js',
   '/js/core/clipboard-watch.js',
   '/js/core/config.js',
@@ -126,6 +127,7 @@ const PRECACHE = [
   '/js/core/logger.js',
   '/js/core/mask.js',
   '/js/core/meta-fallback.js',
+  '/js/core/meta-key.js',
   '/js/core/microlink.js',
   '/js/core/nav-stack.js',
   '/js/core/overlay-registry.js',
@@ -173,9 +175,11 @@ const PRECACHE = [
   '/js/features/docs/docs-page.js',
   '/js/features/export/backup-crypto.js',
   '/js/features/export/backup-reminder.js',
+  '/js/features/export/copy-clipboard.js',
   '/js/features/export/export-engine.js',
   '/js/features/export/export-sheet.js',
   '/js/features/export/formats/common.js',
+  '/js/features/export/formats/copy.js',
   '/js/features/export/formats/csv.js',
   '/js/features/export/formats/html-bookmarks.js',
   '/js/features/export/formats/index.js',
@@ -266,6 +270,9 @@ const PRECACHE = [
   '/js/features/settings/report-mail.js',
   '/js/features/settings/settings-page.js',
   '/js/features/settings/sync-picker.js',
+  '/js/features/settings/tester-core.js',
+  '/js/features/settings/tester-samples.js',
+  '/js/features/settings/worker-status.js',
   '/js/features/share/share-model.js',
   '/js/features/share/share-page.js',
   '/js/features/shell/bin-card.js',
@@ -289,6 +296,7 @@ const PRECACHE = [
   '/js/features/splash/splash-start.js',
   '/js/features/splash/splash.js',
   '/js/features/vault/lock-job.js',
+  '/js/features/vault/share-notice.js',
   '/js/features/vault/unlock-card.js',
   '/js/features/vault/vault-flows.js',
   '/js/features/vault/vault-unlock.js',

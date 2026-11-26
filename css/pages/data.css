@@ -119,3 +119,6 @@
 .ex-secret { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); }
 .ex-secret[hidden], .ex-secret-fields[hidden] { display: none; }
 .ex-secret-fields { display: grid; gap: var(--s2); }
+
+/* v2.6.1: the Export popup's Copy card, when the browser refuses the clipboard: the text sits in a box to copy by hand */
+.ex-manual { width: 100%; font: var(--fs-xs) / 1.5 var(--font-mono); resize: vertical; max-height: 220px; }

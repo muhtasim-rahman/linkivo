@@ -57,3 +57,9 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 
 /* v2.4.4: a control that only shows on wide screens (the Library settings icon is not on phones) */
 @media (max-width: 899px) { .is-wide-only { display: none !important; } }
+
+/* v2.6.1 (owner): "Blur sensitive content". Nothing is hidden for good: only the picture of a link the page itself marked (adult, violence) is blurred, a tap on a large picture shows it. */
+html[data-blur='on'] .thb[data-sx] { overflow: hidden; }
+html[data-blur='on'] .thb[data-sx] .thb-img, html[data-blur='on'] [data-sx-img]:not([data-revealed]) { filter: blur(18px) saturate(.85); transform: scale(1.15); }
+html[data-blur='on'] [data-sx-img] { cursor: pointer; transition: filter .2s; }
+@media (prefers-reduced-motion: reduce) { html[data-blur='on'] [data-sx-img] { transition: none; } }

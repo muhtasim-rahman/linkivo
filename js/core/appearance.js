@@ -54,8 +54,12 @@ function paint(root, theme) {
   root.dataset.motion = prefs.get(KEYS.motion, 'system'); // 'system' | 'reduce'
   root.dataset.ctx = 'off'; // 'off' = right-click and long-press menus are blocked (always, v2.1.3)
   root.dataset.transitions = prefs.get(KEYS.transitions, true) ? 'on' : 'off';
+  root.dataset.blur = prefs.get('ui.blurSensitive', false) === true ? 'on' : 'off';   // v2.6.1 (owner): pictures of links marked adult or violent are blurred (CSS, see css/core/base.css)
 }
 
 // Re-apply when the OS theme changes (only matters in "system" mode) and when another tab changes a setting.
 if (mq) mq.addEventListener('change', () => { if (prefs.get(KEYS.theme, 'system') === 'system') applyAppearance(); });
 for (const k of Object.values(KEYS)) prefs.onChange(k, () => applyAppearance());
+
+// v2.6.1: the Settings switch "Blur sensitive content" takes effect at once, on every open page.
+try { prefs.onChange('ui.blurSensitive', () => applyAppearance()); } catch { /* no storage events (tests): the next paint reads the value */ }

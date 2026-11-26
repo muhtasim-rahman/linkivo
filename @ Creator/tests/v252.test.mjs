@@ -141,7 +141,11 @@ test('admin-only: the server side (rules and Worker) does not rely on the UI', (
   const rules = read('@ Creator/rules/database.rules.json'); const worker = read('@ Creator/worker/worker.js');
   assert.match(rules, /"admins": \{\s*"\$uid": \{\s*"\.read": "auth != null && auth\.uid === \$uid"/, 'admins/<uid> is readable only by that uid and has no write rule (console only)');
   assert.match(rules, /root\.child\('admins'\)\.child\(auth\.uid\)\.val\(\) === true/, 'reading another person\'s profile needs the admin list');
-  assert.doesNotMatch(worker, /admins\//, 'no Worker route grants anything because of the admin list');
+  // v2.6.1 (D-249, owner: the tester is an admin-only section): the diagnostic options of /meta (which engines run, no cache, write to the master list). D-251 (owner: show as much of the
+  // Worker's status as can be shown safely): the setup check GET /health?check=1 is the second use. Neither gives access to anyone's data. Everything else stays as before: no route grants anything because of the admin list.
+  assert.equal((worker.match(/admins\//g) || []).length, 1, 'the admin list is read in exactly one place');
+  assert.match(worker, /async function isAdminUser\(sec, uid\) \{\s*try \{ return \(await dbGet\(sec, `admins\/\$\{uid\}`\)\) === true;/, 'that place is isAdminUser');
+  assert.equal((worker.match(/isAdminUser\(/g) || []).length, 3, 'defined once, called twice (the /meta test options and the /health?check=1 setup check)');
 });
 
 // ---- Owner 3: banners and the carousel ---------------------------------------------------------------------------------------------------

@@ -103,7 +103,11 @@ export function buildRules() {
       // v2.5.6 (owner): default values of the ordinary settings, edited by the owner in the Firebase console (the console ignores rules). Public read (guests and the login page need it, and it holds
       // nothing private); no client can write it. The app ignores any key or value that the settings catalog does not allow (js/core/app-defaults.js).
       appDefaults: { '.read': true, '.write': false },
-      admins: { $uid: { '.read': 'auth != null && auth.uid === $uid' } }
+      admins: { $uid: { '.read': 'auth != null && auth.uid === $uid' } },
+      // v2.6.1: the shared master list of page details. A signed-in account reads ONE record by its key (the key is a hash: the address can not be read back from it); the node itself
+      // can not be listed (no .read on metaMaster). Nobody writes from a client: only the Worker, through the service account (which ignores rules). metaHost (what the Worker learned
+      // about a site) has no rule at all, so it is closed to every client.
+      metaMaster: { $key: { '.read': 'auth != null', '.write': false } }
     }
   };
 }

@@ -322,6 +322,9 @@
           "tags": {
             ".validate": "newData.isString() && newData.val().length <= 200"
           },
+          "fl": {
+            ".validate": "newData.isString() && newData.val().length <= 4"
+          },
           "imp": {
             ".validate": "newData.isString() && newData.val().length <= 40"
           },
@@ -578,6 +581,9 @@
             "tags": {
               ".validate": "newData.isString() && newData.val().length <= 200"
             },
+            "fl": {
+              ".validate": "newData.isString() && newData.val().length <= 4"
+            },
             "imp": {
               ".validate": "newData.isString() && newData.val().length <= 40"
             },
@@ -725,6 +731,12 @@
     "admins": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "metaMaster": {
+      "$key": {
+        ".read": "auth != null",
+        ".write": false
       }
     }
   }

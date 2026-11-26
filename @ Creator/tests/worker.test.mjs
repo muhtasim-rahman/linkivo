@@ -310,7 +310,7 @@ const call = (r, fetchImpl = async () => htmlRes(GOOD)) => T.route(r, {}, { fetc
 
 test('routes: health, CORS allow-list, preflight, unknown path and method', async () => {
   T.resetCaches();
-  const h = await call(req('/health')); assert.equal(h.status, 200); const hb = await h.json(); assert.equal(hb.ok, true); assert.equal(hb.version, '2.6.0'); assert.deepEqual(hb.security, { pepper: false, serviceAccount: false });
+  const h = await call(req('/health')); assert.equal(h.status, 200); const hb = await h.json(); assert.equal(hb.ok, true); assert.equal(hb.version, '2.6.1'); assert.deepEqual(hb.security, { pepper: false, serviceAccount: false });
   assert.equal(h.headers.get('access-control-allow-origin'), 'https://linkivo.web.app'); assert.equal(h.headers.get('cache-control'), 'no-store');
   assert.equal((await call(req('/health', { origin: 'http://localhost:5000' }))).headers.get('access-control-allow-origin'), 'http://localhost:5000');
   const evil = await call(req('/health', { origin: 'https://evil.example' })); assert.equal(evil.status, 403); assert.equal(evil.headers.get('access-control-allow-origin'), null);
@@ -349,7 +349,7 @@ test('POST /meta with an account token allows 25 URLs; a bad token is refused', 
   assert.equal(typeof handler.fetch, 'function'); assert.equal(typeof handler.scheduled, 'function');   // v2.5.0: the cron
 });
 
-test('25 URLs that all need fallbacks stay inside the budget (36 per call, a fair slice per URL)', async () => {
+test('25 URLs that all need fallbacks stay inside the budget (42 per call since v2.6.1, a fair slice per URL)', async () => {
   T.resetCaches();
   let n = 0;
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -358,7 +358,7 @@ test('25 URLs that all need fallbacks stay inside the budget (36 per call, a fai
   const token = await makeToken({ key: privateKey });
   const res = await call(req('/meta', { method: 'POST', body: { urls: Array.from({ length: 25 }, (_, i) => `https://worst${i}.test/`) }, headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': '8.8.4.4' } }), fetchImpl);
   const b = await res.json();
-  assert.equal(res.status, 200); assert.ok(n <= 36, `made ${n} subrequests`); assert.ok(b.budget.used <= 36); assert.equal(b.budget.max, 36);
+  assert.equal(res.status, 200); assert.ok(n <= 42, `made ${n} subrequests`); assert.ok(b.budget.used <= 42); assert.equal(b.budget.max, 42);   // v2.6.1: 36 + 6 kept for the master list (the free plan allows 50)
   assert.ok(b.results.every((r) => r.ok === true && r.partial === true), 'every URL still gets a usable partial answer'); assert.ok(b.results.every((r) => r.log.filter((l) => !/budget/.test(l.error || '')).length <= 4), 'each URL stays inside its own slice');
   assert.ok(b.results.some((r) => r.log.some((l) => /budget/.test(l.error || ''))), 'URLs report the budget');
 });

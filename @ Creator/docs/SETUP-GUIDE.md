@@ -24,7 +24,7 @@ Step-by-step actions only the owner can do. Console menus change over time: if a
 
 1. Cloudflare dashboard > Workers & Pages > `linkivo` > Edit code. Replace everything with the content of `@ Creator/worker/worker.js`, then Deploy.
 2. Open `https://linkivo.programs-turzo.workers.dev/health`: it must return the Worker version (2.2.2 from v2.2.2; it adds `/whoami`, which gives the approximate place of a device in Account > Logged-in devices. Older Workers still work, the place is just empty).
-3. Redeploy the same way whenever a version changes `worker.js` (the AI tells you). Check it: Settings > Testing > Metadata service must say "Online, version X" with the same number as the top of `worker.js` (v2.6.0: 2.6.0); "Outdated" means the new file was not pasted.
+3. Redeploy the same way whenever a version changes `worker.js` (the AI tells you). Check it: Settings > Testing > Metadata service > Check must say "Online, version X, updated Y" with the same version and date as the top of `worker.js`; "Outdated" means the new file was not pasted (or Deploy was not pressed).
 4. Cron triggers (v2.5.0): Worker > Settings > Triggers > Cron Triggers: add what the AI specifies (for example `* * * * *` for background jobs and `0 3 * * *` for the daily purge).
 5. Free plan limits (CPU time, subrequests, requests per day) can return errors under heavy use. If you see Worker errors, tell the AI the message and the time.
 
@@ -34,6 +34,10 @@ Where: Cloudflare > Workers & Pages > `linkivo` > Settings > Variables and Secre
 
 1. **`PIN_PEPPER`**: a long random string only the Worker knows. Generate one on your computer: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`, copy the output into the secret value. Never change it later unless you accept that all PINs must be reset.
 2. **`FIREBASE_SERVICE_ACCOUNT`**: the service-account JSON (next section).
+3. **`GAS_URL`** and **`GAS_KEY`** (optional, v2.6.1): the Apps Script reader, see section K1.
+4. **`IMGBB_KEY`** (optional): profile photo upload.
+
+The same table, with what needs each secret, stands at the top of `@ Creator/worker/worker.js`. A space or a new line around a pasted value is cut off by the Worker. After any change press **Deploy**, then run Settings > Testing > Metadata service > **Check** (as an admin): it tests every secret and says in words what is wrong.
 
 ### Getting the service account JSON
 1. Firebase console > Project settings (gear icon) > **Service accounts** tab.
@@ -129,3 +133,29 @@ If the console answers "An error occurred updating action URL", check Authentica
 | data | import_enrich | Fetch titles after importing | true / false | true |
 | data | import_autoClear | Auto delete recent imports | true / false | false |
 | data | backup_remind | Backup reminder | off, 7, 14, 30 | 30 |
+
+## K. v2.6.1 deploy steps (owner): Apps Script, the shared master list, new rules
+
+Nothing here asks you to paste a secret into a chat. Console menus change over time: if a button is named differently, tell the AI what you see.
+
+**K1. Apps Script (a second reader that uses Google's address)**
+1. Open https://script.google.com signed in with the Google account that should own the reader. Click **New project**. Name it `Linkivo page reader`.
+2. Delete the sample code. Paste the whole of `@ Creator/apps-script/Code.gs`. Press **Save**.
+3. Create the key: on your computer run `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and keep the line it prints (64 characters).
+4. In the Apps Script editor open **Project Settings** (gear icon, left) > **Script properties** > **Add script property**. Name `GAS_KEY`, value = the key from step 3. **Save script properties**.
+5. **Deploy** (top right) > **New deployment** > gear icon > **Web app**. Description `v2.6.1`. **Execute as: Me**. **Who has access: Anyone**. Press **Deploy**. Google asks you to **Authorize access**: choose your account; if it shows "Google hasn't verified this app", open **Advanced** > **Go to Linkivo page reader (unsafe)** > **Allow** (it is your own script; it only fetches web pages).
+6. Copy the **Web app URL** (it ends with `/exec`).
+7. Cloudflare > Workers & Pages > `linkivo` > **Settings** > **Variables and Secrets** > **Add**, type **Secret**: `GAS_URL` = the Web app URL (it must start with `https://script.google.com` and end with `/exec`; the `/dev` address does not work), then `GAS_KEY` = the same key as step 3. Press **Deploy**.
+   Then check it: in the app, signed in as an admin, **Settings** > **Testing** > **Metadata service** > **Check**. The line **Apps Script** must say `Ready, script version 2.6.1`. Other answers name the fault (wrong key, old script, not public, wrong address).
+8. Later, after any change of `Code.gs`: paste the new file, **Save**, then **Deploy** > **Manage deployments** > pencil > **Version: New version** > **Deploy**. The address stays the same. Saving alone does not change what the Web app runs; the Check shows the version that is really deployed.
+- Limits (Google, checked 22 Nov 2026): URL Fetch calls 20,000 per day for a normal Google account, 6 minutes per run, 30 runs at the same time. Whether every address counts as one call is not confirmed **[verify]**.
+
+**K2. Worker**: Cloudflare > `linkivo` > **Edit code**: replace everything with `@ Creator/worker/worker.js` (version 2.6.1) > **Deploy**. Open `https://<your worker>/health`: it must show `"version":"2.6.1"`, `"updated":"2026-11-26"` and `"engines":{"appsScript":true,"masterList":true}`. If `version` or `updated` is different, the old code is still live (paste again and press **Deploy**). (`FIREBASE_SERVICE_ACCOUNT` from section D must exist: the master list is written with it.) The page shows yes/no only. For the full test (does Google accept the keys, does the Apps Script answer) use **Settings** > **Testing** > **Metadata service** > **Check** as an admin; it never shows a secret value.
+
+**K3. Database rules**: `firebase deploy --only database`. It adds the node `metaMaster` (readable one record at a time by a signed-in account, never listable, no client can write). Then in the console **Realtime Database > Rules > Rules Playground** repeat the cases in `@ Creator/tests/rules-matrix.md` section v2.6.1.
+
+**K4. App**: `firebase deploy --only hosting`. Reload twice (the new service worker takes over on the second load).
+
+**K5. First check**: Settings > Testing > Metadata tester > **Variety 50** > leave **Skip every cache** on > **Run test**. Then switch **Engines** to **Apps Script only** and run a few of your own addresses that Cloudflare could not read: they must come back with a title and a picture. Download the report and keep it for comparison.
+
+**K6. Admin account**: the tester options are refused for everyone but admins (`admins/<uid>` = true in the database, set in the Firebase console).

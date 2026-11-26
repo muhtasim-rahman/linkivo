@@ -19,9 +19,10 @@ const PRIVACY = [
   ['What is stored', 'Guest mode: your links stay on this device only. Account mode: your folders, links, history, settings and basic profile are stored in your account on Google Firebase, readable only by you (database rules enforce this).'],
   ['PIN and locked folders', 'A PIN or locked-folder code is never stored in the clear and never leaves your device except over HTTPS to Linkivo\'s own server function, which stores only a salted, peppered hash. Locked folders are kept on the server behind the code and exist in your browser only while they are open.'],
   ['Page details', 'To show a title, picture or preview, Linkivo\'s server function fetches the public page of a link, and may ask services such as Microlink or thum.io when the page itself cannot be read. Only the link address is sent, never your account details.'],
+  ['Shared page details', 'To load links faster for everyone, the page details Linkivo finds (title, description, tags, pictures, a mark if a page says it is adult or violent) are kept once in a shared list, anonymously. A record holds no account, no folder, no device and not even the link address: it is found by a one-way code made from the address, so only a person who already has that link can look it up. Links with a password, token or key in the address, and private document sites, are never shared. This includes links in locked folders unless you turn that off in Settings, Security; you can also turn sharing off completely there. Turning it off stops sharing from then on. Details that were already shared can not be taken back, because they are not linked to you.'],
   ['What is not done', 'No ads, no selling of data, no tracking scripts, no profile picture upload. Your email is shown masked inside the app.'],
   ['Your control', 'You can export all your data, delete folders and links, and delete your account in Settings or Profile. Deleting an account removes its data after the 15-day recovery period.'],
-  ['Contact', 'mdturzo.dev@gmail.com. Last updated: 5 November 2026.']
+  ['Contact', 'mdturzo.dev@gmail.com. Last updated: 23 November 2026.']
 ];
 
 export async function mount(container, ctx) {

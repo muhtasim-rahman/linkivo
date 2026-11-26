@@ -11,7 +11,8 @@ Linkivo/
 │   ├── docs/                   FEATURES, ARCHITECTURE (section 13 = as built), DESIGN, SETUP-GUIDE, TESTING, V1-AUDIT
 │   ├── commits/                one commit message per version (v2.0.0-commit.txt, v2.1.0-commit.txt, ...)
 │   ├── rules/                  database.rules.json (GENERATED) + history/ snapshots
-│   ├── worker/                 worker.js (2.1.3: /health, /meta) + history/ snapshots
+│   ├── worker/                 worker.js (the Cloudflare Worker, VERSION + UPDATED at the top) + history/ worker-vX.Y.Z.js, one per version, newest included
+│   ├── apps-script/            Code.gs (Google Apps Script page reader, v2.6.1) + history/ Code-vX.Y.Z.gs, one per version, newest included
 │   ├── tools/                  check.mjs (gate), pack.sh, make-icons.mjs, gen-rules.mjs, gen-precache.mjs, hover-wrap.mjs (v2.4.2)
 │   ├── tests/                  *.test.mjs (12 files, 154 tests), rules-matrix.md, helpers/
 │   └── reference/              v1 splash animation, LinkIntel prototype (not deployed)

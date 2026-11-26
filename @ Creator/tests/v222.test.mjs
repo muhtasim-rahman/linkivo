@@ -113,7 +113,10 @@ test('account helpers: password rules, differing emails, sign-in method state, a
 test('import form: the same file is added once; a countdown starts only after the job finished while the popup was open', async () => {
   const { fileSig } = await imp('js/features/import/import-form.js'); assert.equal(fileSig({ name: 'a.txt', size: 3, lastModified: 9 }), fileSig({ name: 'a.txt', size: 3, lastModified: 9 })); assert.notEqual(fileSig({ name: 'a.txt', size: 3, lastModified: 9 }), fileSig({ name: 'a.txt', size: 4, lastModified: 9 }));
   const { openJobDetails, AUTO_CLOSE_S } = await imp('js/features/import/import-progress.js'); assert.equal(AUTO_CLOSE_S, 9);
-  const realSet = globalThis.setInterval, realClear = globalThis.clearInterval; let tickFn = null; globalThis.setInterval = (fn) => { tickFn = fn; return 7; }; globalThis.clearInterval = () => { tickFn = null; };
+  const realSet = globalThis.setInterval, realClear = globalThis.clearInterval; let tickFn = null; // v2.6.1: only the Close countdown (1 s, decrements `left`) is captured. Before, ANY setInterval of the app (heartbeats, lock timers) landed in tickFn and the
+  // test failed with "no countdown while it runs" (known since v2.5.6). Other intervals run as real, unref'ed timers so they cannot keep the test process alive.
+  globalThis.setInterval = (fn, ms, ...a) => { if (ms === 1000 && /left--/.test(String(fn))) { tickFn = fn; return 7; } const tm = realSet(fn, ms, ...a); tm && tm.unref && tm.unref(); return tm; };
+  globalThis.clearInterval = (id) => { if (id === 7) tickFn = null; else realClear(id); };
   try {
     const bus = createEmitter(); const job = { id: 'j', type: 'import', status: 'running', title: 'Import', total: 10, done: 4, failed: 0, createdAt: 1, stats: {}, params: {} };
     const queue = { get: () => job, list: () => [job], subscribe: (fn) => bus.on('job', fn), onRemoved: () => () => {}, pause() {}, stop() {}, resume() {}, retry() {}, remove() {} };

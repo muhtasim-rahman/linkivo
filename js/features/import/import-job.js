@@ -4,7 +4,7 @@
  *   'import' job: params { items, updates?, fid, imp, dedupe, perItemFolder?, folderIds?, enrich?, speed? }. Items are written in chunks of 100,
  *                 several chunks in parallel (gentle 2 / normal 4 / fast 6). Every item has its own id from the start, so a job that is resumed
  *                 after a reload (or after Pause) never creates a link twice. Pause and Stop act between chunks.
- *   'enrich' job: params { ids, onlyMissing? }. Fetches title, description and keywords through the Worker in groups and writes them with one update per
+ *   'enrich' job: params { ids, onlyMissing?, refresh? } (v2.6.1: refresh = read the pages again and write the newest details to the master list too). Fetches title, description and keywords through the Worker in groups and writes them with one update per
  *                 group. The fetched title replaces the imported one unless the user edited it (tEdit).
  *                 v2.6.0: links the first pass could not read (a blocked site, a busy free service) get a SECOND, patient pass after a short pause
  *                 (job.weak, job.pass2Done); `onlyMissing` (folder menu "Fetch missing details") skips links whose page data is already saved.
@@ -31,6 +31,7 @@ export function metaPatch(link, r) {
   if (title && !link.tEdit && (!r.partial || !link.title)) patch.title = title.slice(0, 300);
   if (r.desc && !link.desc) patch.desc = String(r.desc).slice(0, 300);
   if (r.kw && !link.kw) patch.kw = String(Array.isArray(r.kw) ? r.kw.join(', ') : r.kw).slice(0, 200);
+  if (typeof r.fl === 'string' && /^[av]{1,2}$/.test(r.fl) && r.fl !== link.fl) patch.fl = r.fl;   // v2.6.1: content flags travel with a partial answer too (a blocked adult site is still marked)
   for (const k of Object.keys(patch)) if (patch[k] === link[k]) delete patch[k];
   return Object.keys(patch).length ? patch : null;
 }
@@ -144,6 +145,12 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
       if (extras.length) await engine.saveLinkMeta(extras).catch((e) => log.warn('enrich', 'extra page data not saved', e));
       return weak;
     };
+    // v2.6.1: links of a locked folder (`lk`) follow their own sharing switch, all others the main one; `refresh` (folder menu "Refresh details") skips the master list and writes the newest back.
+    const fetchGroup = async (group, o = {}) => {
+      const vault = group.filter((l) => l.lk), rest = group.filter((l) => !l.lk), refresh = job.params.refresh === true;
+      const [a, b] = await Promise.all([rest.length ? fetchMeta(rest.map((l) => l.url), { ...o, refresh }) : new Map(), vault.length ? fetchMeta(vault.map((l) => l.url), { ...o, refresh, vault: true }) : new Map()]);
+      return new Map([...a, ...b]);
+    };
     /** `onlyMissing`: keep the links whose extra page data was never saved (cloud: asks the account, four at a time). */
     const needing = async (links) => {
       if (!job.params.onlyMissing) return links;
@@ -157,7 +164,7 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
       const all = ids.slice(at, at + GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
       try {
         const group = await needing(all);
-        if (group.length) job.weak.push(...await apply(group, await fetchMeta(group.map((l) => l.url))));
+        if (group.length) job.weak.push(...await apply(group, await fetchGroup(group)));
       } catch (e) { log.warn('enrich', 'a group of links could not be enriched', e); job.failed = (job.failed || 0) + all.length; }
       at += GROUP;
       ctx.progress({ done: Math.min(at, ids.length), total: ids.length, cursor: at });
@@ -173,7 +180,7 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
       for (let i = job.at2 || 0; i < job.weak.length; i += PASS2_GROUP) {
         if (ctx.shouldStop()) return;
         const group = job.weak.slice(i, i + PASS2_GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
-        try { if (group.length) left.push(...await apply(group, await fetchMeta(group.map((l) => l.url), { patient: true }))); } catch (e) { log.warn('enrich', 'second pass failed for a group', e); }
+        try { if (group.length) left.push(...await apply(group, await fetchGroup(group, { patient: true }))); } catch (e) { log.warn('enrich', 'second pass failed for a group', e); }
         job.at2 = i + PASS2_GROUP;
       }
       job.weak = left; job.pass2Done = true;

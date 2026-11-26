@@ -14,7 +14,7 @@
  * API: ensureMeta(engine, linkId, { force?, fetch? }) -> Promise<{ ok, cached?, error? }>   (one request per link at a time)
  *      fetchStatus -> store { lid, engine } | null      wantsMicrolink(meta) -> boolean
  */
-import { fetchMeta as workerFetch } from '../../core/worker-client.js';
+import { fetchMeta as workerFetch, contributeMeta } from '../../core/worker-client.js';   // v2.6.1: + contributeMeta (what this browser finds is shared anonymously)
 import { microlinkMeta, canUseMicrolink, lastAttempt } from '../../core/microlink.js';
 import { createStore } from '../../core/events.js';
 import { metaPatch, metaExtras } from '../import/import-job.js';
@@ -30,19 +30,19 @@ const tried = new Set();   // links Microlink was asked about during this visit 
 export const wantsMicrolink = (meta, lid) => canUseMicrolink() && microlinkAllowed() && !(meta && meta.ml) && !tried.has(lid);   // v2.4.2: inside Random only when its own switch is on
 
 const REASON = { off: 'switched off', limit: 'daily limit reached', busy: 'busy, try again', error: 'no answer', empty: 'nothing readable' };
-async function defaultFetch(urls, lid, { mlOnly = false } = {}) {
+async function defaultFetch(urls, lid, { mlOnly = false, force = false, vault = false } = {}) {
   const url = urls[0];
   let skipped = null;
   if (canUseMicrolink() && microlinkAllowed()) {
     fetchStatus.set({ lid, engine: 'Microlink' });
     const ml = await microlinkMeta(url);
-    if (ml && !ml.empty) return new Map([[url, ml]]);
+    if (ml && !ml.empty) { contributeMeta([{ url, image: ml.image, video: ml.video, audio: ml.audio, title: ml.partial ? '' : ml.title, desc: ml.desc }], { vault, refresh: force }); return new Map([[url, ml]]); }   // v2.6.1: Microlink's picture, video and audio go to the shared list
     if (ml && ml.empty) { if (mlOnly) return new Map([[url, ml]]); skipped = ml.log; }
     else { const a = lastAttempt(); skipped = [{ engine: 'microlink', ok: false, ms: a.ms, error: REASON[a.reason] || 'no answer' }]; }
   } else { const a = lastAttempt(); skipped = [{ engine: 'microlink', ok: false, ms: 0, error: !microlinkAllowed() ? 'switched off for Random' : (REASON[a.reason] || 'skipped') }]; }
   if (mlOnly) return new Map();                      // nothing to add and nothing to ask the other services about
   fetchStatus.set({ lid, engine: 'Worker' });
-  const out = await workerFetch(urls);
+  const out = await workerFetch(urls, { refresh: force, vault });   // v2.6.1: refresh = skip the shared list and write the newest back; vault = locked-folder link, own sharing switch
   const r = out && out.get(url);
   if (r && skipped) r.log = [...skipped, ...(Array.isArray(r.log) ? r.log : [])];   // the skipped Microlink line comes first in the log
   return out;
@@ -64,7 +64,7 @@ async function run(engine, lid, force, fetch) {
   const mlOnly = !force && looked;                  // already looked up by the normal chain: only Microlink's extra answer is wanted
   if (mlOnly) tried.add(lid);
   let r;
-  try { r = (await fetch([link.url], lid, { mlOnly })).get(link.url); } catch (e) { log.warn('preview', 'metadata fetch failed', { message: e && e.message }); return { ok: false, error: 'Could not load the page details. Check your connection and try again.' }; }
+  try { r = (await fetch([link.url], lid, { mlOnly, force, vault: !!link.lk })).get(link.url); } catch (e) { log.warn('preview', 'metadata fetch failed', { message: e && e.message }); return { ok: false, error: 'Could not load the page details. Check your connection and try again.' }; }
   if (!r) return mlOnly ? { ok: true, cached: true } : { ok: false, error: 'Could not load the page details. Try again.' };
   if (r.empty) {                                    // Microlink answered but had nothing: remember that, change nothing else
     try { await engine.patchLinkMeta(lid, { ml: Date.now(), log: packLog([...(parseLog(cur && cur.log)), ...(r.log || [])]).slice(0, 2990) || 'microlink\t0\t0\t' }); } catch { /* retried next visit */ }

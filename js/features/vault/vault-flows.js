@@ -13,6 +13,7 @@ import { getEngine } from '../../core/app-data.js';
 import { vaultEntries } from '../../engine/vault-layer.js';
 import { describeError } from '../lock/pin-sheet.js';
 import { h } from '../../core/dom.js';
+import { showShareNotice } from './share-notice.js';   // v2.6.1
 import { VAULT_PREFIXES } from '../../core/vault.js';
 import { openPinFlow, stagePad, stageCreate, stageForm } from '../lock/pin-flow.js';
 import { confirmItsYou } from '../lock/forgot-pin.js';
@@ -48,7 +49,9 @@ export async function setupVaultFlow() {
   flow.working('Turning on folder lock...');
   try { await vaultCall('/vault/set', { code, current, prefix }); }
   catch (e) { await flow.finish(); toast(message(e), { type: 'error' }); return false; }
-  await flow.finish(); toast('Folder lock is on.'); return true;
+  await flow.finish();
+  if (!(await showShareNotice())) toast('Folder lock is on.');   // v2.6.1 (owner): the notice about anonymous sharing doubles as the confirmation; no second toast
+  return true;
 }
 
 export async function changeVaultCodeFlow() {

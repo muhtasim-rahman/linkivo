@@ -12,6 +12,8 @@ import { prefs } from '../core/local-prefs.js';
 import { icon } from './icons.js';
 
 const MAX = 2;
+// v2.6.1 (owner): on a phone one toast at a time (two would cover too much of the screen)
+const maxNow = () => (typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches ? 1 : MAX);
 export const TOAST_DEFAULT_MS = 2000;   // v2.5.1 (owner): default 2 s (was 2.5 s)
 const SWIPE_X = 70, SWIPE_Y = 36;
 export const toastMs = () => { const v = Number(prefs.get('toast.duration', TOAST_DEFAULT_MS)); return v >= 500 && v <= 30000 ? v : TOAST_DEFAULT_MS; };
@@ -23,7 +25,7 @@ export function toast(message, { type = 'info', action = null, duration = null, 
   // the same toast is still there: count it instead of stacking a copy
   const same = [...host.children].find((c) => c._key === key && !c.classList.contains('is-leaving'));
   if (same) { same._bump(points, action, life); return same._dismiss; }
-  while (host.children.length >= MAX) host.firstElementChild.remove();
+  while (host.children.length >= maxNow()) host.firstElementChild.remove();
   let timer = null, count = 1, startX = 0, startY = 0, dx = 0, dy = 0, drag = false;
   const text = h('span', { class: 'toast-text', text: message });
   const pts = h('span', { class: 'toast-pts', hidden: points == null }, icon('points', { size: 14 }), h('span', { text: points == null ? '' : String(points) }));

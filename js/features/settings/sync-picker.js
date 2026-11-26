@@ -25,7 +25,7 @@ export function openSyncPicker() {
   openSheet({ title: 'Select which settings to sync', body, wide: false, actions: [{ label: 'Cancel', variant: 'quiet' }, { label: 'Save', variant: 'primary', onClick: async () => {
     for (const g of groups) for (const { entry } of g.entries) if (want.has(entry.id)) setSynced(entry, want.get(entry.id), prefs);
     try { const d = await import('../../core/app-data.js'); await d.restartSettingsSync?.(); } catch { /* the choice is saved either way; sync restarts at the next start */ }
-    toast('Sync choice saved.');
+    /* v2.6.1: no toast, the screen already shows the result */
   } }] });
   import('../../core/css-loader.js').then((m) => m.loadCss('/css/pages/settings.css'));
 }

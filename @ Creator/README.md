@@ -15,7 +15,7 @@ The AI workspace of the Linkivo v2 project. It is pushed to GitHub, so it never 
 | `docs/TESTING.md` | Quality gate, test list, manual checklist |
 | `docs/V1-AUDIT.md` | What was wrong in v1 and what to keep |
 | `commits/` | One commit message per version |
-| `rules/`, `worker/` | Database rules and the Cloudflare Worker, with `history/` snapshots |
+| `rules/`, `worker/`, `apps-script/` | Database rules, the Cloudflare Worker and the Google Apps Script reader, each with `history/` snapshots (one per version) |
 | `tools/` | `check.mjs` (quality gate), `pack.sh` (release zip), `make-icons.mjs` |
 | `tests/` | Unit tests and the rules test matrix |
 | `reference/` | v1 splash animation, the metadata prototype and `Linkivo images/` (the owner's artwork set: Meta Thumbnails in SVG, PNG, JPG, WEBP and the YouTube thumbnail; not deployed) |

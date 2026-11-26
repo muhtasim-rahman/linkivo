@@ -1,0 +1,24 @@
+feat(v2.6.1): shared master list of page details, Apps Script engine, sensitive-content blur, tester rebuild, folder and toast fixes
+
+- Master list (Worker 2.6.1, rules): every page detail the Worker or an account's browser finds is kept ONCE, anonymously, in Realtime Database metaMaster/<key> (key = one-way hash of the normalized address; no address, account, folder or device in a record). Reads first (account: browser reads one record directly, no Worker call; guest: the Worker reads), then live engines; a good record serves 30 days, a weak one is retried after 3 days (14 after 6 tries); Refresh details writes the newest to the master list and to the account
+- Privacy: addresses with secret parameters or on private document hosts are never shared; signed (expiring) picture links and placeholders (the WhatsApp invite title and picture) are never stored; Settings > Security: "Share page details anonymously" and "Include locked folders" (both on by default; off = no more sharing, already shared stays); privacy page text updated
+- Vault: after the folder-lock code is set, a small notice (anonymous sharing of page details, locked links included; "Turn off for locked links" / "OK") replaces the old toast
+- Apps Script engine (apps-script/Code.gs): Google's address as a second reader, after the browser try and two crawler tries (503/403/405/419/202/empty), never for Meta sites, never after a real 404; the Worker parses its HTML; which engine reads a site is learned in metaHost and the next page of that site goes there first; secrets GAS_URL and GAS_KEY
+- Content flags: pages carry a / v marks (rating label, site name, words); nothing is blocked; Settings > Appearance: "Blur sensitive content" (thumbnails and preview pictures; tap shows a large picture); links get a new field fl
+- Worker: /meta/contribute (Microlink and screenshot addresses from an account), admin-only test options on /meta (engine, no cache, write), subrequest budget 36 -> 42 (3 addresses per call keep 10 each), what is known about a site cached in memory for an hour, /health lists configured engines (booleans only)
+- Worker and Apps Script versions: both files carry VERSION (and UPDATED) and say so in their header; /health shows version + updated; the setup check (GET /health?check=1, admins only; Settings > Testing > Metadata service > Check) tests the service account, the database, the Apps Script key and address (ping returns the deployed script version) and names every fault in words, never a value; GAS_URL and GAS_KEY are trimmed and GAS_URL must be a script.google.com /exec address; worker.js header rebuilt with a table of all secrets
+- Snapshots: every release keeps the newest worker as worker/history/worker-vX.Y.Z.js and Code.gs as apps-script/history/Code-vX.Y.Z.gs; RULES section 10 and gate 5c (check.mjs) enforce it
+- Metadata tester rebuilt (admin only): no address limit, Variety 50 + WhatsApp extras + file, engines (Full, Cloudflare only, Apps Script only, Hybrid), skip every cache, optional master write, progress and Stop, filters, JSON and text report like MetaPulse v1.4
+- Folder: a filter, search or sort change no longer unchecks selected links ("5 selected (2 hidden)"); Export selection is the first item of the selection menu and a failure to open is shown; export popup has a Copy card (links only, one per line, to the clipboard); folder menus get "Refresh details"
+- Toasts: smaller (2 lines, 360 px), one at a time on phones, at the TOP on Preview, about 20 info toasts removed where the screen already shows the result
+- Background jobs, Import progress and Check popups load their own CSS (the jobs popup was unstyled unless Menu had been opened first)
+- Tests: v261-health, v261-status, v261-folder, v261-meta, v261-client, v261-rules, v261-tester; the v222 countdown test and the v253 perf limits fixed
+
+Removed files:
+- none
+
+Owner actions:
+- Apps Script: create the project, paste apps-script/Code.gs (deploy a NEW version after pasting), GAS_KEY property, deploy as Web app, add Worker secrets GAS_URL and GAS_KEY (SETUP-GUIDE section K1)
+- Paste worker/worker.js (2.6.1) into Cloudflare and press Deploy; /health must show version 2.6.1 and updated 2026-11-26; then Settings > Testing > Metadata service > Check
+- firebase deploy --only database (new node metaMaster), then --only hosting; hard reload twice
+- Run the Metadata tester (Variety 50, then Apps Script only on your own list) and keep the reports

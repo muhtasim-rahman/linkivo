@@ -87,7 +87,7 @@ export async function mount(container, ctx) {
     if (links.length) nodes.push(group('Links', links.length, links.slice(0, st.shown.links).map(({ link: l }) => {
       const f = engine.getFolder(l.fid);
       const a = h('a', { class: 'sp-item', href: tab ? safeHref(l.url) : `/link/${encodeURIComponent(l.id)}`, target: tab ? '_blank' : null, rel: tab ? 'noopener noreferrer' : null, 'data-native': tab ? '' : null, on: { click: (e) => openFrom(e, q) } },
-        createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: 'sm' }),   // v2.4.4: thumbnail, else screenshot, else the site icon
+        createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: 'sm', fl: l.fl }),   // v2.4.4: thumbnail, else screenshot, else the site icon
         h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(linkTitle(l), ws)), h('span', { class: 'sp-sub' }, marked(l.host || l.url, ws), f ? ` \u00b7 ${f.name}` : '')));
       return li(a);
     }), 'links', st.shown.links));

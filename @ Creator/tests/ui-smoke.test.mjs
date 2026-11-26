@@ -258,10 +258,9 @@ test('worker client + metadata tester: batches of 3, results rendered with engin
   assert.equal(SAMPLE_URLS.length, 25); assert.equal(new Set(SAMPLE_URLS).size, 25);
   const el = renderTester(); document.body.appendChild(el);
   el.querySelector('textarea').value = SAMPLE_URLS.join('\n');
-  el.querySelectorAll('button')[0].click();
   const btns = [...el.querySelectorAll('button')]; btns.find((b) => b.textContent === 'Run test').click();
   await tick(60);
-  assert.equal(el.querySelectorAll('.mt-card').length, 25); assert.match(el.querySelector('.help[aria-live]').textContent, /of 25 returned data/);
+  assert.equal(el.querySelectorAll('.mt-card').length, 25); assert.match(el.querySelector('.help[aria-live]').textContent, /of 25 returned data/);   // v2.6.1: the rebuilt tester keeps these hooks
   assert.match(el.querySelector('.mt-log').textContent, /dub/);
   el.remove();
 });

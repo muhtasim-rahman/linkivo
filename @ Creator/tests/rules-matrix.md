@@ -186,3 +186,15 @@ Owner check on the live database (Rules Playground): W3 and W6 are the two that 
 | E8 | owner | vault session open | `vault/u1/linkMeta/<id>` | write | allow (v2.5.6: page data of a locked link lives here; replaces W7, which said the client never writes it) |
 | E9 | owner | no vault session | `vault/u1/linkMeta/<id>` | read, write | deny |
 Owner check in the Rules Playground: E6 as an unauthenticated read of `/appDefaults` must be allowed; E7 a write as yourself must be denied; E9 a read of `/vault/<your uid>/linkMeta` with the vault locked must be denied.
+
+### v2.6.1 additions (rules file changed: node `metaMaster`; `fl` on links comes from schema.js)
+| # | who | state | path | op | expect |
+|---|---|---|---|---|---|
+| F1 | any signed-in account | any | `metaMaster/<key>` | read | allow (one record) |
+| F2 | any signed-in account | any | `metaMaster` (the whole node) | read | deny (no listing) |
+| F3 | signed out | any | `metaMaster/<key>` | read | deny |
+| F4 | anyone, also an admin | any | `metaMaster/<key>`, `metaMaster/<key>/t` | write, delete | deny (only the Worker writes, through the service account) |
+| F5 | any signed-in account | any | `metaHost/<host>` | read, write | deny (no rule: closed) |
+| F6 | owner | any | `links/u1/<id>` with `fl` = `a`, `av` | write | allow |
+| F7 | owner | any | `links/u1/<id>` with `fl` longer than 4 characters or not text | write | deny (validate) |
+Owner check in the Rules Playground: F2 as a read of `/metaMaster` while signed in must be denied; F4 a write to `/metaMaster/test` must be denied.

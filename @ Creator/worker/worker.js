@@ -1,12 +1,48 @@
 /**
- * Linkivo Worker  (v2.6.0)  -  one Cloudflare Worker, free plan, paste this whole file into Workers & Pages > linkivo > Edit code.
+ * Linkivo Worker  -  v2.6.1  (updated 2026-11-26)
+ * One Cloudflare Worker, free plan. Paste this whole file into Workers & Pages > linkivo > Edit code > Deploy.
+ * Check what is live: open https://<your worker>/health . "version" and "updated" must equal VERSION and UPDATED below. If they do not, the OLD code is still deployed.
+ * Saved copy of every released version: @ Creator/worker/history/worker-vX.Y.Z.js (always the newest one too).
+ *
+ * SECRETS  (Cloudflare > Settings > Variables and Secrets, type Secret; never written in this file; a change takes effect after Deploy)
+ *   Name                      | Needed for                                                                  | Required?
+ *   --------------------------|-----------------------------------------------------------------------------|----------------------------------
+ *   PIN_PEPPER                | the app lock and the vault code (HMAC key; a long random text)              | yes for PIN and vault
+ *   FIREBASE_SERVICE_ACCOUNT  | the whole service-account JSON: PIN data, accounts, jobs, master list, admin check | yes for the same
+ *   GAS_URL                   | Apps Script Web app address (https://script.google.com/.../exec)            | optional (second reader)
+ *   GAS_KEY                   | the same key as the Script property GAS_KEY (32 or more characters)         | optional, together with GAS_URL
+ *   IMGBB_KEY                 | profile photo upload (/img/upload)                                          | optional
+ *   Spaces or a new line around a value are cut off. GAS_URL must be a script.google.com address ending in /exec (the key is never sent anywhere else).
+ *
+ * CRON  Settings > Triggers > Cron Triggers: * * * * *   (background jobs every minute; expired accounts every half hour)
+ *
+ * STATUS
+ *   GET /health            public: ok, version, updated, time and yes/no for the PIN secret, the service account, Apps Script and the master list. No value is ever shown.
+ *   GET /health?check=1    SETUP CHECK, ADMINS ONLY (the sign-in token of an account that is on the administrator list; the app shows it in Settings > Testing > Metadata service > Check).
+ *                          Tests what is set up and whether it WORKS: Google accepts the service account, the database answers, the Apps Script key and address answer a ping
+ *                          (and which script version is deployed), and says in plain words what is missing. Without a working service account only the offline part is returned.
+ *
+ * CHANGES IN THIS VERSION (v2.6.1)
+ *   - Setup check (above), one version stamp (VERSION and UPDATED) shown by /health, GAS_URL and GAS_KEY are trimmed and GAS_URL must be a Google address.
+ *   - Everything else of v2.6.1 is listed under "v2.6.1 on top of that" below.
  *
  * Routes in this version
- *   GET  /health   status and version
+ *   GET  /health   status and version (and the admin setup check, see STATUS)
  *   GET  /whoami   (v2.2.2) where this request comes from, for the "Logged-in devices" list: approximate city, region and country from Cloudflare's own
  *                  request data (no outside service), the time zone and the IP address with its last part hidden. Nothing is stored by the Worker.
  *   POST /check    v2.3.0: is a link alive? Body: { "urls": [ up to 10 ] } -> results [{ url, state: ok|dead|unsure|invalid, status, ms, finalUrl?, note? }]. HEAD then GET; a made-up domain is found with a DNS lookup.
+ *   POST /meta/contribute  (v2.6.1) an ACCOUNT shares what its own browser found (Microlink picture/video/audio, a screenshot address, a title): at most 10 pages per call,
+ *                  https only, screenshot addresses only from mShots and thum.io, a filled field is never replaced (unless refresh), flags are never accepted. Needs a sign-in.
  *   POST /meta     batch metadata. Body: { "urls": ["https://..."], "shot": false }. The app sends 3 URLs per call since 2.6.0 (accounts may send 25, guests 10).
+ *
+ * v2.6.1 on top of that:
+ *   - MASTER LIST: before any engine, the record of the address in Realtime Database metaMaster/<hash> is read; a good record under 30 days answers at once, a weak one tried lately is not
+ *     retried (3 days; 14 after 6 tries). After the engines, what was learned is written back, once per call, after the answer (waitUntil). Body options: share:false (read, never write),
+ *     refresh:true (skip the list, write the newest back). The record holds no address, account, folder or device. Needs the FIREBASE_SERVICE_ACCOUNT secret; without it /meta works as in 2.6.0.
+ *   - APPS SCRIPT ENGINE: Google's address as a second reader (Code.gs). Runs after the browser try and two crawler tries when the answer was block-like, never for Meta sites, never after
+ *     a real 404/410. Secrets GAS_URL and GAS_KEY. The site's best engine (cf | gas) and content flags are learned in metaHost/<host> and reorder the chain.
+ *   - CONTENT FLAGS fl: a = adult, v = violence (a rating label, the site name or words); nothing is blocked.
+ *   - ADMIN TEST OPTIONS: body.test = { engine: full|cf|gas|hybrid, noCache, store } only for an administrator (the Metadata tester); everyone else gets 403 admin_only.
  *
  * What /meta does for each URL. Every attempt is logged; the first engine that returns a REAL title wins, weaker answers are kept and
  * completed from later engines (image from one, description from another):
@@ -30,8 +66,6 @@
  *   POST /jobs/enqueue /jobs/cancel   v2.5.0: hand a title fetch to the cron so it continues while the app is closed
  *   cron  every minute (Settings > Triggers > Cron Triggers: * * * * *): background jobs, and every half hour the purge of expired accounts
  *
- * Secrets (Cloudflare > Settings > Variables and Secrets, type Secret; never in this file): PIN_PEPPER (long random string), FIREBASE_SERVICE_ACCOUNT (the service-account JSON), IMGBB_KEY (v2.4.3).
- * Nothing in this file is secret; the Firebase project id below is public.
  */
 // 2.6.0: metadata chain rebuilt from the owner's real test (25 URLs): crawler ladder (Facebook, WhatsApp, X, Slack, Telegram, Discord), the dead services left out of the chain,
 //        login-wall titles ("Login • Instagram") count as weak, a partial answer is no longer cached, the cron no longer marks a link as looked up when nothing real was read,
@@ -43,7 +77,8 @@
 // 2.2.2: adds GET /whoami (device location for the Account page). /meta is unchanged, so the app still accepts a 2.1.3 Worker and simply shows no location.
 // 2.1.3: version bump only, no behavior change. The app now compares this number with the one it expects and warns in Settings > App when the
 // deployed Worker is older (the owner's test run in v2.1.2 showed the OLD engine list, so the new worker.js had not been pasted).
-const VERSION = '2.6.0';
+const VERSION = '2.6.1';
+const UPDATED = '2026-11-26';   // change it together with VERSION on EVERY edit of this file (check.mjs compares VERSION with app.json and this file with history/)
 
 const CONFIG = {
   firebaseProject: 'linkivo',
@@ -59,7 +94,9 @@ const CONFIG = {
   fallbackTimeoutMs: 4000,
   jinaTimeoutMs: 9000,           // Jina renders the page in a browser, so it needs longer than a plain service
   maxRedirects: 5,
-  subrequestBudget: 36,          // free plan allows 50 per invocation; v2.1.0 used 45 and still hit the runtime error on 25-URL calls, so keep a wide margin (2.6.0: 36 for 3 URLs per call = 12 each)
+  gasTimeoutMs: 12000,           // v2.6.1: the Apps Script web app answers in 0.5 to 2 s (100-link test); a cold start can take longer
+  contributeMax: 10,             // v2.6.1: /meta/contribute takes at most 10 pages per call (each needs one read of its record)
+  subrequestBudget: 42,          // v2.6.1: 36 + 6 for the master list (3 reads, 1 site read, 1 write, 1 spare); the free plan allows 50 per invocation          // free plan allows 50 per invocation; v2.1.0 used 45 and still hit the runtime error on 25-URL calls, so keep a wide margin (2.6.0: 36 for 3 URLs per call = 12 each)
   checkMax: 10, checkTimeoutMs: 6000,   // v2.3.0 /check: at most 10 links per call, 6 s each
   perUrlMax: 10, perUrlMin: 4,    // a URL never uses more than perUrlMax subrequests; with many URLs in one call each gets at least perUrlMin
   poolSize: 6,                   // simultaneous connections per invocation
@@ -244,7 +281,9 @@ function parseHead(html, baseUrl) {
     canonical: canonical || absolute(meta['og:url'], baseUrl),
     favicon: pick ? absolute(pick.href, baseUrl) : absolute('/favicon.ico', baseUrl),
     image, video, type,
-    themeColor: /^#[0-9a-f]{3,8}$/i.test(meta['theme-color'] || '') ? meta['theme-color'] : '', rss
+    themeColor: /^#[0-9a-f]{3,8}$/i.test(meta['theme-color'] || '') ? meta['theme-color'] : '', rss,
+    // v2.6.1: a rating label inside the page (RTA, rating=adult) is the strongest sign of adult content; sensitiveFlags() turns it into the flag "a"
+    adult: /\b(adult|mature|explicit|rta-5042-1996-1400-1577-rta)\b/i.test(`${meta.rating || ''} ${meta.rta || ''} ${meta['og:restrictions:age'] || ''} ${meta['audience'] || ''}`) || undefined
   };
 }
 
@@ -498,7 +537,7 @@ function noteService(id, e) {
 
 /* ------------------------------------------------------------------------------------------------------------- one URL, whole chain */
 const resultCache = new Map();
-const FILL = ['title', 'desc', 'kw', 'lang', 'author', 'site', 'canonical', 'favicon', 'image', 'video', 'published', 'themeColor', 'rss', 'archived'];
+const FILL = ['title', 'desc', 'kw', 'lang', 'author', 'site', 'canonical', 'favicon', 'image', 'video', 'published', 'themeColor', 'rss', 'archived', 'adult'];
 /** Keep `base`, complete its empty fields from `extra`. */
 function fill(base, extra) {
   const out = { ...base };
@@ -518,6 +557,165 @@ function partialTitle(derived, data, u) {
 }
 const FINAL_ERROR = /^HTTP (404|410|530)$/; // the page is gone or the domain does not exist: other engines can not help
 
+/* ------------------------------------------------------------------------------------------------------------- v2.6.1: the shared master list of page details */
+// Every page detail the Worker (or an account, via /meta/contribute) learns is also kept ONCE, anonymously, in Realtime Database under metaMaster/<key>.
+// <key> = first 16 bytes of SHA-256 of the normalized address, base64url (22 characters). The address itself is NOT stored, only the key: it can not be turned
+// back into a URL, and a person who knows the URL can find the record. No account, no folder, no device is stored with a record. Only this Worker writes
+// (database rules: client write false); a signed-in client may read a single key but can not list the node.
+// metaHost/<host with . -> ,> keeps what the Worker learned about a SITE: which engine reads it (cf | gas) and its content flags (a = adult).
+// MIRROR: js/core/meta-key.js has the same normalizeKeyUrl / metaKey / sharable. @ Creator/tests/v261-meta.test.mjs proves both give the same key.
+const MASTER = { path: 'metaMaster', hostPath: 'metaHost', freshMs: 30 * 86400000, weakRetryMs: 3 * 86400000, weakBackoffMs: 14 * 86400000, weakAttempts: 6, hostMemMs: 3600000, hostMemMax: 500 };
+const TRACKING_PARAM = /^(utm_.+|fbclid|gclid|dclid|msclkid|igshid|mc_cid|mc_eid|_ga|_gl|ref_src|ref_url|yclid|twclid|ttclid|si|feature|spm)$/i;
+const SECRET_PARAM = /^(token|access_token|id_token|auth|authkey|key|apikey|api_key|secret|password|passwd|pwd|sig|signature|session|sessionid|sid|code|otp|jwt|bearer|email|mail|ticket|credential|invite|expires|exp|se|sp|sv|skoid|x-amz-.+|x-goog-.+)$/i;
+const PRIVATE_HOST = /(^|\.)(docs\.google\.com|drive\.google\.com|mail\.google\.com|calendar\.google\.com|accounts\.google\.com|meet\.google\.com|notion\.so|dropbox\.com|onedrive\.live\.com|1drv\.ms|sharepoint\.com|figma\.com|airtable\.com|trello\.com|slack\.com|zoom\.us|teams\.microsoft\.com)$/i;
+const META_HOSTS = ['facebook.com', 'fb.com', 'instagram.com', 'whatsapp.com', 'threads.net', 'threads.com', 'messenger.com'];   // Google's address is rate limited there (429 in the 100-link test): Apps Script never tries them
+
+/** Pure: the same page written in different ways gives one string (http = https, no fragment, no tracking words, sorted query, no trailing slash). */
+function normalizeKeyUrl(href) {
+  let u; try { u = new URL(href); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const kept = [...u.searchParams.entries()].filter(([k]) => !TRACKING_PARAM.test(k)).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  const q = new URLSearchParams(); for (const [k, v] of kept) q.append(k, v);
+  const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') || '/' : '/';
+  const qs = q.toString(), hash = u.hash.startsWith('#!') ? u.hash : '';
+  return `https://${u.host.toLowerCase()}${path}${qs ? '?' + qs : ''}${hash}`;
+}
+async function metaKey(href) {
+  const n = normalizeKeyUrl(href); if (!n) return null;
+  return bytesToB64u(new Uint8Array(await crypto.subtle.digest('SHA-256', enc(n))).subarray(0, 16));
+}
+/** Pure: may details of this address go into the shared list at all? Not with credentials, secret-looking parameters or private document hosts. */
+function sharable(u) {
+  if (!u || u.username || u.password || u.href.length > 1000 || PRIVATE_HOST.test(u.hostname)) return false;
+  for (const k of u.searchParams.keys()) if (SECRET_PARAM.test(k)) return false;
+  return true;
+}
+
+// Content flags (owner, v2.6.1): nothing is blocked, a page is only MARKED so the app can blur it when the person turns that on. One letter each: a = adult, v = violence/gore.
+// A label inside the page (rating, RTA) is the best proof; words in the title and description or the site name are the fallback for pages that could not be read.
+const ADULT_HOST = /(^|[.-])(porn\w*|xxx\w*|xvideos\w*|xnxx\w*|xhamster\w*|hentai\w*|onlyfans|faphouse\w*|redtube|youporn|brazzers|txnhh)(\.|-|$)/i;
+const ADULT_TEXT = /\b(porn\w*|xxx|nsfw|hentai|onlyfans|blowjob|cumshot|nympho\w*|milf|sex tape)\b/i;
+const VIOLENCE_TEXT = /\b(gore|beheading|snuff|decapitat\w*|dismember\w*|mutilat\w*)\b/i;
+function sensitiveFlags(r, u, hostFl = '') {
+  let f = String(hostFl || '');
+  const text = [r && r.title, r && r.desc, r && r.kw].filter(Boolean).join(' ');
+  if ((r && r.adult === true) || ADULT_HOST.test(u.hostname) || ADULT_TEXT.test(text)) f += 'a';
+  if (VIOLENCE_TEXT.test(text)) f += 'v';
+  return [...new Set(f.split('').filter((c) => 'av'.includes(c)))].sort().join('');
+}
+
+// A placeholder says nothing about the page: 22 of the 25 WhatsApp invites in the 100-link test had the same title and the same picture.
+const PLACEHOLDER_TITLE = /^(whatsapp group invite)$/i;
+const PLACEHOLDER_IMAGE = /static\.whatsapp\.net\/rsrc/i;
+const EXPIRING_IMAGE = /[?&](oe|exp|expires|x-amz-expires|x-goog-expires|se|token|sig|signature|x-amz-signature)=/i;   // a signed picture link stops working: never kept
+const isPlaceholder = (d) => !!d && (PLACEHOLDER_TITLE.test(String(d.title || '').trim()) || PLACEHOLDER_IMAGE.test(String(d.image || '')));
+const quality = (r) => (r.t ? 40 : 0) + (r.i ? 25 : 0) + (r.d ? 15 : 0) + (r.k ? 10 : 0) + (r.s || r.au ? 5 : 0) + (r.f ? 5 : 0);
+const isHttps = (s) => typeof s === 'string' && /^https:\/\//i.test(s) && s.length <= 2048;
+const SHOT_URL = /^https:\/\/(s\.wordpress\.com\/mshots\/|image\.thum\.io\/)/i;
+
+/** Pure: a live result -> the record kept in the master list. Weak results (made from the URL, placeholders) keep NO page text, only the attempt marks. */
+function toRecord(r, u, fl, now, old = null) {
+  const weak = r.partial === true || isPlaceholder(r);
+  const host = u.hostname.replace(/^www\./, '');
+  const rec = { h: host, ts: now, fl: fl || undefined };
+  if (weak) { rec.w = 1; rec.n = ((old && old.n) || 0) + 1; if (r.site) rec.s = clean(r.site, 100); }
+  else {
+    Object.assign(rec, { t: clean(r.title, 300), d: clean(r.desc, 500), k: clean(r.kw, 200), s: clean(r.site, 100), au: clean(r.author, 100), l: clean(r.lang, 16), p: clean(r.published, 40), ty: clean(r.type, 20), e: clean(r.engine, 24) });
+    if (isHttps(r.image) && !EXPIRING_IMAGE.test(r.image)) rec.i = r.image;
+    if (isHttps(r.video) && !EXPIRING_IMAGE.test(r.video)) rec.v = r.video;
+    if (isHttps(r.audio) && !EXPIRING_IMAGE.test(r.audio)) rec.a = r.audio;
+    if (isHttps(r.canonical)) rec.c = r.canonical;
+    if (isHttps(r.favicon) && !/google\.com\/s2\/favicons/.test(r.favicon)) rec.f = r.favicon;
+    if (r.frameable === true) rec.fr = 1; else if (r.frameable === false) rec.fr = 0;
+  }
+  for (const k of Object.keys(rec)) if (rec[k] === '' || rec[k] == null) delete rec[k];
+  rec.q = quality(rec);
+  return rec;
+}
+/** Pure: what to do with a stored record. hit = use it, weakhit = it was tried recently and is still weak (do not try again yet), live = fetch again. */
+function masterAction(rec, now) {
+  if (!rec || typeof rec !== 'object') return 'live';
+  const age = now - (Number(rec.ts) || 0);
+  if (!rec.w) return age < MASTER.freshMs ? 'hit' : 'live';
+  return age < ((rec.n || 0) >= MASTER.weakAttempts ? MASTER.weakBackoffMs : MASTER.weakRetryMs) ? 'weakhit' : 'live';
+}
+/** Pure: the stored record -> the result shape /meta always returns. */
+function fromRecord(rec, input, u, ms = 0) {
+  const host = u.hostname.replace(/^www\./, '');
+  return {
+    url: input, ok: true, partial: !!rec.w, title: rec.t || '', desc: rec.d || '', kw: rec.k || '', lang: rec.l || '', author: rec.au || '', site: rec.s || '', published: rec.p || '',
+    canonical: rec.c || '', favicon: rec.f || `https://www.google.com/s2/favicons?domain=${host}&sz=64`, image: rec.i || '', video: rec.v || '', audio: rec.a || '', shot: rec.sh || '',
+    type: rec.ty || 'website', themeColor: '', rss: '', archived: false, frameable: rec.fr === 1 ? true : rec.fr === 0 ? false : null, fl: rec.fl || '',
+    engine: 'master', finalUrl: u.href, log: [{ engine: 'master', ok: true, ms }], cached: 'master', ms
+  };
+}
+/** Pure: old record + fresh live record -> what is written. A live fetch is the newest truth: its non-empty fields win; fields it did not find stay. */
+function mergeRecord(old, fresh) {
+  if (!old || typeof old !== 'object') return fresh;
+  const out = { ...old };
+  for (const [k, v] of Object.entries(fresh)) if (v != null && v !== '') out[k] = v;
+  if (!fresh.w) { delete out.w; delete out.n; }
+  out.q = quality(out);
+  return out;
+}
+
+// What the Worker learned about each site, kept in memory for an hour so a 25-link import from one site reads it once.
+const hostMem = new Map();
+const hostKey = (h) => String(h).toLowerCase().replace(/^www\./, '').replace(/[.#$\[\]\/]/g, ',').slice(0, 120);
+async function hostInfo(sec, host) {
+  const k = hostKey(host), hit = hostMem.get(k);
+  if (hit && nowMs() - hit.t < MASTER.hostMemMs) return hit.v;
+  let v = null; try { v = await dbGet(sec, `${MASTER.hostPath}/${k}`); } catch { /* optional: the order of engines just stays the default */ }
+  if (hostMem.size >= MASTER.hostMemMax) hostMem.delete(hostMem.keys().next().value);
+  hostMem.set(k, { t: nowMs(), v: v && typeof v === 'object' ? v : null });
+  return v && typeof v === 'object' ? v : null;
+}
+async function masterRead(sec, key) {
+  try { const v = await dbGet(sec, `${MASTER.path}/${key}`); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}
+/** One multi-path write for everything a /meta call learned. Never throws: the shared list is a bonus, the answer to the person comes first. */
+async function masterFlush(sec, pending) {
+  const up = {};
+  for (const p of pending.records) up[`${MASTER.path}/${p.key}`] = p.rec;
+  for (const p of pending.hosts) up[`${MASTER.hostPath}/${hostKey(p.host)}`] = p.v;
+  if (!Object.keys(up).length) return false;
+  try { await dbMulti(sec, up); for (const p of pending.hosts) hostMem.set(hostKey(p.host), { t: nowMs(), v: p.v }); return true; } catch { return false; }
+}
+
+/* ------------------------------------------------------------------------------------------------------------- v2.6.1: Apps Script (a Google address) as a second reader */
+// Some sites refuse Cloudflare addresses but answer Google's (in the 100-link test: Hacker News, Ars Technica and 14 of 25 adult sites). A small Google Apps Script web app
+// (@ Creator/apps-script/Code.gs) fetches the page and returns only the start of the HTML; THIS Worker parses it with the same parseHead as every other engine.
+// The address of the script (GAS_URL) and its key (GAS_KEY) are Worker secrets: the app never calls it, so there is no CORS and the address is not public.
+// It runs after two crawler tries (direct, Facebook, WhatsApp), only for a block-like answer, never for the Meta sites, never after 404/410.
+/** The two secrets, cleaned (a pasted secret often carries a space or a new line) and judged: the key is only ever sent to a Google Apps Script web app address. */
+function gasUrlState(raw) {
+  let u; try { u = new URL(String(raw || '').trim()); } catch { return 'bad'; }
+  if (u.protocol !== 'https:' || u.hostname !== 'script.google.com' || u.username || u.password) return 'bad';
+  if (/\/dev\/?$/.test(u.pathname)) return 'dev';      // the test address only works for the script's owner and asks for a Google sign-in
+  return /\/exec\/?$/.test(u.pathname) ? 'ok' : 'bad';
+}
+function gasConf(env) {
+  const url = String((env && env.GAS_URL) || '').trim(), key = String((env && env.GAS_KEY) || '').trim();
+  const urlState = url ? gasUrlState(url) : 'none';
+  return { url, key, urlState, ready: urlState === 'ok' && !!key };
+}
+const GAS = { id: 'gas', gas: true, async run(u, ctx) {
+  const g = gasConf(ctx.env);
+  if (!g.ready) throw err('not configured', { soft: true });
+  if (!ctx.budget.spend()) throw err('subrequest budget used up', { budget: true });
+  const res = await fetchTimeout(ctx, g.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: g.key, urls: [u.href] }) }, CONFIG.gasTimeoutMs);
+  if (!res.ok) { res.body && res.body.cancel().catch(() => {}); throw err(`script HTTP ${res.status}`, { soft: true }); }
+  let j = null; try { j = JSON.parse((await res.text()).slice(0, 300000)); } catch { /* not JSON: the script returned its own error page */ }
+  const r = j && j.ok && Array.isArray(j.results) ? j.results[0] : null;
+  if (!r) throw err('script answer not understood', { soft: true });
+  if (r.error) throw err(String(r.error).slice(0, 60), { soft: true });
+  if (r.status === 404 || r.status === 410) throw err(`HTTP ${r.status}`);
+  if (r.status && (r.status < 200 || r.status >= 300) && r.status !== 202) throw err(`HTTP ${r.status}`);
+  const p = parseHead(String(r.head || ''), u.href);
+  if ((!p.title && !p.image && !p.desc) || CHALLENGE.test(p.title)) throw err('no usable metadata');
+  return { ...p, frameable: null, finalUrl: u.href };
+} };
+
 async function metaForUrl(input, ctx, opts = {}) {
   const t0 = nowMs();
   const log = [];
@@ -526,20 +724,50 @@ async function metaForUrl(input, ctx, opts = {}) {
   if (!u) return { ...base, error: 'invalid URL' };
   if (isBlockedUrl(u)) return { ...base, error: 'blocked target' };
 
-  const hit = resultCache.get(u.href);
+  const M = opts.master && opts.master.sec ? opts.master : null;           // v2.6.1: the shared master list (null = not used for this call)
+  const te = (opts.test && opts.test.engine) || 'full';                    // v2.6.1: admin tests can limit the engines: full | cf | gas | hybrid
+  const noCache = !!(opts.test && opts.test.noCache) || !!(M && M.refresh);
+  const hit = noCache ? null : resultCache.get(u.href);
   if (hit && nowMs() - hit.t < CONFIG.cacheTtlMs) return { ...hit.result, url: input, cached: true, ms: 0 };
+
+  // v2.6.1: master list first. A good record younger than 30 days answers at once (no engine, no cost); a weak one that was tried lately is not tried again yet.
+  let key = null, old = null, action = 'live';
+  if (M) {
+    key = await metaKey(u.href);
+    if (key && (M.read || M.store)) {
+      old = await masterRead(M.sec, key);
+      if (M.read) action = masterAction(old, nowMs());
+    }
+    if (action === 'hit') return fromRecord(old, input, u, nowMs() - t0);
+  }
+  const hi = M ? await hostInfo(M.sec, u.hostname) : null;                 // what is known about this SITE: engine that reads it, content flags
 
   const c = { ...ctx, budget: childBudget(ctx.budget, ctx.perUrl || CONFIG.perUrlMax) };
   const social = hostIs(u, SOCIAL_HOSTS);
-  const steps = [];
   const handler = OEMBED.find((h) => hostIs(u, h.domains));
-  if (handler) steps.push(oembedStep(handler));
-  steps.push(...DIRECT_STEPS.filter((d) => !(social && d.id === 'direct')), ...FALLBACKS);
+  const gasOn = gasConf(ctx.env).ready && !hostIs(u, META_HOSTS) && te !== 'cf';
+  const gasFirst = gasOn && (te === 'gas' || (hi && hi.w === 'gas'));       // learned: this site only answers Google's address -> do not waste time on the others
+  const gasLast = gasOn && te === 'full' && !gasFirst && !!(hi && hi.w === 'cf');   // learned: Cloudflare reads it -> Apps Script only as a last resort
+  const steps = [];
+  if (te === 'gas') { if (gasOn) steps.push(GAS); }
+  else {
+    if (handler && te === 'full') steps.push(oembedStep(handler));
+    if (gasFirst) steps.push(GAS);
+    for (const d of DIRECT_STEPS) {
+      if (social && d.id === 'direct') continue;
+      steps.push(d);
+      if (gasOn && !gasFirst && !gasLast && d.id === 'direct:whatsapp') steps.push(GAS);   // after the browser try and two crawler tries (100-link test), before the slow archive
+    }
+    if (te === 'full') steps.push(...FALLBACKS);
+    if (gasLast) steps.push(GAS);
+  }
+  if (action === 'weakhit') steps.length = 0;   // tried a short while ago and still weak: the partial answer is built from the address, no new attempt yet
 
   let best = null, bestEngine = '', directBlocked = false, finalError = '', slow = 0;   // slow: how many direct tries ended in 429 or 5xx
   for (const step of steps) {
     if (c.budget.left() <= 0) { log.push({ engine: step.id, ok: false, error: 'subrequest budget used up' }); break; }
     if (step.retry && !directBlocked && !social) continue;  // preview-crawler retries only after a blocked browser fetch, never after a plain 404
+    if (step.gas && !gasFirst && !directBlocked && !social) continue;   // v2.6.1: Apps Script is for pages the first tries could not read
     if (step.retry && slow >= 2) continue;                   // 2.6.0: rate-limited or down (429, 5xx): one crawler was enough, more tries only make it worse
     if (step.service && cooling(step.id)) { log.push({ engine: step.id, ok: false, ms: 0, error: 'skipped (cooling down after repeated failures)' }); continue; }
     const s = nowMs();
@@ -557,11 +785,14 @@ async function metaForUrl(input, ctx, opts = {}) {
       log.push({ engine: step.id, ok: false, ms: nowMs() - s, error: msg });
       if (msg === 'blocked target') return { ...base, error: 'blocked target', ms: nowMs() - t0 }; // a redirect led to a private address: stop everything
       if (step.direct) { directBlocked = true; if (FINAL_ERROR.test(msg)) { finalError = msg; break; } if (/^HTTP (429|5\d\d)$/.test(msg)) slow++; }
+      if (step.gas && FINAL_ERROR.test(msg)) { finalError = msg; break; }   // v2.6.1: Google's address got a real 404/410 too: the page is gone, stop here
     }
   }
 
   const derived = deriveFromUrl(u);
   const host = u.hostname.replace(/^www\./, '');
+  // v2.6.1: every engine failed but a good (older) record exists in the master list: better than a partial answer made from the address
+  if (!best && !finalError && old && !old.w) return { ...fromRecord(old, input, u, nowMs() - t0), stale: true };
   if (!best && finalError) {
     return { ...base, error: finalError === 'HTTP 530' ? 'site not found' : 'page not found', status: Number(finalError.slice(5)), title: derived.title, site: derived.site, favicon: `https://www.google.com/s2/favicons?domain=${host}&sz=64`, ms: nowMs() - t0 };
   }
@@ -575,12 +806,20 @@ async function metaForUrl(input, ctx, opts = {}) {
     title: clean(partial ? partialTitle(derived, data, u) : data.title, 300), desc: clean(data.desc, 1000), kw: clean(data.kw, 200), lang: data.lang || '',
     author: clean(data.author, 100), site: clean(data.site || derived.site, 100), published: clean(data.published, 40),
     canonical: data.canonical || '', favicon: absolute(data.favicon, u.href) || `https://www.google.com/s2/favicons?domain=${host}&sz=64`,
-    image: absolute(data.image, u.href), video: absolute(data.video, u.href), type: data.type || 'website',
+    image: absolute(data.image, u.href), video: absolute(data.video, u.href), audio: absolute(data.audio, u.href), type: data.type || 'website',
     themeColor: data.themeColor || '', rss: data.rss || '', archived: data.archived === true,
     frameable: data.frameable === undefined ? null : data.frameable, engine: bestEngine || 'derived', finalUrl: data.finalUrl || u.href, log, ms: nowMs() - t0
   };
   if (opts.shot) result.shot = `https://s.wordpress.com/mshots/v1/${encodeURIComponent(result.finalUrl)}?w=1200&h=800`;
-  if (!partial) {   // 2.6.0: a partial answer is never cached, so the next ask (maybe with a free service or a calmer site) can do better
+  result.fl = sensitiveFlags({ ...result, adult: data.adult }, u, hi && hi.fl);   // v2.6.1: content flags (a = adult, v = violence): the app can blur them if the person wishes
+  if (M && M.share && key && action !== 'weakhit' && sharable(u)) {   // v2.6.1: what was learned goes into the master list (and which engine reads this site)
+    const rec = toRecord(result, u, result.fl, nowMs(), old);
+    if (!(rec.w && old && !old.w)) M.pending.records.push({ key, rec: mergeRecord(old, rec) });   // a weak try never replaces good data
+    const winner = /^direct/.test(bestEngine) ? 'cf' : bestEngine === 'gas' ? 'gas' : '';
+    const learnA = data.adult === true && !/a/.test((hi && hi.fl) || '');
+    if ((winner && (!hi || hi.w !== winner)) || learnA) M.pending.hosts.push({ host: u.hostname, v: { w: winner || (hi && hi.w) || null, fl: learnA ? 'a' : (hi && hi.fl) || null, ts: nowMs() } });
+  }
+  if (!noCache && !partial) {   // 2.6.0: a partial answer is never cached, so the next ask (maybe with a free service or a calmer site) can do better
     resultCache.set(u.href, { t: nowMs(), result });
     if (resultCache.size > CONFIG.cacheMax) resultCache.delete(resultCache.keys().next().value);
   }
@@ -1042,7 +1281,7 @@ async function readJsonBody(request) {
   try { return JSON.parse(text); } catch { throw err('bad_request', { status: 400, detail: 'Body must be JSON' }); }
 }
 
-async function handleMeta(request, ctx, cors) {
+async function handleMeta(request, ctx, cors, env = {}, deps = {}) {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   let user = null;
   const auth = request.headers.get('authorization') || '';
@@ -1061,10 +1300,171 @@ async function handleMeta(request, ctx, cors) {
   const a = takeTokens(who.key, urls.length, who.cfg), b = takeTokens('ip:' + ip, urls.length, CONFIG.limits.ipAll);
   if (!a.ok || !b.ok) { const retryAfter = Math.max(a.retryAfter || 0, b.retryAfter || 0); return json({ ok: false, error: 'rate_limited', retryAfter }, 429, { ...cors, 'Retry-After': String(retryAfter) }); }
 
-  // every URL gets its own slice of the call's subrequest budget (fair share, between perUrlMin and perUrlMax)
-  ctx.perUrl = Math.max(CONFIG.perUrlMin, Math.min(CONFIG.perUrlMax, Math.floor(ctx.budget.max / urls.length)));
-  const results = await mapPool(urls, CONFIG.poolSize, (u) => metaForUrl(u, ctx, { shot: body.shot === true }).catch((e) => ({ url: u, ok: false, error: shortErr(e), log: [] })));
-  return json({ ok: true, version: VERSION, results, budget: { used: ctx.budget.used, max: ctx.budget.max } }, 200, cors);
+  // v2.6.1: the shared master list needs the service account; without it /meta works exactly as before.
+  const sec = { fetch: ctx.fetch, budget: ctx.budget, env };
+  const useMaster = !!(env && env.FIREBASE_SERVICE_ACCOUNT);
+  // v2.6.1: admin-only test options (the Metadata tester): which engines run, no cache, no master read, optional master write. Anyone else is refused, never silently ignored.
+  let test = null;
+  if (body.test !== undefined) {
+    if (!user || !useMaster || !(await isAdminUser(sec, user.uid))) return json({ ok: false, error: 'admin_only' }, 403, cors);
+    const tt = body.test && typeof body.test === 'object' ? body.test : {};
+    test = { engine: ['full', 'cf', 'gas', 'hybrid'].includes(tt.engine) ? tt.engine : 'full', noCache: tt.noCache === true, store: tt.store === true };
+  }
+  ctx.env = env;
+  // every URL gets its own slice of the call's subrequest budget (fair share). v2.6.1: 4 calls and 2 per URL are kept for the master list.
+  ctx.perUrl = Math.max(CONFIG.perUrlMin, Math.min(CONFIG.perUrlMax, Math.floor((ctx.budget.max - 4 - 2 * urls.length) / urls.length)));
+  const share = body.share !== false && (!test || test.store);                 // "Share page details anonymously" off (or a test without store): read the list, never write to it
+  const M = useMaster ? { sec, read: !(test && test.noCache) && body.refresh !== true, store: share, share, refresh: body.refresh === true, pending: { records: [], hosts: [] } } : null;
+  const results = await mapPool(urls, CONFIG.poolSize, (u) => metaForUrl(u, ctx, { shot: body.shot === true, master: M, test }).catch((e) => ({ url: u, ok: false, error: shortErr(e), log: [] })));
+  let wrote = 0;
+  if (M && (M.pending.records.length || M.pending.hosts.length)) {
+    wrote = M.pending.records.length;
+    const job = masterFlush(sec, M.pending);                                   // after the answer when the platform allows it: the person does not wait for the write
+    if (deps.waitUntil) deps.waitUntil(job); else await job;
+  }
+  return json({ ok: true, version: VERSION, results, master: M ? { hits: results.filter((r) => r && r.cached === 'master').length, writes: wrote } : null, gas: gasConf(env).ready, budget: { used: ctx.budget.used, max: ctx.budget.max } }, 200, cors);
+}
+
+async function isAdminUser(sec, uid) {
+  try { return (await dbGet(sec, `admins/${uid}`)) === true; } catch { return false; }
+}
+
+/* ------------------------------------------------------------------------------------------------------------- v2.6.1: GET /health, and the admin setup check (?check=1) */
+// The public answer holds only yes/no. The setup check CALLS other services (Google, the database, the Apps Script), so it is for administrators; it still shows words and
+// states only, never a secret value. Without a working service account nobody can be recognised as an administrator: then only the offline part (what is set, no outside call) is returned.
+async function saState(sec) {
+  const raw = sec.env && sec.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) return 'missing';
+  let sa; try { sa = JSON.parse(raw); } catch { return 'invalid-json'; }
+  if (!sa || !sa.client_email || !sa.private_key) return 'invalid-json';
+  try { await accessToken(sec); return 'valid'; } catch (e) { return e && e.message === 'budget' ? 'unknown' : 'rejected'; }
+}
+
+/** A "ping" to the Apps Script: proves the address and the key, and asks which version of Code.gs is deployed. -> { state, version?, http? } */
+async function pingGas(env, ctx) {
+  const g = gasConf(env);
+  if (!g.url && !g.key) return { state: 'off' };
+  if (!g.url || !g.key) return { state: 'incomplete' };
+  if (g.urlState === 'dev') return { state: 'dev-url' };
+  if (g.urlState !== 'ok') return { state: 'bad-url' };
+  if (!ctx.budget.spend()) return { state: 'unknown' };
+  let res; try { res = await fetchTimeout(ctx, g.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: g.key, ping: true }) }, CONFIG.gasTimeoutMs); } catch { return { state: 'unreachable' }; }
+  let j = null; try { j = JSON.parse((await res.text()).slice(0, 20000)); } catch { /* an HTML page: not public, or not found */ }
+  if (!j || typeof j !== 'object') return { state: res.status === 404 ? 'not-found' : 'not-json', http: res.status };
+  if (j.error === 'unauthorized') return { state: 'wrong-key' };
+  if (j.error === 'no_urls') return { state: 'old-script' };       // an older Code.gs (before the ping) asks for addresses: the key was accepted
+  if (j.ok && j.pong) return { state: 'valid', version: String(j.version || '').slice(0, 20) };
+  return { state: 'unexpected' };
+}
+
+const GAS_WORDS = {
+  off: ['off', 'Not set up (optional second reader)'],
+  incomplete: ['bad', 'Only one of GAS_URL and GAS_KEY is set'],
+  'dev-url': ['bad', 'GAS_URL ends with /dev: use the /exec address of the Web app deployment'],
+  'bad-url': ['bad', 'GAS_URL is not a Google Apps Script address (https://script.google.com/.../exec)'],
+  unreachable: ['bad', 'No answer from Google (timeout)'],
+  'not-found': ['bad', 'Google says the address does not exist (wrong or removed deployment)'],
+  'not-json': ['bad', 'Google answered with a page, not data (Who has access must be Anyone, then deploy a new version)'],
+  'wrong-key': ['bad', 'The key is not accepted: GAS_KEY here must equal the GAS_KEY script property (32 or more characters, no spaces)'],
+  'old-script': ['warn', 'Key accepted, but the deployed script is old: paste the newest Code.gs and deploy a new version'],
+  unexpected: ['warn', 'The script answered something unexpected: paste the newest Code.gs and deploy a new version'],
+  unknown: ['unknown', 'Not checked now'],
+};
+
+async function setupCheck(env, sec, ctx, sa) {
+  const full = sa === 'valid';
+  const secrets = { PIN_PEPPER: !!(env && env.PIN_PEPPER), FIREBASE_SERVICE_ACCOUNT: !!(env && env.FIREBASE_SERVICE_ACCOUNT), GAS_URL: !!(env && env.GAS_URL), GAS_KEY: !!(env && env.GAS_KEY), IMGBB_KEY: !!(env && env.IMGBB_KEY) };
+  const lines = [], problems = [];
+  const add = (name, state, text, problem) => { lines.push({ name, state, text }); if (problem) problems.push(problem); };
+
+  const saWords = {
+    valid: ['ok', 'Accepted by Google'],
+    missing: ['bad', 'Missing', 'FIREBASE_SERVICE_ACCOUNT is missing: the app lock, the vault, accounts, background jobs and the master list cannot work.'],
+    'invalid-json': ['bad', 'Not valid JSON', 'FIREBASE_SERVICE_ACCOUNT is not valid JSON: paste the WHOLE downloaded key file.'],
+    rejected: ['bad', 'Google rejected the key', 'Google rejected the service-account key: download a new key and paste the whole JSON again.'],
+    unknown: ['unknown', 'Not checked now'],
+  }[sa] || ['unknown', 'Not checked now'];
+  add('Service account', saWords[0], saWords[1], saWords[2]);
+
+  if (full) {
+    let dbOk = true; try { await dbGet(sec, 'metaMaster/health-check'); } catch { dbOk = false; }
+    add('Database', dbOk ? 'ok' : 'bad', dbOk ? 'Answers' : 'Does not answer', dbOk ? '' : 'The Realtime Database does not answer to the service account: check the database address and the account role (Firebase Admin).');
+    add('Master list', dbOk ? 'ok' : 'bad', dbOk ? 'Ready (rules: firebase deploy --only database)' : 'Not ready');
+  } else add('Master list', 'off', 'Needs a working service account');
+
+  const pep = secrets.PIN_PEPPER ? String(env.PIN_PEPPER).length : 0;
+  if (!pep) add('PIN protection', 'bad', 'PIN_PEPPER is missing', 'PIN_PEPPER is missing: the app lock and the vault code cannot work.');
+  else if (pep < 16) add('PIN protection', 'warn', 'PIN_PEPPER is short', 'PIN_PEPPER is shorter than 16 characters: use a long random text (a copied database could be brute forced more easily).');
+  else add('PIN protection', 'ok', 'Ready');
+
+  const gas = full ? await pingGas(env, ctx) : (() => { const g = gasConf(env); return { state: !g.url && !g.key ? 'off' : !g.url || !g.key ? 'incomplete' : g.urlState === 'dev' ? 'dev-url' : g.urlState !== 'ok' ? 'bad-url' : 'unknown' }; })();
+  const gw = GAS_WORDS[gas.state] || GAS_WORDS.unexpected;
+  if (gas.state === 'valid') {
+    const same = gas.version === VERSION;
+    add('Apps Script', same ? 'ok' : 'warn', `Ready, script version ${gas.version || 'unknown'}${same ? '' : `; this Worker is ${VERSION}`}`, same ? '' : `The deployed Apps Script is version ${gas.version || 'unknown'}, the Worker is ${VERSION}: paste the newest Code.gs and deploy a new version (it still works).`);
+  } else add('Apps Script', gw[0], gw[1], gw[0] === 'bad' || gw[0] === 'warn' ? `Apps Script: ${gw[1]}.` : '');
+
+  add('Photo upload', secrets.IMGBB_KEY ? 'ok' : 'off', secrets.IMGBB_KEY ? 'Key set' : 'IMGBB_KEY not set (profile photos are off)');
+  return {
+    level: full ? 'full' : 'basic', ok: problems.length === 0, lines, problems, secrets,
+    note: 'Not checkable from here: the database rules, the Cron Trigger, and whether imgbb accepts its key (it is only used for uploads).'
+  };
+}
+
+async function handleHealth(request, ctx, cors, env) {
+  const base = { ok: true, version: VERSION, updated: UPDATED, time: nowMs(), project: CONFIG.firebaseProject, security: { pepper: !!(env && env.PIN_PEPPER), serviceAccount: !!(env && env.FIREBASE_SERVICE_ACCOUNT) }, engines: { appsScript: gasConf(env).ready, masterList: !!(env && env.FIREBASE_SERVICE_ACCOUNT) } };   // booleans only, never the values
+  if (new URL(request.url).searchParams.get('check') !== '1') return json(base, 200, cors);
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const lim = takeTokens('chk:' + ip, 1, { capacity: 10, perMs: 60000 });
+  if (!lim.ok) return json({ ok: false, error: 'rate_limited', retryAfter: lim.retryAfter }, 429, { ...cors, 'Retry-After': String(lim.retryAfter) });
+  const sec = { fetch: ctx.fetch, budget: ctx.budget, env };
+  const sa = await saState(sec);
+  if (sa === 'valid') {   // the service account works, so an administrator can be recognised: nobody else gets the live check
+    let user = null; const auth = request.headers.get('authorization') || '';
+    if (/^Bearer\s+\S+$/i.test(auth)) { try { user = await verifyIdToken(auth.replace(/^Bearer\s+/i, ''), ctx); } catch { user = null; } }
+    if (!user || !(await isAdminUser(sec, user.uid))) return json({ ok: false, error: 'admin_only', version: VERSION }, 403, cors);
+  }
+  return json({ ...base, check: await setupCheck(env, sec, ctx, sa) }, 200, cors);
+}
+
+/* ------------------------------------------------------------------------------------------------------------- /meta/contribute (v2.6.1) */
+// An account shares what ITS browser found (a Microlink picture or video, a thum.io or mShots screenshot address, a title the Worker could not read).
+// Only addresses of pictures are taken, only https, screenshot addresses only from the two services, nothing that looks like a signed (expiring) link, and a field that is
+// already filled is never replaced (unless `refresh` is true, and then only picture, video, audio and screenshot). Content flags are never accepted from a client.
+async function handleContribute(request, ctx, cors, env = {}, deps = {}) {
+  const auth = request.headers.get('authorization') || '';
+  if (!/^Bearer\s+\S+$/i.test(auth)) return json({ ok: false, error: 'unauthorized' }, 401, cors);
+  let user; try { user = await verifyIdToken(auth.replace(/^Bearer\s+/i, ''), ctx); } catch { return json({ ok: false, error: 'unauthorized', message: 'Sign in again' }, 401, cors); }
+  let body; try { body = await readJsonBody(request); } catch (e) { return json({ ok: false, error: e.message, message: e.detail }, e.status || 400, cors); }
+  const items = body && body.items;
+  if (!Array.isArray(items) || !items.length || items.length > CONFIG.contributeMax) return json({ ok: false, error: 'bad_request', message: `Send { "items": [ ... ] }, at most ${CONFIG.contributeMax}` }, 400, cors);
+  const a = takeTokens('c:' + user.uid, items.length, { capacity: 60, perMs: 60000 });
+  if (!a.ok) return json({ ok: false, error: 'rate_limited', retryAfter: a.retryAfter }, 429, { ...cors, 'Retry-After': String(a.retryAfter || 1) });
+  if (!(env && env.FIREBASE_SERVICE_ACCOUNT)) return json({ ok: true, stored: 0, reason: 'not_configured' }, 200, cors);
+  const sec = { fetch: ctx.fetch, budget: ctx.budget, env }, pending = { records: [], hosts: [] }, now = nowMs();
+  const okUrl = (s) => isHttps(s) && !EXPIRING_IMAGE.test(s);
+  await mapPool(items, 4, async (it) => {
+    const u = it && typeof it.url === 'string' ? normalizeTarget(it.url) : null;
+    if (!u || isBlockedUrl(u) || !sharable(u)) return;
+    const key = await metaKey(u.href); if (!key) return;
+    const patch = {};
+    if (okUrl(it.image)) patch.i = it.image;
+    if (okUrl(it.video)) patch.v = it.video;
+    if (okUrl(it.audio)) patch.a = it.audio;
+    if (typeof it.shot === 'string' && SHOT_URL.test(it.shot) && it.shot.length <= 2048) patch.sh = it.shot;
+    if (typeof it.title === 'string' && it.title.trim()) patch.t = clean(it.title, 300);
+    if (typeof it.desc === 'string' && it.desc.trim()) patch.d = clean(it.desc, 500);
+    if (!Object.keys(patch).length) return;
+    const old = await masterRead(sec, key);
+    const rec = old ? { ...old } : { h: u.hostname.replace(/^www\./, ''), ts: 0, w: 1, n: 0 };   // ts 0: a record made only from a contribution is weak and the next live fetch fills the rest
+    for (const [k, v] of Object.entries(patch)) if (!rec[k] || (body.refresh === true && ['i', 'v', 'a', 'sh'].includes(k))) rec[k] = v;
+    if (rec.t) { delete rec.w; delete rec.n; if (!rec.ts) rec.ts = now; }
+    rec.q = quality(rec);
+    pending.records.push({ key, rec });
+  });
+  const job = masterFlush(sec, pending);
+  if (deps.waitUntil) deps.waitUntil(job); else await job;
+  return json({ ok: true, stored: pending.records.length }, 200, cors);
 }
 
 /** v2.2.2: hides the end of an address: 103.45.67.89 -> 103.45.*.*   2001:db8:85a3:1::7 -> 2001:db8:85a3:*:*. The owner can ask for the full address later. */
@@ -1196,15 +1596,16 @@ async function route(request, env, deps = {}) {
   const url = new URL(request.url);
   if (request.method === 'OPTIONS') return new Response(null, { status: cors['Access-Control-Allow-Origin'] ? 204 : 403, headers: cors });
   if (origin && !cors['Access-Control-Allow-Origin']) return json({ ok: false, error: 'forbidden_origin' }, 403, cors);
-  const ctx = { fetch: deps.fetch || ((...a) => fetch(...a)), budget: createBudget() };
+  const ctx = { fetch: deps.fetch || ((...a) => fetch(...a)), budget: createBudget(), env };   // v2.6.1: env on ctx (the Apps Script address and key are read from it)
   try {
-    if (url.pathname === '/health' && request.method === 'GET') return json({ ok: true, version: VERSION, time: nowMs(), project: CONFIG.firebaseProject, security: { pepper: !!(env && env.PIN_PEPPER), serviceAccount: !!(env && env.FIREBASE_SERVICE_ACCOUNT) } }, 200, cors);
-    if (url.pathname === '/meta' && request.method === 'POST') return await handleMeta(request, ctx, cors);
+    if (url.pathname === '/health' && request.method === 'GET') return await handleHealth(request, ctx, cors, env);   // v2.6.1: version, updated, yes/no; ?check=1 = the admin setup check
+    if (url.pathname === '/meta' && request.method === 'POST') return await handleMeta(request, ctx, cors, env, deps);
+    if (url.pathname === '/meta/contribute' && request.method === 'POST') return await handleContribute(request, ctx, cors, env, deps);
     if (url.pathname === '/check' && request.method === 'POST') return await handleCheck(request, ctx, cors);
     if (url.pathname === '/whoami' && request.method === 'GET') return handleWhoami(request, cors);
     if (url.pathname === '/img/upload' && request.method === 'POST') return await handleImgUpload(request, env, ctx, cors);
     if (url.pathname === '/img/delete' && request.method === 'POST') return await handleImgDelete(request, env, ctx, cors);
-    if (url.pathname === '/health' || url.pathname === '/meta' || url.pathname === '/whoami' || url.pathname === '/check' || url.pathname === '/img/upload' || url.pathname === '/img/delete') return json({ ok: false, error: 'method_not_allowed' }, 405, cors);
+    if (url.pathname === '/health' || url.pathname === '/meta' || url.pathname === '/meta/contribute' || url.pathname === '/whoami' || url.pathname === '/check' || url.pathname === '/img/upload' || url.pathname === '/img/delete') return json({ ok: false, error: 'method_not_allowed' }, 405, cors);
     const secure = SECURE_ROUTES[url.pathname];
     if (secure) return request.method === 'POST' ? await secure(request, ctx, env, cors) : json({ ok: false, error: 'method_not_allowed' }, 405, cors);
     return json({ ok: false, error: 'not_found' }, 404, cors);
@@ -1216,8 +1617,8 @@ async function route(request, env, deps = {}) {
 }
 
 export default {
-  fetch: (request, env) => route(request, env),
+  fetch: (request, env, c) => route(request, env, { waitUntil: c && c.waitUntil ? (p) => c.waitUntil(p) : null }),   // v2.6.1: waitUntil lets the master list be written after the answer
   scheduled: (event, env, c) => { const job = scheduled(event, env); if (c && c.waitUntil) c.waitUntil(job); return job; },
   // Pure functions exposed for the unit tests in @ Creator/tests/worker.test.mjs. Harmless in production.
-  __test: { SEC, lockoutMs, hashPin, checkPin, accessToken, purgeExpired, runJobs, scheduled, accountSummary, jobPatch, jobExtras, safeEqual, bytesToB64u, resetSa() { saCache = { raw: '', token: '', exp: 0 }; }, handleImgUpload, handleImgDelete, checkOne, handleCheck, statusState, maskIp, handleWhoami, CONFIG, FALLBACKS, OEMBED, jsonFallback, guardedGet, normalizeTarget, isBlockedHost, isBlockedUrl, parseHead, computeFrameable, readHead, decodeEntities, metaForUrl, verifyIdToken, takeTokens, route, createBudget, childBudget, youtubeId, deriveFromUrl, weakTitle, prettyHost, parseJsonLd, DIRECT_STEPS, breaker, resetCaches() { resultCache.clear(); buckets.clear(); breaker.clear(); jwksCache = { keys: null, exp: 0, at: 0 }; } }
+  __test: { normalizeKeyUrl, metaKey, sharable, sensitiveFlags, toRecord, fromRecord, mergeRecord, masterAction, isPlaceholder, MASTER, META_HOSTS, SEC, lockoutMs, hashPin, checkPin, accessToken, purgeExpired, runJobs, scheduled, accountSummary, jobPatch, jobExtras, safeEqual, bytesToB64u, resetSa() { saCache = { raw: '', token: '', exp: 0 }; }, handleImgUpload, handleImgDelete, checkOne, handleCheck, statusState, maskIp, handleWhoami, gasUrlState, gasConf, setupCheck, VERSION, UPDATED, CONFIG, FALLBACKS, OEMBED, jsonFallback, guardedGet, normalizeTarget, isBlockedHost, isBlockedUrl, parseHead, computeFrameable, readHead, decodeEntities, metaForUrl, verifyIdToken, takeTokens, route, createBudget, childBudget, youtubeId, deriveFromUrl, weakTitle, prettyHost, parseJsonLd, DIRECT_STEPS, breaker, resetCaches() { resultCache.clear(); buckets.clear(); breaker.clear(); hostMem.clear(); jwksCache = { keys: null, exp: 0, at: 0 }; } }
 };

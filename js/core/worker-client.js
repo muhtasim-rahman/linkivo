@@ -6,7 +6,7 @@
  *          core/meta-fallback.js, so every link ends with at least a title and a favicon. The Worker is still asked first.
  * v2.2.2: whoami() -> { ip (hidden end), city, region, cc, tz } | null   (Worker route /whoami, used for the device list; null when the Worker is older or offline)
  * v2.6.0: fetchMeta(urls, { onBatch, patient }): `patient` is the slow second pass for links the first pass could not read (see import-job.js).
- * API: setTokenProvider(fn)   health() -> { ok, version, ms }   fetchMeta(urls, { onBatch, patient }) -> Map<url, result>   META_BATCH
+ * API: setTokenProvider(fn)   health() -> { ok, version, ms, data }   healthCheck() -> { ok, check } (v2.6.1, admins)   fetchMeta(urls, { onBatch, patient }) -> Map<url, result>   META_BATCH
  *      EXPECTED_WORKER  isWorkerOutdated(version) -> boolean   (the app knows which Worker version it was built for)
  *   A meta result: { url, ok, title, desc, kw, lang, author, site, canonical, favicon, image, video, type, frameable,
  *                    engine, log:[{engine, ok, ms, error?}], ms, error? }
@@ -17,12 +17,16 @@ import { chunk, runParallel } from '../engine/chunker.js';
 import { sleep } from './utils.js';
 import { log } from './logger.js';
 import { rescueMeta, isWeak } from './meta-fallback.js';
+import { prefs } from './local-prefs.js';
+import { metaKey, masterAction, recordToResult, sharable } from './meta-key.js';   // v2.6.1: the shared master list
 
 // 6 per call (v2.1.2): every Worker call has its own budget of 50 subrequests; 25 URLs in one call starved each other and many came back empty.
 // v2.6.0: 3 per call. The Worker gives every URL a bigger share of its 36 subrequests (12 instead of 5), so the crawler ladder can run to its end, and a call needs less CPU (free plan: 10 ms).
 export const META_BATCH = 3;
 /** The Worker version this app build expects. A lower number means the owner has not pasted the newest worker.js yet. */
-export const EXPECTED_WORKER = '2.6.0';   // v2.6.0: crawler ladder, dead services left out of the chain, login-wall titles. Before: '2.5.4'   // v2.5.4: auto lock allows 120 s (default). Before: 2.5.2   // v2.5.1: one Auto lock setting (`away`) and the re-delete block arrived in Worker 2.5.1. v2.5.0: PIN, sessions, account and cron routes arrived in Worker 2.5.0 (2.3.0 added /check)
+export const EXPECTED_WORKER = '2.6.1';   // v2.6.1: Apps Script engine, the shared master list, /meta/contribute. Before: '2.6.0'
+// ! the older marker below is kept as history only:
+// const OLD_EXPECTED_WORKER = '2.6.0';   // v2.6.0: crawler ladder, dead services left out of the chain, login-wall titles. Before: '2.5.4'   // v2.5.4: auto lock allows 120 s (default). Before: 2.5.2   // v2.5.1: one Auto lock setting (`away`) and the re-delete block arrived in Worker 2.5.1. v2.5.0: PIN, sessions, account and cron routes arrived in Worker 2.5.0 (2.3.0 added /check)
 const vnum = (v) => String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
 export function isWorkerOutdated(version) { const a = vnum(version), b = vnum(EXPECTED_WORKER); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); } return false; }
 let tokenProvider = async () => null;
@@ -68,6 +72,12 @@ export async function health() {
   catch (e) { return { ok: false, error: e.message, status: e.status }; }
 }
 
+/** v2.6.1: the Worker's setup check (admins only; the sign-in token is added by call()). -> { ok, check } | { ok: false, error: 'admin_only' | 'rate_limited' | ... }. Words and states only, no secret value. */
+export async function healthCheck() {
+  try { const { data } = await call('/health?check=1', { method: 'GET', timeout: 25000, skipLimit: true }); return data && data.check ? { ok: true, check: data.check } : { ok: false, error: 'no_check' }; }
+  catch (e) { return { ok: false, error: e.code || e.message, status: e.status }; }
+}
+
 /** Rescues the weak results of one batch on this device, two links at a time (the free services have per-minute limits). */
 async function rescueBatch(results, { patient = false } = {}) {
   const weak = results.filter(isWeak);
@@ -78,16 +88,58 @@ async function rescueBatch(results, { patient = false } = {}) {
   return results.map((r) => byUrl.get(r.url) || r);
 }
 
-export async function fetchMeta(urls, { onBatch, patient = false } = {}) {
+/* ---- v2.6.1: the shared master list ------------------------------------------------------------------------------------------------------------
+ * A signed-in app reads single records of metaMaster/<key> straight from the database (set by app-data.js through setMasterReader): a link somebody already looked
+ * up costs no Worker call at all. The Worker does the same lookup for guests and for the rest, and is the only one that writes. */
+let masterReader = null;
+export const setMasterReader = (fn) => { masterReader = typeof fn === 'function' ? fn : null; };
+/** Setting "Share page details anonymously" (default on) and, for links of locked folders, its own switch (default on; the owner's decision, see the notice after the PIN is set). */
+export const shareEnabled = ({ vault = false } = {}) => prefs.get('meta.share', true) !== false && (!vault || prefs.get('meta.shareVault', true) !== false);
+async function masterLookup(urls) {
+  const hits = new Map();
+  if (!masterReader || !urls.length) return hits;
+  await runParallel(urls, async (u) => {
+    const key = await metaKey(u); if (!key) return;
+    const rec = await masterReader(key);
+    if (masterAction(rec) === 'hit') hits.set(u, recordToResult(rec, u));
+  }, { concurrency: 12, min: 4, max: 16, retries: 0 });
+  return hits;
+}
+/** What THIS browser found (Microlink picture or video, a screenshot address, a title) goes to the master list, in groups of 10. Accounts only (guests have no token), best effort, never throws. */
+export async function contributeMeta(items, { vault = false, refresh = false } = {}) {
+  try {
+    if (!shareEnabled({ vault })) return 0;
+    const token = await tokenProvider().catch(() => null); if (!token) return 0;
+    const ok = (items || []).filter((i) => i && i.url && sharable(i.url) && (i.image || i.video || i.audio || i.shot || i.title || i.desc));
+    let stored = 0;
+    for (const part of chunk(ok, 10)) { const { data } = await call('/meta/contribute', { body: { items: part.map((i) => ({ url: i.url, image: i.image, video: i.video, audio: i.audio, shot: i.shot, title: i.title, desc: i.desc })), ...(refresh ? { refresh: true } : {}) }, timeout: 12000 }); stored += (data && data.stored) || 0; }
+    return stored;
+  } catch (e) { log.debug?.('worker', 'contribute skipped', { message: e && e.message }); return 0; }
+}
+
+/** options: onBatch(results) after every group; patient (second pass); refresh (the person asked for fresh details: skip the master list, write the newest back);
+ *  vault (these are links of a locked folder: sharing follows its own switch); test ({ engine, noCache, store }: admin only, see the Metadata tester). */
+export async function fetchMeta(urls, { onBatch, patient = false, refresh = false, vault = false, test = null } = {}) {
   const out = new Map();
   const unique = [...new Set(urls)];
-  const batches = chunk(unique, META_BATCH);
+  let todo = unique;
+  if (!refresh && !(test && test.noCache)) {   // master list first (v2.6.1)
+    const hits = await masterLookup(unique).catch(() => new Map());
+    for (const [u, r] of hits) out.set(u, r);
+    if (hits.size) { onBatch?.([...hits.values()]); todo = unique.filter((u) => !hits.has(u)); }
+  }
+  const share = shareEnabled({ vault });
+  const batches = chunk(todo, META_BATCH);
   await runParallel(batches, async (batch) => {
     try {
-      const { data } = await call('/meta', { body: { urls: batch } });
+      const { data } = await call('/meta', { body: { urls: batch, share, ...(refresh ? { refresh: true } : {}), ...(test ? { test } : {}) } });
       for (const r of data.results || []) out.set(r.url, r);
       for (const u of batch) if (!out.has(u)) out.set(u, { url: u, ok: false, error: 'no result', log: [] });
-      for (const r of await rescueBatch(batch.map((u) => out.get(u)), { patient })) out.set(r.url, r);
+      const before = batch.map((u) => out.get(u));
+      const after = test && test.engine && test.engine !== 'full' ? before : await rescueBatch(before, { patient });   // an engine-limited admin test shows what THAT engine found, not what the device-side services add
+      const found = [];
+      after.forEach((r, i) => { out.set(r.url, r); if (r !== before[i] && r && r.ok && !r.partial) found.push(r); });   // v2.6.1: what this device's own services found is shared too
+      if (found.length) contributeMeta(found, { vault, refresh });
     } catch (e) {
       if (e.status === 429 && e.retryAfter) await sleep(Math.min(e.retryAfter, 10) * 1000);
       if (e.status && e.status < 500 && e.status !== 429) { for (const u of batch) out.set(u, { url: u, ok: false, error: e.message, log: [] }); log.warn('worker', 'meta rejected', { status: e.status }); for (const r of await rescueBatch(batch.map((u) => out.get(u)), { patient })) out.set(r.url, r); onBatch?.(batch.map((u) => out.get(u))); return; }

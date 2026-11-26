@@ -53,7 +53,7 @@ test('security popups: ONE card with two rows that say nothing about their state
   for (const label of ['Change PIN', 'Auto lock', 'Lock now', 'Stay unlocked for', 'Unlock only through the search box', 'Code symbol', 'Change code', 'Forgot the code?']) assert.ok(src.includes(label), label);
   assert.match(src, /requireSensitive\('security'\)/);
   const cat = await import('../../js/features/settings/catalog.js'); const sec = cat.CATALOG.filter((e) => e.section === 'security').map((e) => e.id);
-  assert.deepEqual(sec, ['appLock', 'gateMode'], 'the card first, then the common settings');
+  assert.deepEqual(sec, ['appLock', 'gateMode', 'shareMeta', 'shareVault'], 'the card first, then the common settings (v2.6.1: + the two sharing switches)');
   assert.ok(cat.findEntry('appLock').keywords.includes('vault') && cat.findEntry('appLock').keywords.includes('folder lock'), 'the settings search finds the card');
 });
 

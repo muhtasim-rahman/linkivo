@@ -44,6 +44,9 @@
 .row.is-stack .row-end { width: 100%; justify-content: flex-start; }
 .select { width: auto; min-width: 140px; }
 .mt-ok { color: var(--success); font-weight: 650; } .mt-bad { color: var(--danger); font-weight: 650; } .mt-warn { color: var(--warning); font-weight: 650; }
+/* v2.6.1: the Worker setup check under Settings > Metadata service */
+.wk-more { display: grid; gap: var(--s3); padding: 0 var(--s4) var(--s4); } .wk-more:empty { display: none; }
+.wk-problems { margin: 0; padding-left: 1.1em; display: grid; gap: var(--s2); }
 .mt-tester { display: grid; gap: var(--s3); padding: var(--s4); }
 .mt-results { display: grid; gap: var(--s3); }
 .mt-card { border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); padding: var(--s4); display: grid; gap: var(--s3); }
@@ -194,3 +197,12 @@
 @media (prefers-reduced-motion: reduce) { .row-info { transition: none; } }
 
 .set-top > *, .set-body > *, .set-sec, .group, .row { min-width: 0; }
+
+/* v2.6.1: the rebuilt Metadata tester */
+.mt-line { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.mt-opts { display: grid; gap: var(--s2); }
+.mt-opt { display: flex; gap: var(--s2); align-items: flex-start; min-height: 44px; cursor: pointer; }
+.mt-opt input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.mt-opt small { display: block; }
+.mt-bar { width: 100%; height: 6px; accent-color: var(--accent); }
+.mt-tools { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }

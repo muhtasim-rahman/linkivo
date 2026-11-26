@@ -29,7 +29,7 @@ test('login-wall titles are weak in the app too', () => {
 });
 
 test('worker client: 3 URLs per call and the Worker version this app expects', () => {
-  assert.equal(META_BATCH, 3); assert.equal(EXPECTED_WORKER, '2.6.0');
+  assert.equal(META_BATCH, 3); assert.equal(EXPECTED_WORKER, '2.6.1');
 });
 
 test('rescue (v2.6.0): a skipped service is logged; the patient pass waits for the minute window instead of skipping', async () => {

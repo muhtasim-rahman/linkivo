@@ -17,6 +17,8 @@ import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, det
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
+import { contributeMeta } from '../../core/worker-client.js';   // v2.6.1
+import { revealOnTap } from '../../core/blur.js';   // v2.6.1
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 const note = (text, ...kids) => h('div', { class: 'pv-note' }, h('span', { text }), ...kids);
@@ -50,22 +52,23 @@ function videoTab({ link, meta }) {
   return { el: h('div', { class: 'pv-tabbody' }, wrap), dispose: () => { f.src = 'about:blank'; } };
 }
 
-function imageTab(src, alt, extra = null) {
+function imageTab(src, alt, extra = null, fl = '') {
   const status = h('div', { class: 'pv-imgwrap' }, loading());
   const img = h('img', { class: 'pv-img', src, alt, referrerpolicy: 'no-referrer', decoding: 'async' });
+  revealOnTap(img, fl);   // v2.6.1: blurred while the setting is on, a tap shows it
   img.addEventListener('load', () => status.querySelector('.pv-loading')?.remove(), { once: true });
   img.addEventListener('error', () => status.replaceChildren(note('This image could not be loaded.', extra || h('span'))), { once: true });
   status.appendChild(img);
   return status;
 }
-const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(meta.image, link.title || 'Page image')) });
+const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(meta.image, link.title || 'Page image', null, link.fl)) });
 function shotTab({ link, meta, engine }) {
   const body = h('div', { class: 'pv-tabbody' });
   // v2.4.2 (owner): a thum.io screenshot is saved with the link details (linkMeta.shot) the first time it is taken, so the next visit shows it straight away
   // and does not use today's allowance again. "Take a new screenshot" makes a fresh one and replaces the saved address.
-  const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); } catch { /* optional */ } };
+  const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };   // v2.6.1: the screenshot address is shared too (thum.io and mShots addresses only)
   const showSaved = (src) => {
-    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`);
+    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl);
     body.replaceChildren(h('p', { class: 'pv-hint', text: 'Saved screenshot (taken with thum.io).' }), wrap, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => show(true) } }, icon('refresh', { size: 16 }), 'Take a new screenshot'));
   };
   // thum.io while today's allowance lasts (counted once per new screenshot), then WordPress mShots; an image that fails to load also falls back to mShots
@@ -74,7 +77,7 @@ function shotTab({ link, meta, engine }) {
     const q = shotQuota(), src = thum ? thumUrl(link.url) : mshotUrl(link.url) + (bust ? `&v=${Date.now()}` : '');
     if (thum) keep(src);
     const hint = thum ? (q.limit === null ? 'Screenshot by thum.io.' : `Screenshot by thum.io. ${q.left} of ${q.limit} left today.`) : 'Screenshot by WordPress mShots (thum.io is off or its allowance for today is used).';
-    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`);
+    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl);
     if (thum) wrap.querySelector('img')?.addEventListener('error', () => { const img = wrap.querySelector('img'); if (img && !img.dataset.fb) { img.dataset.fb = '1'; img.src = mshotUrl(link.url); } }, { once: true });
     body.replaceChildren(h('p', { class: 'pv-hint', text: hint }), wrap, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => show(true) } }, icon('refresh', { size: 16 }), 'Take a new screenshot'));
   };

@@ -111,6 +111,30 @@ if (fs.existsSync(infoFile)) {
   const m = read(infoFile).match(/version:\s*'([^']+)'/);
   if (!m || m[1] !== app.version) err(`VERSION mismatch: js/core/app-info.js=${m ? m[1] : '?'} app.json=${app.version}`);
 }
+// ---- 5c. Worker and Apps Script: one version stamp, one saved copy per version (v2.6.1, owner rule) ------------------------------
+// The newest code is ALWAYS also saved as worker/history/worker-vX.Y.Z.js and apps-script/history/Code-vX.Y.Z.gs (same text as the main file), so every release can be restored.
+{
+  const wf = path.join(root, '@ Creator/worker/worker.js'), cf = path.join(root, '@ Creator/apps-script/Code.gs');
+  const same = (a, b) => fs.existsSync(a) && fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
+  if (fs.existsSync(wf)) {
+    const t = read(wf), v = (t.match(/^const VERSION = '([^']+)'/m) || [])[1], u = (t.match(/^const UPDATED = '([^']+)'/m) || [])[1], head = (t.match(/^\/\*\*\n \* Linkivo Worker  -  v(\S+)  \(updated (\S+)\)/) || []);
+    if (!v || !u) err('worker.js must declare: const VERSION = \'x.y.z\' and const UPDATED = \'yyyy-mm-dd\'');
+    else {
+      if (head[1] !== v || head[2] !== u) err(`WORKER header says v${head[1]} (${head[2]}) but VERSION=${v} UPDATED=${u}`);
+      const cl = path.join(root, 'js/core/worker-client.js'); const em = fs.existsSync(cl) ? read(cl).match(/EXPECTED_WORKER\s*=\s*'([^']+)'/) : null;
+      if (em && em[1] !== v) err(`WORKER VERSION ${v} differs from EXPECTED_WORKER ${em[1]} in js/core/worker-client.js`);
+      if (!same(wf, path.join(root, `@ Creator/worker/history/worker-v${v}.js`))) err(`WORKER history: @ Creator/worker/history/worker-v${v}.js is missing or differs from worker.js (copy it after every change)`);
+    }
+  }
+  if (fs.existsSync(cf)) {
+    const t = read(cf), v = (t.match(/^var VERSION = '([^']+)'/m) || [])[1], head = (t.match(/Apps Script web app "page reader"  \(v(\S+?),/) || [])[1];
+    if (!v) err('Code.gs must declare: var VERSION = \'x.y.z\'');
+    else {
+      if (head !== v) err(`APPS SCRIPT header says v${head} but VERSION=${v}`);
+      if (!same(cf, path.join(root, `@ Creator/apps-script/history/Code-v${v}.gs`))) err(`APPS SCRIPT history: @ Creator/apps-script/history/Code-v${v}.gs is missing or differs from Code.gs (copy it after every change)`);
+    }
+  }
+}
 // every import("...") / import ... from "./x.js" inside js/ must point at a file that exists (a typo would only show up at runtime)
 for (const f of files.filter((f) => rel(f).startsWith('js/') && ext(f) === '.js')) {
   const text = read(f);

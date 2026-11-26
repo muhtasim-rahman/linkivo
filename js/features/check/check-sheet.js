@@ -7,6 +7,7 @@
  * API: runCheck({ engine, queue, router, ids, title? }) -> Promise<void>      openCheckSheet({ engine, queue, router, jobId }) -> sheet api
  */
 import { h } from '../../core/dom.js';
+import { loadCss } from '../../core/css-loader.js';
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
@@ -15,6 +16,10 @@ import { plural } from '../../core/format.js';
 import { linkTitle, safeHref } from '../library/folder-style.js';
 import { bulk } from '../library/link-actions.js';
 import { startCheck, statsOf } from './check-job.js';
+
+// v2.6.1: this popup is opened from the task chip or a header icon on ANY page, so it must bring its own stylesheet (.chk-* rules live in library.css).
+// Starting the load when the module is imported gives it a head start before the first tap; loadCss() loads each file once.
+loadCss('/css/pages/library.css');
 
 export async function runCheck({ engine, queue, router, ids, title }) {
   if (!queue) { toast('Checking links is not ready yet. Try again in a moment.', { type: 'error' }); return; }
@@ -53,7 +58,7 @@ export function openCheckSheet({ engine, queue, router, jobId }) {
     if (running || paused) { acts.push(h('button', { type: 'button', class: 'btn', on: { click: () => { queue.stop(jobId); } } }, 'Stop'), h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => sheet.close() } }, 'Run in background')); }
     else {
       if (dead.length) acts.push(h('button', { type: 'button', class: 'btn btn-danger', on: { click: async () => { if (await confirmDialog({ title: `Delete ${plural(dead.length, 'dead link')}?`, message: 'They move to the Recycle Bin and stay there for 15 days.', confirmLabel: 'Delete', danger: true })) { await bulk.remove(engine, dead.map((l) => l.id)); paint(); } } } }, icon('trash', { size: 16 }), 'Delete dead links'),
-        h('button', { type: 'button', class: 'btn', on: { click: async () => { await engine.updateLinks(dead.map((l) => l.id), { dd: null }); toast('Dead flags cleared.'); paint(); } } }, 'Keep them'));
+        h('button', { type: 'button', class: 'btn', on: { click: async () => { await engine.updateLinks(dead.map((l) => l.id), { dd: null }); paint(); } } }, 'Keep them'));
       acts.push(h('button', { type: 'button', class: 'btn', on: { click: () => { sheet.close(); runCheck({ engine, queue, router, ids: j.params.ids, title: 'Checking links' }); } } }, icon('refresh', { size: 16 }), 'Check again'), h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => sheet.close() } }, 'Done'));
     }
     kids.push(h('div', { class: 'chk-foot' }, acts));

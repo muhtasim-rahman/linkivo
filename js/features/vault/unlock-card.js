@@ -25,7 +25,7 @@ export function unlockCard() {
     box.replaceChildren(h('div', { class: 'binrow vault-card is-open' },
       h('span', { class: 'binrow-ic is-accent' }, icon('unlock', { size: 20 })),
       h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: 'Locked folders are unlocked' }), desc),
-      h('button', { type: 'button', class: 'btn btn-sm', on: { click: async () => { await closeVault(); toast('Locked folders are hidden again.'); } } }, 'Lock now')));
+      h('button', { type: 'button', class: 'btn btn-sm', on: { click: async () => { await closeVault(); } } }, 'Lock now')));
     tick = setInterval(() => { if (!box.isConnected) clearInterval(tick); else desc.textContent = remainingText(); }, 15000);
   }
   draw();

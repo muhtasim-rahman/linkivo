@@ -28,7 +28,7 @@ function favicon(l) {
 }
 
 export function createLinkRow(l, { card = false, selecting = false, selected = false, show = {}, engine = null } = {}) {
-  const thumb = createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: card ? 'card' : 'row' });
+  const thumb = createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: card ? 'card' : 'row', fl: l.fl });
   const flags = h('span', { class: 'lflags' },
     l.lk && h('span', { class: 'lflag', 'data-tip': 'Locked folder' }, icon('lock', { size: 14, label: 'In a locked folder' })),   // v2.5.3
     l.pn && h('span', { class: 'lflag', 'data-tip': 'Pinned' }, icon('pin', { size: 14, label: 'Pinned' })),

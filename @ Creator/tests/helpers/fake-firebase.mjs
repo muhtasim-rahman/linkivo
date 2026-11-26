@@ -10,7 +10,7 @@ export function createFakeFirebase({ project = 'linkivo' } = {}) {
   const serviceAccount = JSON.stringify({ type: 'service_account', client_email: 'svc@linkivo.iam.gserviceaccount.com', private_key: sa.privateKey.export({ type: 'pkcs8', format: 'pem' }) });
   const tree = {};
   const calls = [];
-  const state = { authDeleteFails: new Set(), pages: new Map() };
+  const state = { authDeleteFails: new Set(), pages: new Map(), status: new Map(), gas: null, gasCalls: [], pageCalls: [] };   // v2.6.1: status, gas, gasCalls, pageCalls
 
   const get = (path) => { let o = tree; for (const k of String(path).split('/').filter(Boolean)) { if (o == null || typeof o !== 'object') return null; o = o[k]; } return o === undefined ? null : o; };
   const set = (path, value) => {
@@ -59,7 +59,11 @@ export function createFakeFirebase({ project = 'linkivo' } = {}) {
       if (url.pathname.endsWith('/accounts:delete')) return state.authDeleteFails.has(body.localId) ? new Response(JSON.stringify({ error: { message: 'INTERNAL' } }), { status: 500 }) : new Response('{}');
       if (url.pathname.endsWith('/accounts:update')) return new Response('{}');
     }
+    if (url.hostname === 'script.google.com') { state.gasCalls.push(String(init.body || '')); return state.gas ? state.gas(JSON.parse(String(init.body || '{}'))) : new Response('{"ok":false}'); }   // v2.6.1: the Apps Script web app
+    const forced = state.status.get(url.href) ?? state.status.get(url.origin + '/*');   // v2.6.1: a page that answers with a fixed status (503, 403, 404 ...)
+    if (forced) { state.pageCalls.push(url.href); return new Response('blocked', { status: forced }); }
     const page = state.pages.get(url.href);        // any other address = a web page for the enrichment job
+    if (page) state.pageCalls.push(url.href);
     if (page) return new Response(page, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
     return new Response('<html><head><title>x</title></head></html>', { status: 200, headers: { 'content-type': 'text/html' } });
   };
@@ -70,5 +74,5 @@ export function createFakeFirebase({ project = 'linkivo' } = {}) {
     const data = b({ alg: 'RS256', kid: 'k1', typ: 'JWT' }) + '.' + b({ aud: project, iss: `https://securetoken.google.com/${project}`, sub: uid, iat: sec - 5, exp: sec + 3600, auth_time: sec - authAgeSec, email });
     return `${data}.${crypto.sign('RSA-SHA256', Buffer.from(data), privateKey).toString('base64url')}`;
   };
-  return { fetch: fetchImpl, tree, get, set, calls, token, serviceAccount, state, env: { ['PIN_' + 'PEPPER']: 'test-' + crypto.randomBytes(12).toString('hex'), FIREBASE_SERVICE_ACCOUNT: serviceAccount } };   // (written this way so the secret scan does not mistake a test value for a real one)
+  return { fetch: fetchImpl, tree, get, set, calls, token, serviceAccount, state, env: { ['PIN_' + 'PEPPER']: 'test-' + crypto.randomBytes(12).toString('hex'), FIREBASE_SERVICE_ACCOUNT: serviceAccount, GAS_URL: 'https://script.google.com/macros/s/TEST/exec', GAS_KEY: 'test-key' } };   // (written this way so the secret scan does not mistake a test value for a real one)
 }

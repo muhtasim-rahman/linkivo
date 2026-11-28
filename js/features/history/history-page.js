@@ -10,6 +10,7 @@
  *          (ui/pick-tile.js); a day heading shows how many entries it holds.
  * Page module: mount(container, ctx) -> unmount
  */
+import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
 import { browserHistoryNote } from '../../ui/browser-history-note.js';   // v2.5.5
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -105,7 +106,7 @@ export async function mount(container, ctx) {
     const l = engine.getLink(e.lid), live = l && !l.del, s = SRC[e.src] || SRC.preview;
     const on = st.selected.has(e.id);
     const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); } paint(); };
-    const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
+    const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host), fl: flagsOf({ url: e.url, host: e.host, title: e.title }) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
     const more = h('button', { type: 'button', class: 'btn-icon hs-more', 'aria-label': `Options for ${e.title || e.host || 'entry'}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
     more.addEventListener('click', (ev) => { ev.stopPropagation(); more._m = menuFor(e, more); });
     const main = h(live ? 'a' : 'div', { class: 'hs-main', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null },

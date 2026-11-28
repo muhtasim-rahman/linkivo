@@ -7,7 +7,8 @@
  *          `beforeClose` (async, returns false to keep it open) guards Escape, the scrim, the close button, the drag and Back: used when typed input would be lost.
  *          v2.3.1: `scrimClose: false` keeps the close button, Escape and Back but ignores a click on the dark area outside (risky popups such as Delete account).
  * API: openSheet({ title, body, actions, wide, dismissible, scrimClose, beforeClose, onClose, role }) -> { el, close(result), requestClose(), setBusy(bool), body }
- *      dragOutcome(dy, dt, height) -> 'close'|'back' (pure, tested)
+ *      dragOutcome(dy, dt, height) -> 'close'|'back' (pure, tested)   scrimOpacity(dy, height)  pullUp(up)  (v2.6.2, pure)
+ *   v2.6.2 (owner): the scrim fades while the sheet is dragged down; a pull up stretches the sheet a little and it springs back; a touch outside the sheet closes it at once (pointerdown).
  *   body: Node | string | (api) => Node          actions: [{ label, variant:'primary'|'danger'|'quiet', onClick(api), closes=true }]
  *   While any sheet is open the page behind it is inert (not focusable, hidden from screen readers).
  */
@@ -21,6 +22,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 /** Release rule of the drag: far enough down (a quarter of the sheet, at least 80px) or a quick flick closes it. */
 export const dragOutcome = (dy, dt, height) => (dy > Math.max(80, height * 0.25) || (dy > 24 && dy / Math.max(1, dt) > 0.6) ? 'close' : 'back');
+
+/** v2.6.2: how dark the scrim stays while the sheet is dragged down dy px (1 at rest, 0 when the sheet is gone). Pure, tested. */
+export const scrimOpacity = (dy, height) => Math.max(0, Math.min(1, 1 - dy / Math.max(1, height * 0.9)));
+/** v2.6.2: rubber band for a pull UP: moves less than the finger and never more than 44px. Pure, tested. */
+export const pullUp = (up) => Math.min(44, up * 0.45);
 
 export function openSheet({ title = '', body = null, actions = [], wide = false, dismissible = true, scrimClose = true, beforeClose = null, onClose = null, role = 'dialog' } = {}) {
   const returnTo = document.activeElement;
@@ -63,7 +69,7 @@ export function openSheet({ title = '', body = null, actions = [], wide = false,
       h('h2', { class: 'sheet-title', id: titleId, text: title }),
       dismissible && h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Close', on: { click: () => api.requestClose() } }, icon('close'))),
     bodyEl, foot);
-  const overlay = h('div', { class: 'overlay', on: { mousedown: (e) => { if (e.target === overlay && dismissible && scrimClose) api.requestClose(); } } }, sheet);
+  const overlay = h('div', { class: 'overlay', on: { pointerdown: (e) => { if (e.target === overlay && dismissible && scrimClose) api.requestClose(); } } }, sheet);   // v2.6.2 (owner): pointerdown, not mousedown/click: a touch that starts outside and slides (like a scroll) closes it too
   api.el = sheet; api.body = bodyEl;
 
   function onKey(e) {
@@ -81,14 +87,20 @@ export function openSheet({ title = '', body = null, actions = [], wide = false,
     const handles = [sheet.querySelector('.sheet-grab'), sheet.querySelector('.sheet-head')].filter(Boolean);
     let startY = 0, t0 = 0, dy = 0, active = false;
     const wideScreen = () => typeof matchMedia === 'function' && matchMedia('(min-width: 720px)').matches;
-    const down = (e) => { if (wideScreen() || e.target.closest('button')) return; active = true; startY = e.clientY; t0 = performance.now(); dy = 0; sheet.style.transition = 'none'; e.currentTarget.setPointerCapture?.(e.pointerId); };
-    const move = (e) => { if (!active) return; dy = Math.max(0, e.clientY - startY); sheet.style.transform = `translateY(${dy}px)`; overlay.style.opacity = String(Math.max(0.35, 1 - dy / (sheet.offsetHeight * 1.2))); };
+    const down = (e) => { if (wideScreen() || e.target.closest('button')) return; active = true; startY = e.clientY; t0 = performance.now(); dy = 0; sheet.style.transition = 'none'; overlay.classList.add('is-dragging'); e.currentTarget.setPointerCapture?.(e.pointerId); };
+    const move = (e) => {
+      if (!active) return;
+      const raw = e.clientY - startY; dy = Math.max(0, raw);
+      // v2.6.2 (owner): pulled UP past the top the sheet stretches a little (rubber band, at most 44px) and springs back on release
+      if (raw < 0) { sheet.style.transform = `translateY(${-pullUp(-raw)}px)`; overlay.style.setProperty('--scrim-o', '1'); return; }
+      sheet.style.transform = `translateY(${dy}px)`; overlay.style.setProperty('--scrim-o', String(scrimOpacity(dy, sheet.offsetHeight)));   // v2.6.2 (owner): the dark area fades while the sheet goes down
+    };
     const up = async () => {
       if (!active) return; active = false;
       const out = dragOutcome(dy, performance.now() - t0, sheet.offsetHeight);
-      sheet.style.transition = 'transform 200ms var(--ease)'; overlay.style.transition = 'opacity 200ms var(--ease)';
-      if (out === 'close' && dismissible) { sheet.style.transform = 'translateY(100%)'; overlay.style.opacity = '0'; setTimeout(async () => { if (beforeClose && (await beforeClose()) === false) { sheet.style.transform = ''; overlay.style.opacity = ''; return; } api.close(); }, 180); }
-      else { sheet.style.transform = ''; overlay.style.opacity = ''; }
+      sheet.style.transition = 'transform 200ms var(--ease)'; overlay.classList.remove('is-dragging');
+      if (out === 'close' && dismissible) { sheet.style.transform = 'translateY(100%)'; overlay.style.setProperty('--scrim-o', '0'); setTimeout(async () => { if (beforeClose && (await beforeClose()) === false) { sheet.style.transform = ''; overlay.style.removeProperty('--scrim-o'); return; } api.close(); }, 180); }
+      else { sheet.style.transform = ''; overlay.style.removeProperty('--scrim-o'); }
     };
     for (const hd of handles) { hd.classList.add('is-draggable'); hd.addEventListener('pointerdown', down); hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up); }
   }

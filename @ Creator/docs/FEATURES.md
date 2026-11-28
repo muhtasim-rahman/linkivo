@@ -154,10 +154,10 @@ When the Import popup receives a `.linkivo.json` file it recognizes it and switc
 ### Points system (owner rules, fixed)
 - Every link starts at **100** points. Blocked links are excluded from random.
 - A link opened **by random** (not by clicking it elsewhere) loses **10** points every time.
-- After a random open, **like** gives **+50**, the next like **+20**, the next **+10**, then likes are disabled until the next random open of that link.
-- **Dislike**: **-50**, once per random open.
-- **Add to favourites**: **+100**. **Remove from favourites**: **-120**. **Block**: points become **0** (the previous value is remembered and restored on unblock **[proposal]**).
-- The same actions work from the normal preview, but like/dislike there can only be used **once per week** per link.
+- **Point up** is **+20** and **Point down** is **-20**, every time, the same step both ways (v2.6.2, owner: the old 50/30/20/10 ladder is gone). Favourite **+100** / unfavourite **-100** stay separate. Read later **+200**.
+- The two buttons are ONE control, `[-] points [+]` (link menu, Preview action bar). The new number shows right there; a single link gives no toast.
+- **Block**: points become **0** (the previous value is remembered and restored on unblock). While a link is blocked from Random, Point up and Point down are disabled everywhere; it can still be favourited and keeps showing 0.
+- The same actions work from the normal preview (no weekly limit since v2.3.1).
 - Points never go below 1 for non-blocked links and are capped at 1000 **[proposal, confirmed by owner]**.
 - Random picking uses the filters first, then points as priority.
 
@@ -299,3 +299,9 @@ Admin panel (the data model stays admin-ready), profile picture upload, push not
 - **404**: a stand-alone page (`404.html`, no app, lock or splash); index.html sends unknown addresses there.
 - **Offline notice**: a sheet says what works and what needs internet; service worker answers from the saved copy at once when offline or on a dead connection.
 - **Report email**: account, device, screen, language, time zone, page, library size and lock state are added under the message.
+
+## v2.6.2 additions
+- **Sensitive content** (Settings > Library and links > Blur sensitive content, default off): thumbnails of links whose site is in the domain list, or whose title, description, keywords, tags or address words are in the word list (whole words only), are blurred in Library, folders, search, History and Profile. In the Preview a cover with an icon, text and **See anyway** lies over the main body of every tab except Details and Suggested; one See anyway opens all tabs of that link. Details shows **Not a sensitive URL**: it applies at once for that person; an account also counts one vote, and when 5 different people voted the address joins the shared whitelist. Nothing is blocked. Lists: built-in (`js/core/sensitive-seed.js`) plus Realtime Database `sensitiveLists` (owner edits it in the console).
+- **Preview**: toast sits at the bottom edge of the body (above the Random floating buttons in Random); fullscreen keeps header (with a close button), tabs, floating buttons and bar (phones use a CSS fullscreen, no browser notice); Suggested links are a side column that can be hidden and shown (wide) or the last tab after Details (phone, tablet); Open in new tab is the first tab button on a phone; Random: Open in new tab and Previous random link in the floating group, Block from Random goes to the next one; Check link runs in the background for one link.
+- **Undo**: Ctrl+Z restores the last delete, Ctrl+Shift+Z (Ctrl+Y) deletes it again, until the page is reloaded.
+- **Security**: folder lock settings need the app PIN (when the lock is on) and then the folder code; the window is 3 minutes; folder lock setup is two steps (code twice, then symbol), nothing saved until the end.

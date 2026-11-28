@@ -53,13 +53,18 @@ export function renderControl(entry) {
   // The watcher removes itself when its row has left the page.
   const follow = (el, sync) => { const off = prefs.onChange(entry.key, () => { if (!el.isConnected) { off(); return; } sync(); }); return el; };
   if (entry.type === 'switch') {
-    const flip = () => { const next = !get(); prefs.set(entry.key, next); sync(); if (next && entry.onOn === 'clipboard') askClipboard(); };
+    // v2.6.2 (owner): `needs: { key, default }` = this switch depends on a parent switch. While the parent is OFF this one shows OFF and can not be pressed, but its own stored value
+    // is left alone, so turning the parent back on brings it back exactly as it was.
+    const locked = () => !!entry.needs && !prefs.get(entry.needs.key, entry.needs.default);
+    const flip = () => { if (locked()) return; const next = !get(); prefs.set(entry.key, next); sync(); if (next && entry.onOn === 'clipboard') askClipboard(); };
     // the switch button stops its click here: the row below handles every other tap, so one tap never flips twice
     const sw = h('button', { type: 'button', class: 'switch-hit', role: 'switch', 'aria-label': entry.label, on: { click: (e) => { e.stopPropagation(); flip(); } } }, h('span', { class: 'switch' }));
-    const sync = () => { sw.setAttribute('aria-checked', String(!!get())); sw.firstChild.setAttribute('aria-checked', String(!!get())); };
+    const shownOn = () => (locked() ? false : !!get());
+    const sync = () => { sw.setAttribute('aria-checked', String(shownOn())); sw.firstChild.setAttribute('aria-checked', String(shownOn())); sw.disabled = locked(); sw.closest('.row')?.classList.toggle('is-disabled', locked()); };
     sync();
     const row = shell(entry, sw);
-    row.classList.add('is-toggle');   // v2.3.0 (owner): the whole row is the switch
+    row.classList.add('is-toggle'); row.classList.toggle('is-disabled', locked());
+    if (entry.needs) { const offNeeds = prefs.onChange(entry.needs.key, () => { if (!row.isConnected) { offNeeds(); return; } sync(); }); }   // v2.3.0 (owner): the whole row is the switch
     row.addEventListener('click', (e) => { if (!e.target.closest('a, input, select')) flip(); });
     return follow(row, sync);
   }

@@ -206,3 +206,16 @@
 .mt-opt small { display: block; }
 .mt-bar { width: 100%; height: 6px; accent-color: var(--accent); }
 .mt-tools { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+
+/* ---- v2.6.2 (owner): Settings > Testing (Metadata service check, tester) must never overflow a phone: every block may shrink, long words and addresses wrap, rows of buttons wrap ---- */
+.mt-tester, .mt-card, .mt-results, .mt-head, .mt-line, .mt-tools, .mt-opts, .mt-opt, .wk-status, .wk-problems { min-width: 0; max-width: 100%; }
+.mt-tester { padding: var(--s3); } @media (min-width: 600px) { .mt-tester { padding: var(--s4); } }
+.mt-tester .input, .mt-tester textarea, .mt-tester select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.mt-head > :last-child, .mt-line > *, .mt-tools > * { min-width: 0; }
+.mt-log, .mt-log > *, .mt-facts, .mt-facts > *, .mt-url, .wk-status dd, .wk-status dt, .wk-problems li { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.mt-img, .mt-card img { max-width: 100%; height: auto; }
+.mt-tester .seg, .mt-tester .page-actions, .mt-card .page-actions { flex-wrap: wrap; max-width: 100%; }
+.wk-status { display: grid; grid-template-columns: minmax(0, 1fr); } @media (min-width: 520px) { .wk-status { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); } }
+
+/* v2.6.2: a switch whose parent switch is off */
+.row.is-disabled { opacity: 0.55; } .row.is-disabled, .row.is-disabled .switch-hit { cursor: default; }

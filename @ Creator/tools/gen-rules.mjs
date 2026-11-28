@@ -107,7 +107,22 @@ export function buildRules() {
       // v2.6.1: the shared master list of page details. A signed-in account reads ONE record by its key (the key is a hash: the address can not be read back from it); the node itself
       // can not be listed (no .read on metaMaster). Nobody writes from a client: only the Worker, through the service account (which ignores rules). metaHost (what the Worker learned
       // about a site) has no rule at all, so it is closed to every client.
-      metaMaster: { $key: { '.read': 'auth != null', '.write': false } }
+      metaMaster: { $key: { '.read': 'auth != null', '.write': false } },
+      // v2.6.2 (owner): "Blur sensitive content". sensitiveLists = the domain and word lists, public read, edited by the owner in the console (clients can not write), like appDefaults.
+      // sensitiveReports/<key> = "Not a sensitive URL" votes: ONE vote per signed-in person (by/<uid>) and the counter n may only go up by 1 together with that vote; only admins can read the
+      // votes, everybody signed in can read n. sensitiveSafe/<key> = the shared whitelist: public read; an entry can be added by a signed-in person only after 5 votes exist (or by an admin).
+      sensitiveLists: { '.read': true, '.write': false },
+      sensitiveSafe: { '.read': true, $key: { '.write': "auth != null && root.child('sensitiveSafe').child($key).val() === null && (root.child('sensitiveReports').child($key).child('n').val() >= 5 || root.child('admins').child(auth.uid).val() === true)", '.validate': "newData.val() === true && $key.matches(/^[a-z0-9]{6,16}$/)" } },
+      sensitiveReports: {
+        $key: {
+          '.validate': '$key.matches(/^[a-z0-9]{6,16}$/)',
+          '.read': "auth != null && root.child('admins').child(auth.uid).val() === true",
+          // the counter: allowed for a person who has NOT voted yet; the validate makes it go up by exactly 1 AND demands that the same write also records this person's vote (newData.parent())
+          n: { '.read': 'auth != null', '.write': "auth != null && root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === null",
+               '.validate': "newData.isNumber() && newData.val() === (root.child('sensitiveReports').child($key).child('n').val() === null ? 0 : root.child('sensitiveReports').child($key).child('n').val()) + 1 && newData.parent().child('by').child(auth.uid).val() === true" },
+          by: { $uid: { '.write': "auth != null && auth.uid === $uid && root.child('sensitiveReports').child($key).child('by').child($uid).val() === null", '.validate': 'newData.val() === true' } }
+        }
+      }
     }
   };
 }

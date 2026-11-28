@@ -83,3 +83,58 @@
 .pv-fab { position: absolute; right: var(--s3); bottom: var(--s3); z-index: 5; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); box-shadow: 0 6px 18px rgb(0 0 0 / 0.28); text-decoration: none; }
 @media (hover: hover) { .pv-fab:hover { filter: brightness(1.08); } }
 .pv-stage.is-full .pv-fab { bottom: calc(var(--s3) + var(--safe-b)); }
+
+/* ======== v2.6.2 (owner round) ======== */
+/* Open in new tab is the FIRST button of the tab row; on a wide screen it goes back to the far right end */
+.pv-tab-open { order: 0; margin-left: 0; } .pv-tab:not(.pv-tab-open) { order: 1; }
+@media (min-width: 900px) { .pv-tab-open { order: 99; margin-left: auto; } }
+
+/* the Points stepper takes two columns of the action bar (it replaces the two thumb buttons) */
+.pv-bar .pts { grid-column: span 2; justify-self: center; align-self: center; }
+
+/* Suggested links: the side column (wide) and the last tab (phone, tablet) share one look */
+.pv-side-top { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); }
+.pv-side-top .pv-side-h { flex: 1; min-width: 0; margin: 0; }
+.pv-relbody { padding-top: var(--s2); }
+.pv-relbody .pv-side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.pv-relbody .pv-side-item { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 6px var(--s2); border-radius: 10px; color: inherit; text-decoration: none; }
+@media (hover: hover) { .pv-relbody .pv-side-item:hover { background: var(--surface-2); } }
+.pv-relbody .pv-side-fav { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; font: 700 12px var(--font-brand); color: var(--sub); }
+.pv-relbody .pv-side-fav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--surface); }
+.pv-relbody .pv-side-tx { display: grid; min-width: 0; } .pv-relbody .pv-side-t { font-weight: 560; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pv-relbody .pv-side-u { font: 400 var(--fs-xs) var(--font-mono); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-relbody .pv-side-h { display: flex; align-items: center; gap: var(--s2); font: 650 var(--fs-md) / 1.3 var(--font-brand); }
+.pv-relbody .pv-side-n { padding: 1px 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: var(--fs-xs); font-weight: 600; color: var(--sub); }
+.pv-relbody .pv-side-toggle { display: none; }
+/* the hide / show button exists in the side column only */
+.pv-side-toggle { flex: none; }
+@media (min-width: 1100px) {
+  .pv.side-collapsed .pv-main { grid-template-columns: minmax(0, 1fr) 56px; }
+  .pv.side-collapsed .pv-side { padding: var(--s2); overflow: hidden; }
+  .pv.side-collapsed .pv-side-h, .pv.side-collapsed .pv-side-list, .pv.side-collapsed .pv-side .muted { display: none; }
+  .pv.side-collapsed .pv-side-top { justify-content: center; margin: 0; }
+  .pv.side-collapsed .pv-side-toggle { color: var(--accent-text); }
+  .pv-main { transition: grid-template-columns var(--t-std) var(--ease); }
+}
+@media (max-width: 1099px) { .pv-side-toggle { display: none; } }
+
+/* Random: the floating buttons sit over the bottom of the body, so every tab gets room under its last line to scroll clear of them */
+.pv-stage.has-float .pv-tabbody { padding-bottom: calc(var(--s3) + 76px); }
+
+/* Fullscreen: the WHOLE preview (header with its close button, tabs, floating buttons, action bar) fills the screen; the app's own bars step aside */
+.pv.is-full { position: fixed; inset: 0; z-index: 90; max-width: none; margin: 0; padding: 0; height: 100%; background: var(--bg); }
+.pv.is-full .pv-wrap { height: 100%; width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.pv.is-full .pv-main { grid-template-columns: minmax(0, 1fr); } .pv.is-full .pv-side { display: none; }
+.pv.is-full .pv-head { padding-top: calc(var(--safe-t) + 6px); }
+html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
+.pv-fs-close { color: var(--text); background: var(--surface-2); border-radius: 50%; }
+.pv-stage.is-full, .pv-stage:fullscreen { position: relative; inset: auto; z-index: auto; padding-top: 0; }   /* ! the old stage-only fullscreen (v2.3.0) is replaced by .pv.is-full; this keeps a stray class harmless */
+
+/* ---- v2.6.2 (owner): "Blur sensitive content" in the preview: ONE cover over the main body of the tab (the page underneath loads as usual, nothing is zoomed) ---- */
+.pv-veil { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: var(--s4); text-align: center; background: var(--surface); }
+@supports (backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px)) { .pv-veil { background: color-mix(in srgb, var(--bg) 74%, transparent); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); } }
+.pv-veil-in { display: grid; justify-items: center; gap: var(--s2); max-width: 32ch; }
+.pv-veil-in svg { color: var(--sub); } .pv-veil-in strong { font: 650 var(--fs-lg) / 1.3 var(--font-brand); } .pv-veil-in p { margin: 0 0 var(--s2); color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; }
+.pv-notsens { display: block; min-height: 44px; margin: var(--s2) 0 0; padding: 0; background: none; border: 0; color: var(--sub); font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pv-notsens:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { .pv-notsens:hover { color: var(--text); } }

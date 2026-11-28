@@ -26,6 +26,19 @@ export async function runCheck({ engine, queue, router, ids, title }) {
   const live = ids.filter((id) => { const l = engine.getLink(id); return l && !l.del; });
   if (!live.length) { toast('There are no links to check.'); return; }
   const job = await startCheck({ queue, engine, ids: live, title });
+  // v2.6.2 (owner): ONE link is checked quietly in the background (progress shows in the corner chip, no popup); the answer comes as one short toast.
+  // Several links open the popup (it can be closed: the chip keeps the progress).
+  if (live.length === 1) {
+    const off = queue.subscribe((j) => {
+      if (j.id !== job.id || !['done', 'failed', 'stopped'].includes(j.status)) return;
+      off();
+      const l = engine.getLink(live[0]);
+      if (j.status === 'failed') { toast(j.error || 'The check stopped. Try again.', { type: 'error' }); return; }
+      if (j.status === 'stopped') return;
+      toast(l && l.dd ? 'This link is dead: the site says the page is gone.' : statsOf(j).ok ? 'This link works.' : 'The site did not answer clearly. The link was left as it is.');
+    });
+    return;
+  }
   openCheckSheet({ engine, queue, router, jobId: job.id });
 }
 
@@ -65,8 +78,14 @@ export function openCheckSheet({ engine, queue, router, jobId }) {
     body.replaceChildren(...kids);
   }
 
-  sheet = openSheet({ title: 'Check links', body, actions: [], wide: true, onClose: () => off() });
-  off = queue.subscribe((j) => { if (j.id === jobId) paint(); });
+  sheet = openSheet({ title: 'Check links', body, actions: [], wide: true, onClose: () => { off(); clearTimeout(autoT); } });
+  // v2.6.2 (owner): a finished check closes itself after 3 seconds. When dead links were found the popup stays, because its buttons (Delete, Keep them) are the next step.
+  let autoT = 0;
+  off = queue.subscribe((j) => {
+    if (j.id !== jobId) return;
+    paint();
+    if (j.status === 'done' && !autoT && !statsOf(j).deadIds.some((id) => { const l = engine.getLink(id); return l && !l.del && l.dd; })) autoT = setTimeout(() => sheet && sheet.close(), 3000);
+  });
   paint();
   return sheet;
 }

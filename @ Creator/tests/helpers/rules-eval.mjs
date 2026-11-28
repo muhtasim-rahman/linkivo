@@ -26,8 +26,9 @@ function compile(expr, names) {
   return cache.get(key);
 }
 
-function node(value) {
+function node(value, parentValue = null) {
   return {
+    parent: () => node(parentValue),   // v2.6.2: newData.parent() (the new state of the parent node, merged)
     child: (p) => node(getAt(value, String(p).split('/'))),
     val: () => SAFE(value),
     isString: () => typeof value === 'string',
@@ -41,11 +42,11 @@ export function createRulesEngine(rulesJson) {
   const rules = rulesJson.rules;
   const matches = (s, re) => typeof s === 'string' && re.test(s);
 
-  function evalExpr(expr, ctx, newValue) {
+  function evalExpr(expr, ctx, newValue, parentValue = null) {
     if (typeof expr === 'boolean') return expr;
     const names = Object.keys(ctx.vars);
     const fn = compile(expr, names);
-    try { return !!fn(ctx.auth, node(ctx.root), ctx.now, node(newValue), matches, ...names.map((n) => ctx.vars[n])); } catch { return false; }
+    try { return !!fn(ctx.auth, node(ctx.root), ctx.now, node(newValue, parentValue), matches, ...names.map((n) => ctx.vars[n])); } catch { return false; }
   }
 
   // child rule lookup: exact key first, then a $wildcard (binding the variable), else null
@@ -68,14 +69,14 @@ export function createRulesEngine(rulesJson) {
   }
 
   // validate a written subtree: every node that has a rule must pass; unknown children are rejected only when $other exists
-  function validateSubtree(rule, vars, value, ctx, newRoot, isWriteTarget) {
+  function validateSubtree(rule, vars, value, ctx, newRoot, isWriteTarget, parentValue = null) {
     if (!rule) return true;
-    if ('.validate' in rule && value !== null && !evalExpr(rule['.validate'], { ...ctx, vars, root: ctx.root }, value)) return false;
+    if ('.validate' in rule && value !== null && !evalExpr(rule['.validate'], { ...ctx, vars, root: ctx.root }, value, parentValue)) return false;
     if (value !== null && typeof value === 'object') {
       for (const [k, v] of Object.entries(value)) {
         const c = childRule(rule, k, vars);
         if (!c) { if ('$other' in rule && !evalExpr(rule.$other['.validate'] ?? true, { ...ctx, vars }, v)) return false; continue; }
-        if (!validateSubtree(c.rule, c.vars, v, ctx, newRoot, false)) return false;
+        if (!validateSubtree(c.rule, c.vars, v, ctx, newRoot, false, value)) return false;
       }
     }
     return true;
@@ -91,7 +92,7 @@ export function createRulesEngine(rulesJson) {
       const merged = getAt(newRoot, parts.slice(0, i + 1));
       if (i < parts.length - 1 && '.validate' in rule && merged !== null && !evalExpr(rule['.validate'], { ...ctx, vars }, merged)) return false;
     }
-    return validateSubtree(rule, vars, getAt(newRoot, parts), ctx, newRoot, true);
+    return validateSubtree(rule, vars, getAt(newRoot, parts), ctx, newRoot, true, parts.length > 1 ? getAt(newRoot, parts.slice(0, -1)) : null);
   }
 
   return {
@@ -105,6 +106,13 @@ export function createRulesEngine(rulesJson) {
       return value === null ? true : validatePath(parts, setAt(ctx.root, parts, value), ctx);
     },
     /** multi-path update(): every path must be allowed (all-or-nothing, like RTDB) */
-    update(updates, opts) { return Object.entries(updates).every(([p, v]) => this.write(p, v, opts)); }
+    update(updates, { auth = null, data = {}, now = Date.now() } = {}) {
+      // v2.6.2: access is checked per path against the OLD data, but .validate sees the NEW data with ALL paths of the update applied (like RTDB), so a rule that needs two paths
+      // written together (the report counter and the person's vote) can be tested.
+      const ctx = { auth, root: data, now }; let newRoot = data;
+      const list = Object.entries(updates).map(([p, v]) => [p.split('/').filter(Boolean), v]);
+      for (const [parts, v] of list) newRoot = setAt(newRoot, parts, v);
+      return list.every(([parts, v]) => accessAllowed('.write', parts, ctx) && (v === null ? true : validatePath(parts, newRoot, ctx)));
+    }
   };
 }

@@ -69,7 +69,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const parser = createParseClient();
   const st = { tab: files.length ? 'files' : 'paste', text: '', paste: [], files: [], backup: null, q: '', sort: 'order', rows: [], view: [], manual: new Map(), off: new Set(), seq: 0,
     target: (() => { const ok = (id) => { const f = id && engine.getFolder(id); return f && !f.lk && !f.del ? id : null; }; return ok(fid) || ok(prefs.get('lib.lastFolder', '')) || (engine.listFolders().find((f) => !f.lk) || {}).id || null; })(),   // v2.5.3: never a locked folder
-    opts: { bare: pref(LIB.impBare), dedupe: pref(LIB.impDedupe), clean: pref(LIB.impClean), enrich: pref(LIB.impEnrich), icons: pref(LIB.impIcons) } };
+    opts: { bare: pref(LIB.impBare), dedupe: false,   /* v2.6.2 (owner): the "skip links that are already saved" setting is gone; a link the person ticks is imported even if it is already saved */ clean: pref(LIB.impClean), enrich: pref(LIB.impEnrich), icons: pref(LIB.impIcons) } };
   let startedCb = () => {}, busy = false, destroyed = false, detachChips = () => {};
   const targetName = () => (st.target && engine.getFolder(st.target)?.name) || 'a new folder "Imported links"';
   const rawLinks = () => [...st.paste, ...st.files.flatMap((f) => f.links)];
@@ -101,7 +101,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   function paintOpts() {
     folderBtn.replaceChildren(icon('folder', { size: 18 }), h('span', { text: targetName() }), icon('chevron-down', { size: 16 }));
     optsBody.replaceChildren(h('div', { class: 'imp-target' }, h('span', { class: 'label', text: 'Import into' }), folderBtn),
-      ...(st.backup ? [] : [sw('icons', 'Ignore favicons and icon files', 'favicon.ico, apple-touch-icon and similar files are not saved as links'), sw('dedupe', 'Skip links that are already saved'), sw('clean', 'Remove tracking parameters', 'utm, fbclid and similar'), sw('enrich', 'Fetch titles after importing'), sw('bare', 'Also find domains without https', 'example.com/page')]));
+      ...(st.backup ? [] : [sw('icons', 'Ignore favicons and icon files', 'favicon.ico, apple-touch-icon and similar files are not saved as links'), sw('clean', 'Remove tracking parameters', 'utm, fbclid and similar'), sw('enrich', 'Fetch titles after importing'), sw('bare', 'Also find domains without https', 'example.com/page')]));
   }
 
   // ---- found links ------------------------------------------------------------------------------------------------------

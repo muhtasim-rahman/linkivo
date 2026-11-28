@@ -141,3 +141,17 @@
 .fcard-lock { position: absolute; right: 46px; top: 36px; color: var(--accent); display: grid; }
 .fcard-wrap.is-row .fcard-lock { position: static; }
 .fp-lock { display: inline-grid; vertical-align: middle; margin-left: 8px; color: var(--accent); }
+
+/* ---- v2.6.2 (owner): on a mouse screen the check box appears over the picture of the row the pointer is on (that row only); once one link is ticked every row shows its box (select mode).
+   The box is smaller (20px). Touch screens keep the select button / long press. ---- */
+.lcheck { width: 20px; height: 20px; border-radius: 7px; }
+.lcheck::after { inset: -12px; }
+@media (hover: hover) and (pointer: fine) { .lrow:hover .lcheck { display: grid; opacity: 1; } }
+
+/* ---- v2.6.2 (owner): the folder header stays fixed at the top while the list scrolls; the search / filter rows scroll away (they hide) ---- */
+.fp-head { position: sticky; top: 0; z-index: 14; background: var(--bg); padding-top: var(--s2); margin-top: calc(var(--s2) * -1); }
+/* the round scroll-to-top button: shows after a long scroll, slides out to the right edge when you are near the top again */
+.fp-top { position: fixed; right: var(--s4); bottom: calc(var(--dock-b, 84px) + 14px); z-index: 30; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); translate: calc(100% + var(--s4) + 8px) 0; opacity: 0; pointer-events: none; transition: translate var(--t-std) var(--ease), opacity var(--t-std) var(--ease); }
+.fp-top.is-on { translate: 0 0; opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .fp-top:hover { background: var(--surface-2); } }
+@media (prefers-reduced-motion: reduce) { .fp-top { transition: none; } }

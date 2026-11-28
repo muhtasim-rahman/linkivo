@@ -24,7 +24,7 @@ export const TOPICS = [
     { h: 'Use it', items: ['Press Ctrl or Cmd + K, or the Search tab.', 'Results are grouped; See more shows the rest.', 'The last searches are remembered (turn it off in Settings > Search).'] }] },
   { id: 'random', title: 'Random Discover', icon: 'random', lead: 'Open a surprise from your own links.', parts: [
     { h: 'How it picks', p: 'Links you like get more weight, links you dislike less, blocked links none. Nothing repeats until your pool is used up. Choose folders and filters before you start.' },
-    { h: 'Points', items: ['Like raises a link\'s chance, dislike lowers it, favourite raises it strongly.', 'Block removes a link from Random until you restore it.'] }] },
+    { h: 'Points', items: ['Point up adds 20 and Point down takes 20 away; favourite adds 100. The number changes right where you press.', 'Block removes a link from Random until you restore it. A blocked link shows 0 points and can only be favourited.'] }] },
   { id: 'history', title: 'History, Activity and Stats', icon: 'history', lead: 'Three views on what you did, all inside Profile.', parts: [
     { h: 'What is where', items: ['History: links you opened, by day, with search and clear.', 'Activity: imports, exports, deletes and security changes.', 'Stats: totals, links added per month, biggest folders, sites and tags.'] }] },
   { id: 'security', title: 'App lock and locked folders', icon: 'lock', lead: 'A PIN for the app, and a separate code for locked folders.', parts: [

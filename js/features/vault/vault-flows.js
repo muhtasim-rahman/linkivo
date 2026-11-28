@@ -16,6 +16,7 @@ import { h } from '../../core/dom.js';
 import { showShareNotice } from './share-notice.js';   // v2.6.1
 import { VAULT_PREFIXES } from '../../core/vault.js';
 import { openPinFlow, stagePad, stageCreate, stageForm } from '../lock/pin-flow.js';
+import { verifiedPin, forgetVerifiedPin, GATE_MS } from '../../core/security-gate.js';   // v2.6.2
 import { confirmItsYou } from '../lock/forgot-pin.js';
 
 /** What the code LOOKS like (owner, v2.5.3: shown as %000000 since v2.5.4). It is only a shape example: choose your own six digits. */
@@ -29,28 +30,35 @@ const message = (e) => {
   return describeError(e).text;
 };
 
-/** Turn folder lock on: three short steps in ONE popup. 1) the app PIN (when there is one; the Worker checks it), 2) the symbol, 3) the six-digit code twice. */
+/** Turn folder lock on: TWO short steps in ONE popup (owner, v2.6.2). 1) the six-digit code, typed twice (with a Start over button), 2) the symbol. Nothing is saved until the very end:
+ *  closing the popup earlier sets nothing, and opening it again starts from step 1. The app PIN is NOT asked here: it was confirmed to open these settings (security-gate.js keeps it in
+ *  memory for the 3 minute window; the Worker still checks it). Only when that memory is gone (for example after "Forgot PIN") is it asked once, before step 1. */
 export async function setupVaultFlow() {
-  const flow = await openPinFlow({ title: 'Set up folder lock' });
+  const flow = await openPinFlow({ title: 'Choose your code' });
   let current;
   if (getLock().hasPin) {
-    current = await stagePad(flow, { text: 'Step 1 of 3. Enter your app PIN to continue.', known: true, check: async (p) => { await verifyPin(p); return ''; } });
-    if (!current) return false;
+    current = verifiedPin(GATE_MS);
+    if (!current) {
+      flow.setTitle('Confirm your PIN');
+      current = await stagePad(flow, { text: 'Enter your app PIN to continue.', known: true, check: async (p) => { await verifyPin(p); return ''; } });
+      if (!current) return false;
+      flow.setTitle('Choose your code');
+    }
   }
+  const code = await stageCreate(flow, { digits: 6, text: 'Step 1 of 2. Choose six digits (not all the same, not a straight run). It is not your app PIN. You will type it twice.' });
+  if (!code) { forgetVerifiedPin(); return false; }
   flow.setTitle('Choose a symbol');
   let prefix = getLock().vaultPrefix || '%';
   const chips = h('div', { class: 'seg vault-prefix', role: 'radiogroup', 'aria-label': 'Code symbol' }, VAULT_PREFIXES.map((p) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(p === prefix), 'aria-label': `Symbol ${p}`, on: { click: () => { prefix = p; for (const b of chips.children) b.setAttribute('aria-checked', String(b.textContent === p)); ex.textContent = codeExample(p); } } }, p)));
   const ex = h('strong', { class: 'vault-ex', text: codeExample(prefix) });
-  const go = await stageForm(flow, { text: 'Step 2 of 3. The code starts with a symbol. You will type the symbol and your six digits into the search box to unlock, for example:', kids: [h('p', { class: 'vault-ex-wrap' }, ex), chips], go: { label: 'Continue', onClick: () => true } });
-  if (!go) return false;
-  flow.setTitle('Choose your code');
-  const code = await stageCreate(flow, { digits: 6, text: `Step 3 of 3. Choose six digits (not all the same, not a straight run). It is not your app PIN. You will type ${prefix}<your six digits> to unlock.` });
-  if (!code) return false;
+  const go = await stageForm(flow, { text: 'Step 2 of 2. The code starts with a symbol. You will type the symbol and your six digits into the search box to unlock, for example:', kids: [h('p', { class: 'vault-ex-wrap' }, ex), chips], go: { label: 'Turn on folder lock', onClick: () => true } });
+  if (!go) { forgetVerifiedPin(); return false; }
   flow.working('Turning on folder lock...');
   try { await vaultCall('/vault/set', { code, current, prefix }); }
-  catch (e) { await flow.finish(); toast(message(e), { type: 'error' }); return false; }
+  catch (e) { forgetVerifiedPin(); await flow.finish(); toast(message(e), { type: 'error' }); return false; }
+  forgetVerifiedPin();   // used: the PIN leaves memory now
   await flow.finish();
-  if (!(await showShareNotice())) toast('Folder lock is on.');   // v2.6.1 (owner): the notice about anonymous sharing doubles as the confirmation; no second toast
+  if (!(await showShareNotice())) toast('Folder lock is on.');   // v2.6.1 (owner): the notice about anonymous sharing doubles as the confirmation; v2.6.2: it only ever shows the FIRST time
   return true;
 }
 
@@ -98,7 +106,7 @@ async function unlockEverything(flow, code) {
   flow.working('Opening locked folders...');
   await openVault(code);
   const fids = [...engine.lk.folders], { links } = vaultEntries(engine);
-  flow.tone('danger'); flow.setTitle('Unlock all locked folders?');
+  flow.setTitle('Unlock all locked folders?');   // v2.6.2 (owner): the popup keeps the normal theme; only the main button is red
   const yes = await stageForm(flow, {
     text: `Turning folder lock off unlocks ${fids.length === 1 ? '1 locked folder' : `all ${fids.length} locked folders`} (${links === 1 ? '1 link' : `${links} links`}). They move back to your library and show up everywhere again: Library, search, Random Discover and every other page. Nothing is deleted.`,
     go: { label: 'Unlock all and turn off', onClick: async () => true }, cancelLabel: 'Keep folder lock', danger: true

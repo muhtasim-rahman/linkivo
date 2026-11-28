@@ -81,7 +81,7 @@ test('Preview page: opens from the cache, shows only the working tabs, remembers
   const container = $('#page-root'); container.replaceChildren(); prefs.remove('preview.tab'); prefs.remove('preview.tabUse');
   const router = createRouter({ routes: ROUTES, container, getSession }); await router.start();
   await router.navigate('/link/' + ids[0]); await waitFor(() => $('.pv-tab'));
-  assert.deepEqual($$('.pv-tab[data-tab]').map((b) => b.dataset.tab), ['photo', 'shot', 'details'], 'framing refused: no Page tab, Photo first');
+  assert.deepEqual($$('.pv-tab[data-tab]').map((b) => b.dataset.tab), ['photo', 'shot', 'details', 'related'], 'framing refused: no Page tab, Photo first; v2.6.2: Suggested is the last tab when the side column is not shown');
   assert.equal($('.pv-tab[aria-selected="true"]').dataset.tab, 'photo'); assert.ok($('.pv-img'));
   assert.equal(document.getElementById('app').dataset.nobar, undefined);   // the shell is not mounted in this test; the route flag is checked below
   assert.equal(ROUTES.find((r) => r.id === 'link').nobar, true);
@@ -89,7 +89,11 @@ test('Preview page: opens from the cache, shows only the working tabs, remembers
   assert.equal(prefs.get('preview.tab'), 'details', 'tab memory');
   $('.pv-act[aria-label="Add to favourites"]').click(); await tick(20); assert.equal(e.getLink(ids[0]).fv, true);
   assert.ok($('.pv-act.is-on'), 'bar follows the change');
-  $('.pv-head .btn-icon[aria-label="Fullscreen"]').click(); assert.ok($('.pv-stage').classList.contains('is-full'));
+  $('.pv-head .btn-icon[aria-label="Fullscreen"]').click();
+  // v2.6.2 (owner): fullscreen is the WHOLE preview (header, tabs, bar), not only the stage; the button turns into a close (X) at the top right
+  assert.ok($('.pv').classList.contains('is-full') && document.documentElement.hasAttribute('data-pv-full'), 'the whole preview is full');
+  assert.ok($('.pv-head .btn-icon[aria-label="Exit fullscreen"]') && $('.pv-bar'), 'close button in the header, action bar still there');
+  $('.pv-head .btn-icon[aria-label="Exit fullscreen"]').click(); assert.ok(!$('.pv').classList.contains('is-full'), 'closed again');
   await router.navigate('/link/' + ids[0]); await tick(20);
   assert.equal($('.pv-tab[aria-selected="true"]').dataset.tab, 'details', 'reopens on the last used tab');
   router.destroy();

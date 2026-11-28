@@ -41,8 +41,8 @@ test('image menu: only safe URLs, three actions, safe file names', async () => {
   assert.equal(safeImageUrl('/assets/icons/icon-192.png', 'https://linkivo.web.app/'), 'https://linkivo.web.app/assets/icons/icon-192.png');
   for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,<script>', 'data:image/svg+xml,<svg onload=1>', 'ftp://x/y.png', '', null]) assert.equal(safeImageUrl(bad), '', String(bad));
   assert.ok(safeImageUrl('data:image/png;base64,AAAA').startsWith('data:image/png'));
-  assert.deepEqual(menuItemsFor('https://a.test/x.png'), ['open', 'copy', 'download']);
-  assert.deepEqual(menuItemsFor('data:image/png;base64,AAAA'), ['download'], 'data and blob URLs can only be downloaded');
+  assert.deepEqual(menuItemsFor('https://a.test/x.png'), ['open', 'copyimg', 'copy', 'download'], 'v2.6.2: Copy image added');
+  assert.deepEqual(menuItemsFor('data:image/png;base64,AAAA'), ['copyimg', 'download'], 'data and blob URLs can be copied (the picture) or downloaded');
   assert.deepEqual(menuItemsFor(''), []);
   assert.equal(fileNameFor('https://a.test/p/cat photo.JPG?x=1', 'image/jpeg'), 'cat_photo.JPG');
   assert.equal(fileNameFor('https://a.test/p/pic', 'image/png'), 'pic.png'); assert.equal(fileNameFor('https://a.test/../../etc/passwd'), 'passwd');
@@ -57,7 +57,7 @@ test('image menu: right-click on an img opens the menu, Escape closes it, a plai
   img.dispatchEvent(ev); await tick(5);
   assert.equal(ev.defaultPrevented, true);
   const items = [...document.querySelectorAll('.pop .pop-item')].map((b) => b.textContent);
-  assert.deepEqual(items, ['Open image in new tab', 'Copy image link', 'Download image']);
+  assert.deepEqual(items, ['Open image in new tab', 'Copy image', 'Copy image link', 'Download image']);
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick(5);
   assert.equal(document.querySelectorAll('.pop').length, 0);
   const bad = document.createElement('img'); bad.src = 'javascript:alert(1)'; document.body.appendChild(bad);

@@ -37,7 +37,7 @@ export function toggleTheme() { prefs.set(KEYS.theme, resolvedTheme() === 'dark'
 export async function logOut(router, { guest = false, skipPin = false } = {}) {   // skipPin (v2.5.0): the lock screen's own Log out must not ask for the PIN the person forgot
   const leavingGuest = guest || document.documentElement.dataset.mode === 'guest';
   const ok = await confirmDialog(leavingGuest
-    ? { title: 'Leave guest mode?', message: 'Your guest data stays on this device. You can come back to it later by choosing Visit as guest again.', confirmLabel: 'Continue' }
+    ? { title: 'Leave guest mode?', message: 'Your guest data stays on this device and you can come back to it by choosing Visit as guest again. But if you clear your browser data, everything saved as a guest is deleted for good. Signing up is recommended: your links are then kept safe in your account.', confirmLabel: 'Continue' }
     : { title: 'Log out?', message: 'You will need to sign in again to open your links.', confirmLabel: 'Log out', danger: true });
   if (!ok) return;
   if (!skipPin && !(await requireSensitive('logout'))) return;

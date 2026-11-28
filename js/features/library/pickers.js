@@ -66,9 +66,19 @@ export function openFolderPicker({ engine, title = 'Choose a folder', exclude = 
       const rows = engine.listFolders().filter((f) => !skip.has(f.id) && !(noLocked && f.lk) && (!q || f.name.toLowerCase().includes(q)));
       list.replaceChildren(...rows.map((f) => h('button', { type: 'button', class: 'picker-row', role: 'option', on: { click: () => { picked = f.id; sheet.close(); } } },
         folderTile(f, 32), h('span', { class: 'picker-name', text: f.name }), h('span', { class: 'picker-sub', text: plural(f.lc || 0, 'link') }))));
-      if (!rows.length) list.replaceChildren(h('p', { class: 'help', text: q ? 'No folder matches.' : 'No folders yet. Create one.' }));
+      // v2.6.2 (owner): typed a name that no folder has (same spelling, any case)? The LAST row offers to create exactly that folder (default color and icon) and picks it.
+      const typed = search.value.trim().replace(/\s+/g, ' ').slice(0, 80);
+      if (allowNew && typed && !engine.listFolders().some((f) => f.name.trim().toLowerCase() === typed.toLowerCase())) {
+        list.appendChild(h('button', { type: 'button', class: 'picker-row picker-create', role: 'option', 'data-create': typed, on: { click: () => createTyped(typed) } },
+          folderTile({ color: DEFAULT_COLOR, icon: 'folder' }, 32), h('span', { class: 'picker-name', text: `Create "${typed}"` }), h('span', { class: 'picker-sub', text: 'New folder' })));
+      } else if (!rows.length) list.replaceChildren(h('p', { class: 'help', text: q ? 'No folder matches.' : 'No folders yet. Create one.' }));
+    }
+    async function createTyped(name) {
+      try { const f = await engine.createFolder({ name, color: DEFAULT_COLOR, icon: 'folder', order: engine.listFolders().length }); picked = f.id; sheet.close(); }
+      catch { toast('The folder could not be created.', { type: 'error' }); }
     }
     search.addEventListener('input', render);
+    search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.picker-create')?.click(); } });   // v2.6.2: Enter creates the typed folder when nothing has that name
     const body = h('div', { class: 'form' }, search, list,
       allowNew && h('button', { type: 'button', class: 'btn btn-ghost picker-new', on: { click: async () => { const f = await openFolderForm({ engine }); if (f) { picked = f.id; sheet.close(); } } } }, icon('plus', { size: 18 }), 'New folder'));
     const sheet = openSheet({ title, body, wide: false, actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }], onClose: () => resolve(picked) });

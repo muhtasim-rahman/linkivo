@@ -4,7 +4,7 @@
  *          and Back (registers a back layer).
  * API: openMenu(anchor, items, { align:'end'|'start', onClose, minWidth }) -> { close(), isOpen() }   (onClose runs once when the menu has closed)
  *      Pressing the anchor again is NOT an outside click: the caller toggles with isOpen() (v2.1.2).
- *   items: [{ label, icon?, danger?, disabled?, onSelect() }] | { separator: true } | { heading: 'Group name' }
+ *   items: [{ label, icon?, danger?, disabled?, onSelect() }] | { separator: true } | { heading: 'Group name' } | { node: Element } (v2.6.2: a custom row)
  *   v2.2.1: an item with `checked` (true/false) is a choice row with a check mark on the left (role menuitemradio, or menuitemcheckbox when `multi`).
  *           `keepOpen: true` toggles `checked` in place and calls onSelect(checked) without closing (multi-select lists).
  *           No fixed max-height any more: the menu only limits itself to the screen, and flips above the anchor when there is more room there.
@@ -30,10 +30,11 @@ export function openMenu(anchor, items, { align = 'end', onClose, minWidth = 0 }
   const returnTo = document.activeElement;
   let layer;
   // v2.2.3: transparent catcher behind the menu (touch only). It is part of the menu's lifetime: removed in close().
-  const backdrop = touchLike() ? h('div', { class: 'pop-backdrop', 'aria-hidden': 'true', on: { click: (e) => { e.preventDefault(); e.stopPropagation(); close(); } } }) : null;
+  const backdrop = touchLike() ? h('div', { class: 'pop-backdrop', 'aria-hidden': 'true', on: { pointerdown: (e) => { e.preventDefault(); close(true); }, click: (e) => { e.preventDefault(); e.stopPropagation(); close(); } } }) : null;   // v2.6.2 (owner): closes on the FIRST touch (a slide outside closes it too); the backdrop stays 350 ms to swallow the click that follows
   const build = (it) => {
     if (it.separator) return h('div', { class: 'pop-sep', role: 'separator' });
     if (it.heading) return h('div', { class: 'pop-head', role: 'presentation', text: it.heading });
+    if (it.node) return it.node;   // v2.6.2: a custom row that lives by itself (the Points stepper); it does not close the menu
     const checkable = it.checked !== undefined;
     const mark = checkable ? h('span', { class: 'pop-mark', 'aria-hidden': 'true' }, it.checked ? icon('check', { size: 16 }) : null) : null;
     const btn = h('button', { type: 'button', role: checkable ? (it.multi ? 'menuitemcheckbox' : 'menuitemradio') : 'menuitem', class: ['pop-item', it.danger && 'is-danger', checkable && 'is-check'], disabled: it.disabled === true,
@@ -76,11 +77,12 @@ export function openMenu(anchor, items, { align = 'end', onClose, minWidth = 0 }
   const w0 = innerWidth;
   function onResize() { if (innerWidth !== w0) close(); else place(); }
   function onScroll(e) { if (!menu.contains(e.target)) close(); }   // v2.2.1: scrolling INSIDE a long menu must not close it
-  function close() {
-    if (!menu.isConnected) return;
+  function close(keepShield = false) {
+    if (!menu.isConnected) { if (!keepShield) backdrop?.remove(); return; }
     untrack();
     layer?.remove();
-    menu.remove(); backdrop?.remove();
+    menu.remove();
+    if (backdrop) { if (keepShield) setTimeout(() => backdrop.remove(), 350); else backdrop.remove(); }
     if (OPEN.get(anchor) === handle) OPEN.delete(anchor);
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('keydown', onKey, true);

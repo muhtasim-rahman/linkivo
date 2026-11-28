@@ -29,6 +29,19 @@
 .toast-x { width: 22px; height: 22px; }
 @media (hover: none) and (pointer: coarse) { .toast-x { display: none; } }   /* touch: swipe it away; the close button only takes room */
 @media (max-width: 899px) {
-  html[data-pv] .toast-host { top: calc(var(--safe-t, 0px) + 10px); bottom: auto; }
-  html[data-pv] .toast.is-leaving { --out: 0 -14px; }
+  /* v2.6.2 (owner): back at the BOTTOM: just above the Preview's action bar (its height is measured into --pv-bar-h), and above Random's floating buttons (--pv-float-h) in Random */
+  html[data-pv] .toast-host { top: auto; bottom: calc(var(--pv-bar-h, 60px) + 8px); }
+  html[data-pv='random'] .toast-host { bottom: calc(var(--pv-bar-h, 60px) + var(--pv-float-h, 48px) + var(--s3, 12px) + 8px); }
 }
+
+/* ---- v2.6.2: the Points stepper [-] n [+] (link menu, Preview bar) ---- */
+.pts { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.pts-b { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--text); }
+.pts-b::after { content: ''; position: absolute; inset: -5px; }
+.pts-b:disabled { opacity: 0.35; cursor: default; }
+@media (hover: hover) { .pts-b:not(:disabled):hover { background: var(--accent-soft); } }
+.pts-mid { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 54px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent-text); }
+.pts.is-blocked .pts-mid { color: var(--sub); }
+.pts.is-compact .pts-b { width: 32px; height: 32px; } .pts.is-compact .pts-mid { min-width: 44px; }
+.pop-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 48px; padding: 2px var(--s3); }
+.pop-row-l { font-weight: 500; }

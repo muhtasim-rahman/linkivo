@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.1';
+const VERSION = '2.6.2';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -140,12 +140,15 @@ const PRECACHE = [
   '/js/core/router.js',
   '/js/core/security-gate.js',
   '/js/core/send-limit.js',
+  '/js/core/sensitive-lists.js',
+  '/js/core/sensitive-seed.js',
   '/js/core/sensitive.js',
   '/js/core/seo-pages.js',
   '/js/core/session.js',
   '/js/core/settings-sync.js',
   '/js/core/shortcuts.js',
   '/js/core/sync-choice.js',
+  '/js/core/undo-stack.js',
   '/js/core/update.js',
   '/js/core/url-tools.js',
   '/js/core/utils.js',
@@ -241,6 +244,7 @@ const PRECACHE = [
   '/js/features/preview/preview-model.js',
   '/js/features/preview/preview-page.js',
   '/js/features/preview/preview-queue.js',
+  '/js/features/preview/preview-related.js',
   '/js/features/preview/preview-tabs.js',
   '/js/features/profile/banner-carousel.js',
   '/js/features/profile/country-picker.js',

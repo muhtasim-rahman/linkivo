@@ -41,3 +41,6 @@
 .sheet.is-tone-danger .pf-body .pin-text { color: var(--text); }
 .sheet.is-tone-danger .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 @media (hover: hover) { .sheet.is-tone-danger .btn-danger:hover { background: color-mix(in srgb, var(--danger) 88%, #000); } }
+
+/* v2.6.2: the Start over button under the confirm pad */
+.pf-back { display: block; margin: var(--s2) auto 0; }

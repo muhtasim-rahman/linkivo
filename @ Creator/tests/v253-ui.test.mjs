@@ -29,16 +29,16 @@ test('vault (v2.5.5): no keep-time setting; 15 minutes of idle time only matters
   assert.doesNotMatch(read('js/features/lock/security-popups.js'), /row\('Stay unlocked for'/);
 });
 
-test('security popups: the 30 second gate asks the PIN once, then not again for 30 seconds, then again; nothing is asked without the lock', async () => {
+test('security popups: the 3 minute gate asks the PIN once, then not again for 3 minutes, then again; nothing is asked without the lock', async () => {
   const L = await import('../../js/core/lock.js'); const P = await import('../../js/features/lock/security-popups.js');
-  assert.equal(P.SECURITY_GATE_MS, 30000);
+  assert.equal(P.SECURITY_GATE_MS, 180000, 'v2.6.2 (owner): 3 minutes');
   const src = read('js/features/lock/security-popups.js');
-  assert.match(src, /securityVerifiedRecently\(SECURITY_GATE_MS\)/); assert.match(src, /askPin\(\{ title: 'Enter your PIN'/); assert.match(src, /markSecurityVerified\(\); return true/);
+  assert.match(src, /securityVerifiedRecently\(SECURITY_GATE_MS\)/); assert.match(src, /askPin\(\{ title: 'Enter your PIN'/); assert.match(src, /markSecurityVerified\(pin === PIN_RESET \? null : pin\); return true/);
   const G = await import('../../js/core/security-gate.js');
-  G.resetSecurityGate(); assert.equal(G.securityVerifiedRecently(30000), false, 'never verified: ask');
-  G.markSecurityVerified(); assert.equal(G.securityVerifiedRecently(30000), true, 'just verified: no question for 30 seconds');
-  const real = Date.now; Date.now = () => real() + 31000; assert.equal(G.securityVerifiedRecently(30000), false, 'after 30 seconds: ask again'); Date.now = real;
-  G.resetSecurityGate(); assert.equal(G.securityVerifiedRecently(30000), false, 'a lock resets it');
+  G.resetSecurityGate(); assert.equal(G.securityVerifiedRecently(180000), false, 'never verified: ask');
+  G.markSecurityVerified(); assert.equal(G.securityVerifiedRecently(180000), true, 'just verified: no question for 3 minutes');
+  const real = Date.now; Date.now = () => real() + 181000; assert.equal(G.securityVerifiedRecently(180000), false, 'after 3 minutes: ask again'); Date.now = real;
+  G.resetSecurityGate(); assert.equal(G.securityVerifiedRecently(180000), false, 'a lock resets it');
   assert.match(read('js/features/lock/lock-controller.js'), /resetSecurityGate\(\);/);
   assert.equal(L.getLock().enabled, false); assert.equal(await P.securityGate('x'), true, 'lock off: no question');
 });

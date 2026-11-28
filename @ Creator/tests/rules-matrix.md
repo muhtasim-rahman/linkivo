@@ -198,3 +198,18 @@ Owner check in the Rules Playground: E6 as an unauthenticated read of `/appDefau
 | F6 | owner | any | `links/u1/<id>` with `fl` = `a`, `av` | write | allow |
 | F7 | owner | any | `links/u1/<id>` with `fl` longer than 4 characters or not text | write | deny (validate) |
 Owner check in the Rules Playground: F2 as a read of `/metaMaster` while signed in must be denied; F4 a write to `/metaMaster/test` must be denied.
+
+### v2.6.2 additions (rules file changed: nodes `sensitiveLists`, `sensitiveSafe`, `sensitiveReports`)
+| # | who | state | path | op | expect |
+|---|---|---|---|---|---|
+| G1 | anyone, also signed out | any | `sensitiveLists` | read | allow (public, like `appDefaults`) |
+| G2 | anyone, also an account | any | `sensitiveLists/...` | write | deny (the owner edits it in the console) |
+| G3 | signed-in account | no vote yet | `sensitiveReports/<key>/by/<own uid>` AND `sensitiveReports/<key>/n` = old + 1 in ONE update | write | allow |
+| G4 | signed-in account | already voted | the same update again | write | deny |
+| G5 | signed-in account | any | `.../by/<another uid>`, or `n` jumping by 2, or `n` without the own vote | write | deny |
+| G6 | signed out | any | `sensitiveReports/...` | write | deny (guests only mark on their device) |
+| G7 | signed-in account | any | `sensitiveReports/<key>` | read | deny; `sensitiveReports/<key>/n` read: allow; an admin reads all |
+| G8 | signed-in account | `n` < 5 | `sensitiveSafe/<key>` = true | write | deny |
+| G9 | signed-in account | `n` >= 5, or an admin | `sensitiveSafe/<key>` = true | write | allow (only `true`, key `[a-z0-9]{6,16}`) |
+| G10 | anyone | any | `sensitiveSafe` | read | allow |
+Owner check in the Rules Playground: G3 as a simulated update of both paths while signed in must be allowed once and denied the second time; G8 must be denied until `n` is 5 (set it by hand to test).

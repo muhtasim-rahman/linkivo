@@ -79,7 +79,7 @@ test('picker: weights follow the formula (fresh bonus, recent table, folder weig
 test('picker: describeFilters gives short chips; the points rules of the owner stay as they were', () => {
   const f = P.emptyFilters(); f.folders = { a: 'normal' }; f.onlyFav = true; f.minPts = 120; f.tags = ['x', 'y', 'z'];
   assert.deepEqual(P.describeFilters(f, () => 'Reading'), ['Reading', 'Tags: x, y...', 'Favourites only', 'Points 120 to 1000']);
-  const l = { pt: 100 }; assert.equal(PT.onRandomOpen(l, 5).pt, 90); assert.equal(PT.like({ pt: 90, ls: null }).pt, 140);
+  const l = { pt: 100 }; assert.equal(PT.onRandomOpen(l, 5).pt, 90); assert.equal(PT.like({ pt: 90, ls: null }).pt, 110, 'v2.6.2: +20, the old 50/30/20/10 ladder is gone');
 });
 
 // ---------------------------------------------------------------- history service
@@ -200,7 +200,7 @@ test('Random page: hub shows the pool, Surprise me opens a preview inside the pa
   assert.match($('.rnd-pool').textContent, /3 links in play/); assert.ok($('.rf'), 'merged folder and filter panel is on the page');
   assert.equal(ROUTES.find((r) => r.id === 'random').stub, undefined, 'real page, no placeholder');
   $('.rnd-go').click(); await waitFor(() => $('.rnd-stage .pv') && $('.rnd-stage .pv-tab')); await tick(30);
-  assert.ok($('.rnd-stage .pv'), 'embedded preview'); assert.ok($('.rnd-fab-go') && $('.rnd-fab [aria-label="Filters"]') && $('.rnd-fab [aria-label="Random options"]'), 'v2.4.2: Random, Filters and Random options are one floating group'); assert.equal($('.pv-bar').children.length, 8, 'the action bar keeps its own eight buttons (six on phones), none added by Random'); assert.ok(!$('.pv-bar .pv-act-new'), 'no extra buttons in the bar');
+  assert.ok($('.rnd-stage .pv'), 'embedded preview'); assert.ok($('.rnd-fab-go') && $('.rnd-fab [aria-label="Filters"]') && $('.rnd-fab [aria-label="Random options"]'), 'v2.4.2: Random, Filters and Random options are one floating group'); assert.equal($('.pv-bar').children.length, 7, 'v2.6.2: the action bar has seven items (open, heart, points stepper, copy, read later, refresh, more); none added by Random'); assert.ok(!$('.pv-bar .pv-act-new'), 'no extra buttons in the bar');
   assert.ok(!$('.pv-side') || $('.pv-side').hidden, 'no related column in the embedded preview');
   const opened = e.listLinks().filter((l) => l.oc === 1); assert.equal(opened.length, 1); assert.equal(opened[0].pt, 90, 'the owner rule: -10 per random open');
   assert.equal(hist.list()[0].src, 'random'); assert.equal(hist.list()[0].lid, opened[0].id);
@@ -274,7 +274,7 @@ test('Router: replace swaps the history entry (related links) and the preview fa
   await router.navigate('/folder/' + f1.id); await router.navigate('/link/' + ids[0]); await waitFor(() => $('.pv-tab'));
   const n = w.history.length; await router.navigate('/link/' + ids[1], { replace: true }); await waitFor(() => $('.pv-title') && /Beta/.test($('.pv-title').textContent));
   assert.equal(w.history.length, n, 'no extra step for Back');
-  assert.match(read('js/features/preview/preview-page.js'), /data-replace/); assert.match(read('js/core/router.js'), /a\.hasAttribute\('data-replace'\)/);
+  assert.match(read('js/features/preview/preview-related.js'), /data-replace/); assert.match(read('js/core/router.js'), /a\.hasAttribute\('data-replace'\)/);
   router.destroy();
 });
 

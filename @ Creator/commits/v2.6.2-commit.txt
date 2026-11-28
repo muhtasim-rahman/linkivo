@@ -1,0 +1,21 @@
+feat(v2.6.2): owner round: points +-20 stepper, fullscreen and toast fixes, sensitive-content cover, folder lock setup, Ctrl+Z, many UI fixes
+
+- Gestures: bottom sheets fade their dark area while dragged down and stretch a little when pulled up; a touch outside any popup or menu closes it at once (also when it slides)
+- Blink fixed: repainting a list keeps the thumbnails (virtual-list), so selecting no longer flashes; on a mouse screen hover shows the select box over the thumbnail; site icons no longer turn into boxes for every row
+- Points: Point up +20, Point down -20, favourite +-100; one [-] n [+] control in the link menu and the Preview bar, the number updates in place; links blocked from Random are disabled and shown as 0; single-link actions give no toast
+- Preview: toast above the action bar (above Random's buttons in Random); whole-preview fullscreen with a close button (phones: CSS fullscreen); Suggested links as a hide/show side column or the last tab; Open in new tab first on phones; extra scroll room under the floating buttons
+- Random: Open in new tab and Previous random link in the floating group; Block from Random goes to the next link; Check link runs in the background (the popup of a multi-link check closes 3 s after a clean finish)
+- Sensitive content: domain and word lists (built in + Realtime Database sensitiveLists), thumbnails blurred everywhere, a cover with See anyway in the Preview, Not a sensitive URL (votes, shared whitelist after 5), the setting moved to Library and links
+- Folder lock: settings ask the app PIN then the folder code, window 3 minutes; setup in two steps (code twice with Start over, then symbol), the app PIN is not asked again; the share notice shows once; the turn-off popup keeps the normal theme
+- Library and Recycle Bin: fixed folder header, scroll-to-top button, delete icon per bin row, smaller thumbnail check boxes, bin header fixed on small screens, folder picker offers Create for a new name, Ctrl+Z / Ctrl+Shift+Z for deletes
+- Settings: a switch can depend on another (Include locked folders follows Share anonymously), the skip-saved-links setting is removed, the Testing section no longer overflows, guest wording (logout popup, Account and sync)
+- Jobs popup redesigned and styled on every page; Keep going in the background removed; Search: the Recycle Bin result opens its page, Search in the bar focuses the field; Copy image in the image menu; flat splash background; scroll arrows 2px higher
+- Rules: sensitiveLists, sensitiveSafe, sensitiveReports (+ rules matrix G1-G10); tests: v262 (new) and updates of older tests that described replaced behaviour
+
+Removed files:
+- none
+
+Owner actions:
+- firebase deploy (hosting and database rules); hard reload
+- optional: import @ Creator/data/sensitive-lists.json into the node sensitiveLists (SETUP-GUIDE section L)
+- Worker: no change (still 2.6.1)

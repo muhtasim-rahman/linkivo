@@ -28,7 +28,7 @@
 .srow > .fade-x { flex: 1 1 auto; min-width: 0; cursor: grab; }
 .fade-x.is-dragging { cursor: grabbing; scroll-behavior: auto; user-select: none; }
 .fade-x.is-dragging * { pointer-events: none; }
-.srow-btn { display: none; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transition: opacity var(--t-micro) var(--ease); }
+.srow-btn { position: relative; top: -2px; display: none; flex: none;   /* v2.6.2 (owner): the arrow sat about 2px too low beside the chips */ place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transition: opacity var(--t-micro) var(--ease); }
 @media (hover: hover) { .srow-btn:hover { background: var(--surface-2); } }
 .srow-btn.is-off { opacity: 0.35; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) { .srow.has-arrows .srow-btn { display: grid; } }
@@ -125,7 +125,7 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .pk-fav img { position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; border-radius: 4px; background: var(--surface); }
 .pk-box { position: absolute; inset: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; border: 2px solid var(--line-strong); background: var(--surface); color: transparent; opacity: 0; transition: opacity var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
 .pk-box::after { content: ''; position: absolute; inset: -6px; }   /* 44px touch target */
-.pk.is-selecting .pk-box, .pk.is-on .pk-box, .pk-box:focus-visible { opacity: 1; }
+.pk.is-on .pk-box, .pk-box:focus-visible { opacity: 1; }   /* v2.6.2 (owner): a site icon only turns into a box on hover or when ticked; ticking one row no longer swaps every icon for a box */
 .pk.is-on .pk-box { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 @media (hover: hover) and (pointer: fine) { .pk-row:hover .pk-box { opacity: 1; } }
 @media (hover: none) { .pk:not(.is-selecting):not(.is-on) .pk-box { pointer-events: none; } }
@@ -140,8 +140,10 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .pk.is-corner { width: 64px; height: 44px; }
 .pk.is-corner .pk-box { inset: 4px auto auto 4px; width: 22px; height: 22px; border-radius: 7px; opacity: 0; }
 .pk.is-corner.is-selecting .pk-box, .pk.is-corner.is-on .pk-box { opacity: 1; }
-@media (hover: hover) and (pointer: fine) { .pk-row:hover .pk.is-corner:not(.is-selecting):not(.is-on) .pk-box { opacity: 0; pointer-events: none; } }
+@media (hover: hover) and (pointer: fine) { .pk-row:hover .pk.is-corner .pk-box { opacity: 1; pointer-events: auto; } }   /* v2.6.2 (owner): the corner box of a thumbnail shows on hover too */
 .pk.is-corner:not(.is-selecting):not(.is-on) .pk-box { pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .pk-row:hover .pk.is-corner:not(.is-selecting):not(.is-on) .pk-box { pointer-events: auto; } }
+.pk.is-corner .pk-box { width: 18px; height: 18px; border-radius: 6px; border-width: 2px; }   /* v2.6.2 (owner): a smaller box on thumbnails */
 /* v2.5.1 (owner): in Settings on a PC the card is narrower than the Menu's, and the three perks squeezed the text. The one-row layout now needs a 900px wide card; below that the perks sit in a row under the text. */
 .set-top .icard-perks li { padding: 0 8px; } .set-top .icard-text span { overflow: hidden; text-overflow: ellipsis; }
 

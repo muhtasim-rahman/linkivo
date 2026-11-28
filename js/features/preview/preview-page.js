@@ -30,7 +30,9 @@ import { emptyState } from '../../ui/empty-state.js';
 import { attachScrollRow } from '../../ui/scroll-row.js';
 import { toast } from '../../ui/toast.js';
 import { faviconUrl, linkTitle, safeHref } from '../library/folder-style.js';
-import { bulk, linkMenuItems, copyText } from '../library/link-actions.js';
+import { bulk, linkMenuItems, copyText, pointsStepper } from '../library/link-actions.js';
+import { relatedBlock } from './preview-related.js';   // v2.6.2
+import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
 import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks } from './preview-model.js';
 import { buildPanel } from './preview-tabs.js';
 import { ensureMeta, fetchStatus } from './preview-meta.js';   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
@@ -39,7 +41,9 @@ import { neighbours } from './preview-queue.js';   // v2.6.0
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { shotQuota, isAdminView } from '../../core/admin.js';
 
-const K_LAST = 'preview.tab', K_USE = 'preview.tabUse', K_DEF = 'preview.defaultTab';
+const K_LAST = 'preview.tab', K_USE = 'preview.tabUse', K_DEF = 'preview.defaultTab', K_SIDE = 'preview.sideOpen';
+const revealedUrls = new Set();   // v2.6.2: links the person chose "See anyway" for (this visit of the app); one choice opens every tab of that link
+const mq = (q) => (typeof matchMedia === 'function' ? matchMedia(q) : { matches: false, addEventListener() {}, removeEventListener() {} });
 /** v2.3.1: the tab that opens first: the setting "Tab that opens first" when it is not "Last used" and exists for this link, else the old rule (last used, most used, first). */
 const firstTab = (a) => { const d = prefs.get(K_DEF, 'last'); return d !== 'last' && a.includes(d) ? d : pickTab(a, prefs.get(K_LAST, null), prefs.get(K_USE, {})); };
 
@@ -74,11 +78,15 @@ export async function mount(container, ctx) {
   const fetching = h('div', { class: 'pv-fetch', role: 'status', 'aria-live': 'polite', hidden: true });
   const root = h('div', { class: 'pv page-enter' }, h('div', { class: 'pv-wrap' }, head, h('div', { class: 'pv-main' }, h('div', { class: 'pv-col' }, fetching, stage, bar), side)));
   container.appendChild(root);
-  document.documentElement.dataset.pv = '1';   // lifts the toasts above the action bar on wide screens (toast.css)
+  document.documentElement.dataset.pv = emb && emb.src === 'random' ? 'random' : '1';   // toast.css: on a phone toasts sit just above the action bar (above Random's floating group in Random)
+  // v2.6.2 (owner): the toast sits at the bottom edge of the preview body: just above the action bar, and above the floating Random buttons in Random. The heights are measured.
+  const measure = () => { const s = document.documentElement.style, fl = stage.querySelector('.rnd-fab'); s.setProperty('--pv-bar-h', `${bar.offsetHeight || 60}px`); s.setProperty('--pv-float-h', `${fl ? fl.offsetHeight : 0}px`); };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null; ro && ro.observe(bar);
+  addEventListener('resize', measure);
   const paintFetch = () => { const st = fetchStatus.get(), on = st.lid === lid && !!st.engine; fetching.hidden = !on; fetching.replaceChildren(...(on ? [h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: isAdminView() ? `Data Fetching (${st.engine})` : 'Loading details' })] : [])); };
   const offFetch = fetchStatus.subscribe(paintFetch);
   stage.append(tabsEl, panel);
-  if (emb && emb.float) { try { stage.appendChild(emb.float()); } catch { /* optional */ } }   // v2.4.2: Random's floating group, bottom right of the preview area
+  if (emb && emb.float) { try { stage.appendChild(emb.float()); stage.classList.add('has-float'); } catch { /* optional */ } }   // v2.6.2: has-float adds room under the tab body so the last lines scroll clear of the floating buttons   // v2.4.2: Random's floating group, bottom right of the preview area
   // v2.6.0 (owner): the normal Preview also gets one floating icon in the bottom right corner of the preview area: Open in new tab, always in reach on top of any page
   let fab = null;
   function paintFab() {
@@ -88,6 +96,7 @@ export async function mount(container, ctx) {
     fab.setAttribute('href', href);
   }
   const detachTabs = attachScrollRow(tabsEl, { arrows: false });
+  const stepper = pointsStepper(engine, lid, { compact: true });   // v2.6.2 (owner): [-] points [+] replaces the two thumb buttons; one element, so its number never blinks
 
   // ---- header ------------------------------------------------------------------------------------------------------
   // v2.6.0 (owner): opened from a folder, the Preview can step to the folder's previous and next link, in the order the folder showed them.
@@ -126,7 +135,7 @@ export async function mount(container, ctx) {
     const more = h('button', { type: 'button', class: 'pv-act', 'aria-label': 'More actions', 'aria-haspopup': 'menu', 'data-tip': 'More' }, icon('more-h', { size: 22 }));
     more.addEventListener('click', () => {
       const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 600px)').matches;   // Read later and Refresh are in the bar from this width
-      const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Point up', 'Point down', 'Copy URL', ...(wide ? ['Read later', 'Remove from read later'] : [])]);
+      const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', ...(wide ? ['Read later', 'Remove from read later'] : [])]);
       const q = mlQuota(), s = shotQuota();
       const svc = [
         { label: mlEnabled() ? `Turn off Microlink (${q.left}/${q.limit} left)` : 'Turn on Microlink', icon: 'zap', onSelect: () => { prefs.set('meta.microlink', !mlEnabled()); /* v2.6.1: no toast, the screen already shows the result */ } },
@@ -137,6 +146,8 @@ export async function mount(container, ctx) {
       // organising actions (pin, move, copy to a folder), which belong to the Library. The normal Preview keeps the full list.
       if (emb && emb.src === 'random') {
         const DROP = new Set(['Pin to top', 'Unpin', 'Move to folder', 'Copy to folder']), block = items.find((it) => /Random$/.test(it.label));
+        // v2.6.2 (owner): blocking the link that is open in Random moves on to the next random link
+        if (block && emb.onBlocked && block.label === 'Block from Random') { const orig = block.onSelect; block.onSelect = async () => { await orig(); const x = link(); if (x && x.bl) emb.onBlocked(); }; }
         const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}`) } : null;
         items = [...(block ? [block, { separator: true }] : []), ...items.filter((it) => it !== block && !DROP.has(it.label)), ...(where ? [{ separator: true }, where] : [])];
       }
@@ -145,7 +156,7 @@ export async function mount(container, ctx) {
     });
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
     // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
-    bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), b('thumb-up', 'Point up', () => bulk.like(engine, [lid])), b('thumb-down', 'Point down', () => bulk.dislike(engine, [lid])),
+    bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), stepper,
       b('copy', 'Copy link', () => copyText(l.url, 'Link copied.')),
       b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('refresh', 'Refresh data', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
   }
@@ -154,26 +165,53 @@ export async function mount(container, ctx) {
 
   // ---- tabs ---------------------------------------------------------------------------------------------------------
   const avail = () => availableTabs(link(), meta);
+  // v2.6.2 (owner): the suggested list is a column on a wide screen (1100px and up) and the LAST tab (after Details) everywhere else
+  const sideWide = mq('(min-width: 1100px)');
+  const relWanted = () => !emb && prefs.get('preview.related', true) !== false;
+  const relTab = () => relWanted() && !sideWide.matches;
+  const hasTab = (t) => (t === 'related' ? relTab() : avail().includes(t));
   function paintTabs() {
     const a = avail();
     const l = link();
-    tabsEl.replaceChildren(...TABS.filter((t) => a.includes(t)).map((t) => h('button', { type: 'button', role: 'tab', class: 'pv-tab', 'aria-selected': String(t === tab), 'data-tab': t, on: { click: () => choose(t, true) } }, icon(TAB_ICONS[t], { size: 18 }), h('span', { text: TAB_LABELS[t] }))), h('a', { class: 'pv-tab pv-tab-open', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), h('span', { text: 'Open in new tab' })));   // v2.3.1: a bold primary strip, not a button above the frame
+    const ids = [...TABS.filter((t) => a.includes(t)), ...(relTab() ? ['related'] : [])];
+    // v2.6.2 (owner): Open in new tab is the FIRST button of the tab row (css moves it to the far end on a wide screen)
+    tabsEl.replaceChildren(h('a', { class: 'pv-tab pv-tab-open', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), h('span', { text: 'Open in new tab' })),
+      ...ids.map((t) => h('button', { type: 'button', role: 'tab', class: 'pv-tab', 'aria-selected': String(t === tab), 'data-tab': t, on: { click: () => choose(t, true) } }, icon(TAB_ICONS[t], { size: 18 }), h('span', { text: TAB_LABELS[t] }))));
   }
+  const onSideMq = () => { paintTabs(); if (tab === 'related' && !relTab()) choose(firstTab(avail()), false); };
+  sideWide.addEventListener && sideWide.addEventListener('change', onSideMq);
   function choose(t, user) {
     if (user) { prefs.set(K_LAST, t); const use = { ...(prefs.get(K_USE, {}) || {}) }; use[t] = (use[t] || 0) + 1; prefs.set(K_USE, use); }
     tab = t; paintTabs();
     panelNode?.dispose?.();
-    const built = buildPanel(t, { link: link(), meta, engine, refetch: () => load(true), fullscreen: () => full });
+    const built = t === 'related' ? { el: h('div', { class: 'pv-tabbody pv-relbody' }, relatedBlock(engine, link())) } : buildPanel(t, { link: link(), meta, engine, refetch: () => load(true), fullscreen: () => full, onSafe: () => paintVeil() });
     panelNode = built; panel.replaceChildren(built.el);
     panel.setAttribute('aria-label', TAB_LABELS[t]);
+    root.dataset.tab = t;
+    paintVeil();
   }
+  /** v2.6.2 (owner): "Blur sensitive content" in the preview = a cover over the main body of the tab (icon, text, See anyway). The page underneath loads exactly as always; nothing is zoomed.
+   *  One "See anyway" removes the cover from every tab of that link. Details and Suggested have no pictures, so they are never covered (Details holds "Not a sensitive URL"). */
+  function paintVeil() {
+    panel.querySelector('.pv-veil')?.remove();
+    const l = link();
+    if (!l || tab === 'details' || tab === 'related' || document.documentElement.dataset.blur !== 'on' || revealedUrls.has(l.url) || !flagsOf(l)) return;
+    panel.appendChild(h('div', { class: 'pv-veil', role: 'group', 'aria-label': 'Sensitive content' },
+      h('div', { class: 'pv-veil-in' }, icon('eye-off', { size: 34 }), h('strong', { text: 'Sensitive content' }), h('p', { text: 'This link may show adult or violent material. Nothing is blocked.' }),
+        h('button', { type: 'button', class: 'btn btn-primary', text: 'See anyway', on: { click: () => { revealedUrls.add(l.url); paintVeil(); } } }))));
+  }
+  /** v2.6.2 (owner): fullscreen keeps the WHOLE preview (header with a close button at the top right, tabs, floating buttons, action bar); only the app's own bars step aside.
+   *  A mouse screen uses the browser's real fullscreen on the whole page (so toasts and popups still show). A touch screen uses a CSS-only fullscreen: the phone's browser
+   *  fullscreen shows a system notice that stays on screen and covers the action bar. */
   function toggleFull() {
     full = !full;
-    const el = stage;
-    if (full && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    root.classList.toggle('is-full', full);
+    document.documentElement.toggleAttribute('data-pv-full', full);
+    const touch = mq('(pointer: coarse)').matches, de = document.documentElement;
+    if (full && !touch && de.requestFullscreen) de.requestFullscreen().catch(() => {});
     else if (!full && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    stage.classList.toggle('is-full', full);   // also the fallback where the Fullscreen API is missing (iPhone Safari)
-    fsBtn.replaceChildren(icon(full ? 'shrink' : 'expand', { size: 20 })); fsBtn.setAttribute('aria-label', full ? 'Exit fullscreen' : 'Fullscreen');
+    fsBtn.replaceChildren(icon(full ? 'close' : 'expand', { size: 20 })); fsBtn.setAttribute('aria-label', full ? 'Exit fullscreen' : 'Fullscreen'); fsBtn.setAttribute('data-tip', full ? 'Exit fullscreen' : 'Fullscreen');
+    fsBtn.classList.toggle('pv-fs-close', full);
   }
   const onFsChange = () => { if (!document.fullscreenElement && full) toggleFull(); };
   document.addEventListener('fullscreenchange', onFsChange);
@@ -181,14 +219,12 @@ export async function mount(container, ctx) {
   // ---- the other links of the folder (wide screens) ----------------------------------------------------------------------------------------
   function paintSide() {
     const l = link(); if (!l) return;
-    const showRel = !emb && prefs.get('preview.related', true) !== false;   // v2.3.1: setting "Show related links"
+    const showRel = relWanted();   // setting "Show related links"
     side.hidden = !showRel; root.classList.toggle('no-side', !showRel); if (!showRel) return;
-    const rel = relatedLinks(engine.listLinks(), l, 20);
-    const item = (x) => { const fav = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true' }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
-      const im = h('img', { src: faviconUrl(x.host), alt: '', width: '20', height: '20', loading: 'lazy', referrerpolicy: 'no-referrer' }); im.addEventListener('error', () => im.remove(), { once: true }); fav.appendChild(im);
-      return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' },   /* v2.4.1: swaps the entry, so Back leaves the preview for the folder */ fav, h('span', { class: 'pv-side-tx' }, h('span', { class: 'pv-side-t', text: linkTitle(x) }), h('span', { class: 'pv-side-u', text: x.host || '' })))); };
-    side.replaceChildren(h('h2', { class: 'pv-side-h' }, h('span', { text: 'Related links' }), h('span', { class: 'pv-side-n', text: String(rel.length) })),
-      rel.length ? h('ul', { class: 'pv-side-list' }, rel.map(item)) : h('p', { class: 'muted', text: 'Nothing related yet. Links from the same folder, site or with the same tags show up here.' }));
+    // v2.6.2 (owner): the column can be hidden (a slim rail with the show button stays) and shown again; the choice is remembered on this device
+    const open = prefs.get(K_SIDE, true) !== false;
+    root.classList.toggle('side-collapsed', !open);
+    side.replaceChildren(relatedBlock(engine, l, { limit: 20, collapse: { open, onToggle: () => { prefs.set(K_SIDE, !(prefs.get(K_SIDE, true) !== false)); paintSide(); } } }));
   }
 
   // ---- metadata: opened from the cache, fetched once when the link was never looked up ------------------------------------------------------
@@ -201,16 +237,18 @@ export async function mount(container, ctx) {
     meta = await engine.getLinkMeta(lid);
     /* v2.6.1: the refreshed details show on the page, no toast */
     paintHead(); paintTabs();
-    if (!avail().includes(tab)) choose(firstTab(avail()), false);
+    if (!hasTab(tab)) choose(firstTab(avail()), false);
     else if (tab === 'details' || tab === 'photo' || tab === 'video' || tab === 'page') choose(tab, false);   // new data for the open tab
+    paintVeil();                                    // v2.6.2: the new title or address may make the link sensitive
   }
 
   // ---- first paint ------------------------------------------------------------------------------------------------------------------------------
   paintHead(); paintBar(); paintSide(); paintFab();
   choose(firstTab(avail()), false);
+  (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(measure);
   recordOpen(link(), emb ? emb.src : 'preview');   // v2.4.1: every preview is one History entry (repeats within seconds count once)
   const off = engine.subscribe((e) => { if (e.type === 'change' && (e.links || []).includes(lid)) { if (!link() || link().del) { if (emb && emb.onGone) emb.onGone(); else back(); return; } paintHead(); paintBar(); if (tab === 'details') panelNode?.update?.({ link: link(), meta }); } });   // v2.3.2: points and flags update live in Details
   load();
 
-  return () => { disposed = true; document.removeEventListener('keydown', onKey); setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+  return () => { disposed = true; document.removeEventListener('keydown', onKey); setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measure); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

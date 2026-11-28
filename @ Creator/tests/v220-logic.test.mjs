@@ -44,12 +44,13 @@ test('extract: international domains and ports', () => {
 
 // ---- points (rules changed in v2.3.1) ------------------------------------------------------------------------------------
 const run = (l, p) => { const o = { ...l }; for (const [k, v] of Object.entries(p)) { if (v === null) delete o[k]; else o[k] = v; } return o; };
-test('points v2.3.1: like 50, 30, 20 then +10 every time (no limit), dislike -20 every time', () => {
+test('points v2.6.2: Point up is +20 and Point down is -20, every time (the old 50/30/20/10 ladder is gone)', () => {
   let l = { pt: 100 }; const seen = [];
-  for (let i = 0; i < 6; i++) { l = run(l, P.like(l)); seen.push(l.pt); }
-  assert.deepEqual(seen, [150, 180, 200, 210, 220, 230]);
-  l = run(l, P.dislike(l)); assert.equal(l.pt, 210); l = run(l, P.dislike(l)); assert.equal(l.pt, 190);
-  l = run(l, P.onRandomOpen(l, 1)); assert.equal(l.pt, 180); l = run(l, P.like(l)); assert.equal(l.pt, 230, 'a random open starts the like steps again at +50');
+  for (let i = 0; i < 4; i++) { l = run(l, P.like(l)); seen.push(l.pt); }
+  assert.deepEqual(seen, [120, 140, 160, 180]);
+  l = run(l, P.dislike(l)); assert.equal(l.pt, 160); l = run(l, P.dislike(l)); assert.equal(l.pt, 140);
+  l = run(l, P.onRandomOpen(l, 1)); assert.equal(l.pt, 130); l = run(l, P.like(l)); assert.equal(l.pt, 150, 'a random open does not change the step: still +20');
+  const up = P.like({ pt: 500, ls: 3 }); assert.deepEqual(Object.keys(up), ['pt'], 'only the points are written; the old `ls` counter is ignored');
 });
 test('points v2.3.1: cap, floor, blocked, favourite +-100, read later +-200, block and restore', () => {
   assert.equal(P.like({ pt: 1000 }), null); assert.equal(P.dislike({ pt: 1 }), null); assert.equal(P.like({ pt: 0, bl: true }), null);

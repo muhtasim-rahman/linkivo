@@ -7,6 +7,7 @@
  *          rise in one after another and new rows of "See more" rise in on their own; the search field is a sticky header with a small top gap and a fade under it.
  * Page module: mount(container, ctx)      Pure logic: search-core.js
  */
+import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -82,12 +83,13 @@ export async function mount(container, ctx) {
     const tab = prefs.get('lib.openIn', 'preview') === 'tab';
     const nodes = [];
     if (pgs.length) nodes.push(group('Pages', pgs.length, pgs.slice(0, st.shown.pages).map((r) => li(h('a', { class: 'sp-item', href: r.page.path, on: { click: (e) => openFrom(e, q) } }, h('span', { class: 'sp-ic' }, icon(r.page.icon, { size: 18 })), h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(r.page.label, ws)), h('span', { class: 'sp-sub', text: r.page.desc }))))), 'pages', st.shown.pages));
-    if (sets.length) nodes.push(group('Settings', sets.length, sets.slice(0, st.shown.settings).map((r) => li(h('a', { class: 'sp-item', href: `/settings/${r.section}?focus=${encodeURIComponent(r.entry.id)}`, on: { click: (e) => openFrom(e, q) } }, h('span', { class: 'sp-ic' }, icon(visibleSections().find((s) => s.id === r.section)?.icon || 'settings', { size: 18 })), h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(r.entry.label, ws)), h('span', { class: 'sp-sub', text: r.sectionLabel }))))), 'settings', st.shown.settings));
+    // v2.6.2 (owner): a settings result must always lead somewhere: the Recycle Bin entry is a card at the top (not a row of a section), so it opens its page directly
+    if (sets.length) nodes.push(group('Settings', sets.length, sets.slice(0, st.shown.settings).map((r) => li(h('a', { class: 'sp-item', href: r.entry.id === 'recycleBin' ? '/settings/recycle-bin' : `/settings/${r.section}?focus=${encodeURIComponent(r.entry.id)}`, on: { click: (e) => openFrom(e, q) } }, h('span', { class: 'sp-ic' }, icon(visibleSections().find((s) => s.id === r.section)?.icon || 'settings', { size: 18 })), h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(r.entry.label, ws)), h('span', { class: 'sp-sub', text: r.sectionLabel }))))), 'settings', st.shown.settings));
     if (folders.length) nodes.push(group('Folders', folders.length, folders.slice(0, st.shown.folders).map((r) => li(h('a', { class: 'sp-item', href: `/folder/${encodeURIComponent(r.folder.id)}`, on: { click: (e) => openFrom(e, q) } }, folderTile(r.folder, 32), h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(r.folder.name, ws)), h('span', { class: 'sp-sub', text: plural(r.folder.lc || 0, 'link') }))))), 'folders', st.shown.folders));
     if (links.length) nodes.push(group('Links', links.length, links.slice(0, st.shown.links).map(({ link: l }) => {
       const f = engine.getFolder(l.fid);
       const a = h('a', { class: 'sp-item', href: tab ? safeHref(l.url) : `/link/${encodeURIComponent(l.id)}`, target: tab ? '_blank' : null, rel: tab ? 'noopener noreferrer' : null, 'data-native': tab ? '' : null, on: { click: (e) => openFrom(e, q) } },
-        createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: 'sm', fl: l.fl }),   // v2.4.4: thumbnail, else screenshot, else the site icon
+        createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: 'sm', fl: flagsOf(l) }),   // v2.4.4: thumbnail, else screenshot, else the site icon
         h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(linkTitle(l), ws)), h('span', { class: 'sp-sub' }, marked(l.host || l.url, ws), f ? ` \u00b7 ${f.name}` : '')));
       return li(a);
     }), 'links', st.shown.links));
@@ -132,5 +134,14 @@ export async function mount(container, ctx) {
   // keyboard, later visits show the page quietly so the keyboard does not jump up each time.
   const fine = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
   if (fine || !phoneFocused) { phoneFocused = true; setTimeout(() => input.focus({ preventScroll: true }), 60); }
-  return () => { clearTimeout(timer); off(); offEngine(); container.removeEventListener('scroll', onScroll); };
+  // v2.6.2 (owner): already on Search and the person taps Search in the bottom bar (or the sidebar) again: the field gets the focus, so the phone's keyboard opens. Capture phase: it runs
+  // before the router would treat the tap as a navigation to the page that is already open.
+  const onSearchTab = (e) => {
+    const a = e.target && e.target.closest && e.target.closest('a[href="/search"], a[href^="/search?"]');
+    if (!a || !container.contains(input)) return;
+    if (a.closest('.sp, .sp-head, .sp-bar')) return;   // links inside the page itself are not the bar
+    e.preventDefault(); e.stopPropagation(); input.focus(); try { input.select(); } catch { /* not selectable */ }
+  };
+  document.addEventListener('click', onSearchTab, true);
+  return () => { clearTimeout(timer); off(); offEngine(); container.removeEventListener('scroll', onScroll); document.removeEventListener('click', onSearchTab, true); };
 }

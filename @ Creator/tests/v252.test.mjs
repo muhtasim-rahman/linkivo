@@ -116,8 +116,8 @@ test('settings: every v2.5.1 setting still exists with the SAME key (sync keys u
   const { CATALOG, LAYOUT, SECTIONS } = await import('../../js/features/settings/catalog.js');
   const ids = CATALOG.map((e) => e.id);
   assert.equal(new Set(ids).size, ids.length, 'unique ids');
-  for (const id of V251_IDS) assert.ok(ids.includes(id), 'kept: ' + id);
-  for (const [id, key] of Object.entries(V251_KEYS)) assert.equal(CATALOG.find((e) => e.id === id).key, key, 'key of ' + id);
+  for (const id of V251_IDS.filter((x) => x !== 'impDedupe')) assert.ok(ids.includes(id), 'kept: ' + id);   // v2.6.2 (owner): impDedupe (skip links already saved) was removed on purpose
+  for (const [id, key] of Object.entries(V251_KEYS)) { if (id === 'impDedupe') continue; assert.equal(CATALOG.find((e) => e.id === id).key, key, 'key of ' + id); }
   const laid = Object.values(LAYOUT).flat(); assert.equal(new Set(laid).size, laid.length, 'a setting is listed in one category only');
   for (const id of ids) assert.ok(laid.includes(id), 'has a category: ' + id);
   const secIds = SECTIONS.map((s) => s.id); for (const e of CATALOG) assert.ok(secIds.includes(e.section), e.id + ' section exists');
@@ -125,7 +125,7 @@ test('settings: every v2.5.1 setting still exists with the SAME key (sync keys u
 });
 test('settings: the moved settings are in their new categories', async () => {
   const { CATALOG } = await import('../../js/features/settings/catalog.js'); const sec = (id) => CATALOG.find((e) => e.id === id).section;
-  assert.equal(sec('uiThumbs'), 'appearance'); assert.equal(sec('clipboard'), 'behavior'); assert.equal(sec('toastTime'), 'behavior');
+  assert.equal(sec('uiThumbs'), 'library', 'v2.6.2 (owner): Show thumbnails moved to Library and links'); assert.equal(sec('blurSensitive'), 'library'); assert.equal(sec('clipboard'), 'behavior'); assert.equal(sec('toastTime'), 'behavior');
   assert.equal(sec('metaBrowser'), 'preview'); assert.equal(sec('profileThumbs'), 'history'); assert.equal(sec('pvAdmin'), 'admin'); assert.equal(sec('gateMode'), 'security');
 });
 test('admin-only settings: a normal user gets no Admin section, no admin entry, no search hit; an admin gets them with the shield badge', async () => {

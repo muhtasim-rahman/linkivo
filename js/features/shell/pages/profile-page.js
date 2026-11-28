@@ -8,6 +8,7 @@
  *          Wide screens: profile card and highlights stay on the left, everything else scrolls on the right. Phones: one calm column.
  * Page module: mount(container, ctx) -> unmount        refresh() (pull to refresh)        Route flag: refresh
  */
+import { flagsOf } from '../../../core/sensitive-lists.js';   // v2.6.2
 import { h } from '../../../core/dom.js';
 import { icon } from '../../../ui/icons.js';
 import { toast } from '../../../ui/toast.js';
@@ -115,7 +116,8 @@ export async function mount(container, ctx) {
     const live = engine && engine.getLink(e.lid), meta = thumbsOn() && engine && live ? await engine.peekLinkMeta(e.lid) : null;
     if (mySeq !== token) return null;
     const sources = thumbsOn() ? [meta && /^https?:/.test(meta.image || '') ? meta.image : '', shotFromMeta(meta), live ? shotFallback(e.url) : ''].filter(Boolean) : [];   // v2.5.3: page image, then screenshot, then a free screenshot of the page; the site icon stays underneath
-    const pic = h('span', { class: ['pf2-pic', !thumbsOn() && 'is-icon'] }, h('span', { class: 'pf2-pic-fav' }, e.host ? h('img', { src: faviconUrl(e.host), alt: '', width: '28', height: '28', loading: 'lazy', referrerpolicy: 'no-referrer', on: { error: (ev) => ev.target.remove() } }) : icon('globe', { size: 24 })));
+    // v2.6.2: data-sx makes the picture blur like every other thumbnail (css/core/base.css)
+    const pic = h('span', { class: ['pf2-pic', !thumbsOn() && 'is-icon'], 'data-sx': flagsOf({ url: e.url, host: e.host, title: e.title, ...(live || {}) }) || null }, h('span', { class: 'pf2-pic-fav' }, e.host ? h('img', { src: faviconUrl(e.host), alt: '', width: '28', height: '28', loading: 'lazy', referrerpolicy: 'no-referrer', on: { error: (ev) => ev.target.remove() } }) : icon('globe', { size: 24 })));
     const tryNext = () => { const src = sources.shift(); if (!src) return; const im = h('img', { class: 'pf2-thumb', src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); im.addEventListener('error', () => { im.remove(); tryNext(); }, { once: true }); if (src.includes('/mshots/v1/')) im.addEventListener('load', () => { if (im.naturalWidth !== SHOT_W) { im.remove(); tryNext(); } }, { once: true }); pic.prepend(im); };
     tryNext();
     return h(live ? 'a' : 'div', { class: ['pf2-card', !live && 'is-gone'], role: 'listitem', href: live ? `/link/${encodeURIComponent(e.lid)}` : null }, pic, h('span', { class: 'pf2-card-t', text: e.title || e.host || e.url }), h('span', { class: 'pf2-card-u', text: sub }));

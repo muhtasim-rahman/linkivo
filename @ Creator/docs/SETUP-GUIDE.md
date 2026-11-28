@@ -159,3 +159,12 @@ Nothing here asks you to paste a secret into a chat. Console menus change over t
 **K5. First check**: Settings > Testing > Metadata tester > **Variety 50** > leave **Skip every cache** on > **Run test**. Then switch **Engines** to **Apps Script only** and run a few of your own addresses that Cloudflare could not read: they must come back with a title and a picture. Download the report and keep it for comparison.
 
 **K6. Admin account**: the tester options are refused for everyone but admins (`admins/<uid>` = true in the database, set in the Firebase console).
+
+## L. v2.6.2: sensitive-content lists in the Realtime Database (owner steps)
+The app works with its built-in lists even if you do nothing. To add or change words and sites WITHOUT a new release, put them in the database:
+1. Deploy the new rules first (`firebase deploy --only database`): they add `sensitiveLists`, `sensitiveSafe` and `sensitiveReports`.
+2. Firebase console > Realtime Database > Data. Hover the root and choose the plus to add a child named `sensitiveLists` with any value, then save (this only creates the node).
+3. Click the three-dot menu of THE `sensitiveLists` NODE (not the root: importing into the root would replace the whole database) > Import JSON > choose `@ Creator/data/sensitive-lists.json`. If the console shows a different menu name, look for "Import JSON" on that node. **[verify]**
+4. To add more later: under `sensitiveLists/domains` or `sensitiveLists/words` add a child (key = the next number, value = the text). A leading `v:` marks violence, no prefix means adult. Apps refresh the lists at most every 12 hours.
+5. Reports ("Not a sensitive URL") appear under `sensitiveReports/<key>`; the key is a one-way hash, so you see counts, not addresses. Only admins can read them. When 5 different people reported the same address it is added to `sensitiveSafe` by the app itself; you can add or delete a key there by hand any time.
+The Worker was NOT changed in v2.6.2: nothing to paste into Cloudflare.

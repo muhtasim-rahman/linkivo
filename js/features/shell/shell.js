@@ -20,6 +20,7 @@ import { maskEmail } from '../../core/mask.js';
 import { getSession } from '../../core/session.js';
 import { avatar, logOut, toggleTheme } from './shell-parts.js';
 import { registerShortcuts } from '../../core/shortcuts.js';
+import { undoLast, redoLast } from '../../core/undo-stack.js';   // v2.6.2
 import { subscribeAdmin } from '../../core/admin.js';
 import { getLock, subscribeLock, lockNow } from '../../core/lock.js';   // v2.5.1: the sidebar's Lock now row
 import { shownUser } from '../../core/profile-data.js';   // v2.5.0: the saved profile photo and name win over the sign-in provider's
@@ -152,6 +153,8 @@ export function mountShell({ router }) {
   prefs.onChange('ui.sidebarCollapsed', (v) => { if (String(!!v) !== app.dataset.collapsed) setCollapsed(!!v); });
 
   // v2.3.0: Ctrl or Cmd + K opens global search from anywhere (the Search page itself focuses its field)
+  // v2.6.2 (owner): Ctrl+Z brings back what was deleted, Ctrl+Shift+Z (or Ctrl+Y) deletes it again; not while typing in a field (the field keeps its own undo)
+  registerShortcuts([{ keys: 'mod+z', desc: 'Undo the last delete', run: () => { undoLast(); } }, { keys: 'mod+shift+z', desc: 'Redo the delete', run: () => { redoLast(); } }, { keys: 'mod+y', desc: 'Redo the delete', run: () => { redoLast(); } }]);
   registerShortcuts([{ keys: 'mod+k', desc: 'Search', inInput: true, run: (e) => { const cur = router.current(); if (cur && cur.route.id === 'search') return; if (document.documentElement.dataset.mode === 'none') return; e.preventDefault(); router.navigate('/search'); } }]);
 
   // v2.4.3 (owner): pressing the nav item of the page you are already on scrolls that page to its top (no new navigation)

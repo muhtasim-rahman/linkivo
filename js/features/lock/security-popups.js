@@ -1,7 +1,7 @@
 /**
  * Linkivo — js/features/lock/security-popups.js  (v2.5.3)
  * Purpose: Settings > Security is ONE card with two rows, "App lock" and "Folder Lock (Vault)". Each row opens a popup that holds every setting of that feature (owner, v2.5.3).
- *          Opening a popup needs the app PIN when the app lock is on; once it was confirmed, popups open again without asking for 30 seconds. Until then nothing of the settings is
+ *          Opening a popup needs the app PIN when the app lock is on; once it was confirmed, popups open again without asking for 3 minutes (v2.6.2). Until then nothing of the settings is
  *          drawn, and the rows themselves say nothing about their state. Turning a feature on the first time is its own short step-by-step flow (pin-flow.js popups); turning it off
  *          happens inside the popup. Every change still goes through requireSensitive('security') and the Worker, which is the real check.
  * API: securityRows({ row }) -> Element (the two rows)     securityGate(what) -> Promise<boolean>     resetSecurityGate()     SECURITY_GATE_MS
@@ -13,14 +13,14 @@ import { openSheet } from '../../ui/sheet.js';
 import { createSelect } from '../../ui/select.js';
 import { getLock, subscribeLock, setAway, verifyPin, askOnReload, setAskOnReload } from '../../core/lock.js';   // v2.5.5: askOnReload, setAskOnReload   // v2.5.4: lockNow is no longer used here (the Lock now row left the App lock popup)
 import { requireSensitive } from '../../core/sensitive.js';
-import { markSecurityVerified, securityVerifiedRecently, resetSecurityGate } from '../../core/security-gate.js';
+import { GATE_MS, markSecurityVerified, securityVerifiedRecently, resetSecurityGate, markVaultVerified, vaultVerifiedRecently } from '../../core/security-gate.js';
 import { VAULT_PREFIXES, getVault, subscribeVault, vaultCall, closeVault } from '../../core/vault.js';
 import { enableLockFlow, disableLockFlow, changePinFlow } from './lock-actions.js';
 import { askPin, describeError, PIN_RESET } from './pin-sheet.js';
 import { setupVaultFlow, changeVaultCodeFlow, removeVaultFlow, forgotVaultCodeFlow, codeExample } from '../vault/vault-flows.js';
-import { unlockFlow } from '../vault/vault-unlock.js';
+import { unlockFlow, ensureVaultOpen } from '../vault/vault-unlock.js';
 
-export const SECURITY_GATE_MS = 30000;
+export const SECURITY_GATE_MS = GATE_MS;   // v2.6.2 (owner): 3 minutes (was 30 seconds)
 export { resetSecurityGate };
 
 /** True when the popup may open: no app lock, or the PIN was confirmed now or less than 30 seconds ago. */
@@ -29,7 +29,7 @@ export async function securityGate(what = 'these settings') {
   if (securityVerifiedRecently(SECURITY_GATE_MS)) return true;
   const pin = await askPin({ title: 'Enter your PIN', text: `Your PIN is needed to open ${what}.`, verify: verifyPin });
   if (!pin) return false;   // (PIN_RESET = the PIN was just reset through "Forgot PIN?": the person proved who they are, so the popup opens)
-  markSecurityVerified(); return true;
+  markSecurityVerified(pin === PIN_RESET ? null : pin); return true;   // v2.6.2: the PIN stays in memory for the window only, so folder lock setup does not ask for it again
 }
 
 /** v2.5.1: one Auto lock setting. The time counts while Linkivo is minimized or another tab/app is in front. Values are seconds (-1 = never). */
@@ -81,8 +81,8 @@ function folderLockPopup(row) {
     const gated = (fn) => () => guard(async () => { if (await requireSensitive('security')) await fn(); });
     const save = async (patch, okText) => { try { await vaultCall('/lock/config', patch); if (okText) toast(okText); } catch (e) { toast(describeError(e).text, { type: 'error' }); } };
     if (!s.vaultSep) {
-      kids.push(toggleRow(row, 'Folder lock', 'Hide folders behind a separate six-digit code. Locked folders are not in Library, search, history or anywhere else until you unlock them.', false, gated(async () => { if (await setupVaultFlow()) toast('Folder lock is on. Use the menu of a folder to lock it.'); })));
-      kids.push(h('p', { class: 'help', text: `Setting it up takes three short steps: confirm your PIN, choose a symbol, choose the code. You type the symbol and the code (for example ${codeExample(s.vaultPrefix || '@')}) into the search box to unlock.` }));
+      kids.push(toggleRow(row, 'Folder lock', 'Hide folders behind a separate six-digit code. Locked folders are not in Library, search, history or anywhere else until you unlock them.', false, () => guard(async () => { if (await setupVaultFlow()) toast('Folder lock is on. Use the menu of a folder to lock it.'); })));
+      kids.push(h('p', { class: 'help', text: `Setting it up takes two short steps: choose the six-digit code (you type it twice), then choose a symbol. You type the symbol and the code (for example ${codeExample(s.vaultPrefix || '@')}) into the search box to unlock.` }));
       return kids;
     }
     const open = getVault().open;
@@ -101,8 +101,21 @@ function folderLockPopup(row) {
 // ---- the two rows -----------------------------------------------------------------------------------------------------------------------------------
 export function securityRows({ row }) {
   const open = (what, fn) => async () => { if (await securityGate(what)) fn(row); };
+  // v2.6.2 (owner): the folder lock settings ask for the app PIN first (when the app lock is on; the 3 minute window), and THEN for the folder code (when folder lock is set up and the
+  // folders are not unlocked right now). Once both were given, they are not asked again for the window.
+  const openFolderLock = async () => {
+    if (!(await securityGate('the folder lock settings'))) return;
+    const s = getLock();
+    if (s.scope === 'account' && s.vaultSep && !getVault().open && !vaultVerifiedRecently(SECURITY_GATE_MS)) {
+      const r = await ensureVaultOpen({ title: 'Enter your folder lock code' });
+      if (!r.ok) return;
+      if (!r.wasOpen) { try { await closeVault(); } catch { /* the code was right; the popup opens anyway */ } }   // it only proved the code: the folders stay hidden
+      markVaultVerified();
+    }
+    folderLockPopup(row);
+  };
   const mk = (ic, label, desc, fn) => { const r = h('button', { type: 'button', class: 'row is-link', 'aria-haspopup': 'dialog', on: { click: fn } }, h('span', { class: 'row-ic' }, icon(ic)), h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: label }), h('span', { class: 'row-desc', text: desc })), h('span', { class: 'row-end' }, icon('chevron-right', { size: 18 }))); return r; };
   return h('div', { class: 'sec-rows' },
     mk('lock', 'App lock', 'PIN, auto lock and lock now', open('the app lock settings', appLockPopup)),
-    mk('folder', 'Folder Lock (Vault)', 'Keep folders behind a separate code', open('the folder lock settings', folderLockPopup)));
+    mk('folder', 'Folder Lock (Vault)', 'Keep folders behind a separate code', openFolderLock));
 }

@@ -10,7 +10,10 @@ import { prefs } from '../../core/local-prefs.js';
 import { openSheet } from '../../ui/sheet.js';
 
 export function showShareNotice() {
+  // v2.6.2 (owner): asked ONCE. Turning folder lock off and on again must not show it again (the choice lives in Settings, Security).
+  if (prefs.get('meta.shareVaultAsked', false) === true) return Promise.resolve(false);
   if (prefs.get('meta.share', true) === false || prefs.get('meta.shareVault', true) === false) return Promise.resolve(false);
+  prefs.set('meta.shareVaultAsked', true);
   return new Promise((resolve) => {
     openSheet({
       title: 'Folder lock is on',

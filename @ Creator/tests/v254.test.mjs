@@ -141,7 +141,7 @@ test('defaults and fixes: 2 minute auto lock (client and Worker), settings width
   const set = read('css/pages/settings.css'); assert.match(set, /\.set-body \{ margin-top: 0; max-width: 760px; \}/); assert.match(set, /gap: calc\(var\(--s8\) \+ 24px\)/); assert.doesNotMatch(set, /set-navwrap::after/)   /* v2.5.6 (owner): the fade at the right of the category column was removed */;
   const nav = read('css/components/nav.css'); assert.match(nav, /\.avatar > span:not\(\.avatar-admin\)/); assert.match(nav, /var\(--admin-badge-bg, var\(--accent\)\)/); assert.doesNotMatch(read('css/pages/pages.css'), /\.avatar \.avatar-admin \{/);
   assert.match(read('css/pages/profile.css'), /\.pf2-kv\.is-link:hover \{ background: var\(--accent-soft\); text-decoration: none; \}/);
-  assert.match(read('css/pages/splash.css'), /\.sp-orb \{[^}]*opacity: 0; \}/); assert.match(read('js/features/splash/splash.js'), /play\(\$\('sp-orb'\)/);
+  assert.match(read('css/pages/splash.css'), /\.sp-orb \{[^}]*display: none; \}/); assert.match(read('js/features/splash/splash.js'), /play\(\$\('sp-orb'\)/);
   const lib = read('js/features/library/library-page.js'); assert.match(lib, /icon\('folder-plus'/); assert.match(lib, /btn btn-primary btn-sm is-wide-only/);
   assert.ok(fs.statSync(new URL('../../assets/social/og-default.jpg', import.meta.url)).size > 20000);
   assert.ok(fs.existsSync(new URL('../../assets/icons/icon-512.png', import.meta.url)));

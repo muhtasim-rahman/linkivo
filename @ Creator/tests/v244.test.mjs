@@ -98,6 +98,6 @@ test('rules and settings: new profile fields, the thumbnail switch, versions', a
   const { buildRules } = await import(new URL('@ Creator/tools/gen-rules.mjs', root)); const prof = buildRules().rules.users.$uid.profile;
   for (const k of ['headline', 'city', 'birthday', 'languages', 'interests', 'pronouns', 'ring', 'adminColor']) assert.ok(prof[k] && /auth\.uid === \$uid/.test(prof[k]['.write']), k);
   assert.equal(fs.readFileSync(new URL('@ Creator/rules/database.rules.json', root), 'utf8'), JSON.stringify(buildRules(), null, 2) + '\n');
-  const { CATALOG } = await import('../../js/features/settings/catalog.js'); const e = CATALOG.find((x) => x.id === 'uiThumbs'); assert.ok(e && e.key === 'ui.thumbs' && e.section === 'appearance' && e.default === true);
+  const { CATALOG } = await import('../../js/features/settings/catalog.js'); const e = CATALOG.find((x) => x.id === 'uiThumbs'); assert.ok(e && e.key === 'ui.thumbs' && e.section === 'library' && e.default === true);
   assert.match(read('app.json'), /"version": "2\.\d+\.\d+"/); assert.match(read('sw.js'), /VERSION = '2\.\d+\.\d+'/); assert.match(read('js/core/app-info.js'), /version: '2\.\d+\.\d+'/);   // v2.5.0: no pinned number
 });

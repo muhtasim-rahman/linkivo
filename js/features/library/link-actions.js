@@ -9,6 +9,7 @@
 import { toast } from '../../ui/toast.js';
 import { h } from '../../core/dom.js';
 import { openSheet } from '../../ui/sheet.js';
+import { icon } from '../../ui/icons.js';
 import { dedupeKey, hostOf, parseUrl } from '../../core/url-tools.js';
 import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
@@ -17,6 +18,7 @@ import * as P from '../../engine/points.js';
 import { openFolderPicker, openTextPrompt } from './pickers.js';
 import { safeHref } from './folder-style.js';
 import { prefs } from '../../core/local-prefs.js';
+import { pushUndo, undoEntry } from '../../core/undo-stack.js';   // v2.6.2: Ctrl+Z / Ctrl+Shift+Z
 
 /** v2.3.0: a plain click on a link opens the Preview (setting "Open links in"); Ctrl, Cmd, Shift, a middle click or the setting "New tab" keep the normal browser link. Returns true when it handled the click. */
 export function openInPreview(e, l, router) {
@@ -35,7 +37,7 @@ export function normalizeTags(text) {
 }
 
 /** Applies patchOf(link) to the links, remembers the old values, and offers Undo in the toast. Returns how many links changed. */
-export async function patchWithUndo(engine, ids, patchOf, message) {
+export async function patchWithUndo(engine, ids, patchOf, message, { quiet = null } = {}) {
   const patches = new Map(), prev = new Map();
   for (const id of ids) {
     const l = engine.getLink(id); if (!l) continue;
@@ -44,6 +46,8 @@ export async function patchWithUndo(engine, ids, patchOf, message) {
   }
   if (!patches.size) return 0;
   await engine.updateLinks([...patches.keys()], (l) => patches.get(l.id) || {});
+  // v2.6.2 (owner): ONE link changed on a screen that already shows the result (heart, clock, pin, the points number) needs no toast. Many links still get one, with Undo.
+  if (quiet === true || (quiet === null && patches.size === 1)) return patches.size;
   // v2.3.1: one link whose points changed shows its new points in the toast (diamond icon + number)
   const only = patches.size === 1 ? [...patches.values()][0] : null;
   toast(message(patches.size), { duration: 6000, points: only && typeof only.pt === 'number' ? only.pt : null, action: { label: 'Undo', onClick: () => engine.updateLinks([...prev.keys()], (l) => prev.get(l.id) || {}) } });
@@ -65,20 +69,20 @@ export const bulk = {
   async addTags(engine, ids) {
     const text = await openTextPrompt({ title: ids.length > 1 ? `Add tags to ${plural(ids.length, 'link')}` : 'Add tags', label: 'Tags', placeholder: 'work, read, idea', help: 'Separate tags with commas.', confirmLabel: 'Add tags' });
     const add = normalizeTags(text); if (!add) return 0;
-    return patchWithUndo(engine, ids, (l) => ({ tags: normalizeTags(`${l.tags || ''},${add}`) || null }), (n) => `Tags added to ${plural(n, 'link')}.`);
+    return patchWithUndo(engine, ids, (l) => ({ tags: normalizeTags(`${l.tags || ''},${add}`) || null }), (n) => `Tags added to ${plural(n, 'link')}.`, { quiet: false });
   },
   async editTags(engine, ids) {
     const l = engine.getLink(ids[0]); if (!l) return 0;
     const text = await openTextPrompt({ title: 'Edit tags', label: 'Tags', value: (l.tags || '').split(',').join(', '), placeholder: 'work, read, idea', help: 'Separate tags with commas.' });
     if (text == null) return 0;
-    return patchWithUndo(engine, ids, () => ({ tags: normalizeTags(text) || null }), () => 'Tags saved.');
+    return patchWithUndo(engine, ids, () => ({ tags: normalizeTags(text) || null }), () => 'Tags saved.', { quiet: false });
   },
   // ! Unused since v2.2.1: replaced by editLink() (title and address in one sheet). Kept, not deleted; safe to remove in a later cleanup.
   async editTitle(engine, ids) {
     const l = engine.getLink(ids[0]); if (!l) return 0;
     const text = await openTextPrompt({ title: 'Edit title', label: 'Title', value: l.title || '', placeholder: l.host || 'Title', maxLength: 300, help: 'Your title is kept when metadata is fetched again.' });
     if (text == null) return 0;
-    return patchWithUndo(engine, ids, () => (text ? { title: text, tEdit: true } : { title: null, tEdit: null }), () => 'Title saved.');
+    return patchWithUndo(engine, ids, () => (text ? { title: text, tEdit: true } : { title: null, tEdit: null }), () => 'Title saved.', { quiet: false });
   },
   /** v2.2.1: one Edit sheet for the title AND the address (owner request). A changed address keeps the link's flags and points, updates the host,
    *  and is refused when another saved link already has it. A title typed here is kept when titles are fetched again (tEdit). */
@@ -102,7 +106,7 @@ export const bulk = {
         if (t !== (l.title || '')) { if (t) { patch.title = t; patch.tEdit = true; } else { patch.title = null; patch.tEdit = null; } }
         const d = desc.value.trim(); if (d !== (l.desc || '')) patch.desc = d || null;
         const tg = normalizeTags(tags.value) || null; if (tg !== (l.tags || null)) patch.tags = tg;
-        if (Object.keys(patch).length) { done = await patchWithUndo(engine, ids, () => patch, () => 'Link saved.'); }
+        if (Object.keys(patch).length) { done = await patchWithUndo(engine, ids, () => patch, () => 'Link saved.', { quiet: false }); }
         return true;
       };
       const sheet = openSheet({ title: 'Edit link', body: h('div', { class: 'form' }, h('label', { class: 'label', text: 'Title' }), title, h('label', { class: 'label', text: 'Address' }), url, h('label', { class: 'label', text: 'Description' }), desc, h('label', { class: 'label', text: 'Tags' }), tags, note, h('p', { class: 'help', text: 'Your title and description are kept when details are fetched again.' })),
@@ -111,8 +115,9 @@ export const bulk = {
       setTimeout(() => title.focus(), 60);
     });
   },
-  async like(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.like(l), (c) => (c === 1 ? 'Points up.' : `Points raised for ${plural(c, 'link')}.`)); if (!n) toast(noChange(engine, ids, 'up')); return n; },
-  async dislike(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.dislike(l), (c) => (c === 1 ? 'Points down.' : `Points lowered for ${plural(c, 'link')}.`)); if (!n) toast(noChange(engine, ids, 'down')); return n; },
+  // v2.6.2 (owner): +20 / -20, the new number shows where the button is (stepper, Details), so a single link gives no toast and no "already at the limit" toast either (the button is disabled then)
+  async like(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.like(l), (c) => `Points raised for ${plural(c, 'link')}.`); if (!n && ids.length > 1) toast(noChange(engine, ids, 'up')); return n; },
+  async dislike(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.dislike(l), (c) => `Points lowered for ${plural(c, 'link')}.`); if (!n && ids.length > 1) toast(noChange(engine, ids, 'down')); return n; },
   async move(engine, ids) {
     const from = new Map(ids.map((i) => [i, engine.getLink(i)?.fid]));
     const fid = await openFolderPicker({ engine, title: `Move ${plural(ids.length, 'link')} to`, exclude: ids.length === 1 ? [from.get(ids[0])] : [] });
@@ -134,10 +139,28 @@ export const bulk = {
     if (ask && !(await confirmDialog({ title: `Delete ${plural(ids.length, 'link')}?`, message: 'They move to the Recycle Bin for 15 days.', confirmLabel: 'Delete', danger: true }))) return 0;
     await engine.deleteLinks(ids);
     await logActivity(engine, 'delete', plural(ids.length, 'link'));
-    toast(`Deleted ${plural(ids.length, 'link')}.`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await engine.restoreLinks(ids); } } });
+    // v2.6.2 (owner): Ctrl+Z brings the links back, Ctrl+Shift+Z deletes them again (until the page is reloaded); the toast's Undo uses the same entry
+    const entry = pushUndo({ label: `deleted ${plural(ids.length, 'link')}`, undo: () => engine.restoreLinks(ids), redo: () => engine.deleteLinks(ids) });
+    toast(`Deleted ${plural(ids.length, 'link')}.`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await undoEntry(entry); } } });
     return ids.length;
   }
 };
+
+/** v2.6.2 (owner): ONE row for Point up and Point down: [-] points [+]. The number is read from the engine after every press, so it changes right there (no toast).
+ *  A blocked link has 0 points and both buttons are disabled; the floor and the cap disable the matching button. Used by the link menu and the Preview bar. */
+export function pointsStepper(engine, id, { compact = false, link = null } = {}) {
+  const num = h('span', { class: 'pts-n', 'aria-live': 'polite' });
+  const minus = h('button', { type: 'button', class: 'pts-b', 'aria-label': 'Point down', 'data-tip': 'Point down (-20)' }, icon('minus', { size: 18 }));
+  const plus = h('button', { type: 'button', class: 'pts-b', 'aria-label': 'Point up', 'data-tip': 'Point up (+20)' }, icon('plus', { size: 18 }));
+  const root = h('div', { class: ['pts', compact && 'is-compact'], role: 'group', 'aria-label': 'Points' }, minus, h('span', { class: 'pts-mid' }, icon('points', { size: 14 }), num), plus);
+  const paint = () => { const l = (engine.getLink && engine.getLink(id)) || link; if (!l) return; num.textContent = String(P.pointsOf(l)); minus.disabled = !P.canDislike(l); plus.disabled = !P.canLike(l); root.classList.toggle('is-blocked', !!l.bl); };
+  const step = (fn) => async (e) => { e.preventDefault(); e.stopPropagation(); await fn(engine, [id]); paint(); };
+  minus.addEventListener('click', step(bulk.dislike)); plus.addEventListener('click', step(bulk.like));
+  paint();
+  const off = engine.subscribe && engine.subscribe((ev) => { if (!root.isConnected) { off && off(); return; } if (ev.type === 'change' && (ev.links || []).includes(id)) paint(); });
+  root.paint = paint;
+  return root;
+}
 
 /** v2.2.1: shorter menu in four groups (v2.2.2: separated by plain rules, no group names). "Open in new tab" moved next to the three dots (and the row itself opens the link) and "Select" left the
  *  menu because the folder page has a select button. Edit title and Edit tags became Edit link plus Tags. */
@@ -151,8 +174,7 @@ export function linkMenuItems({ engine, link: l }) {
     { label: l.pn ? 'Unpin' : 'Pin to top', icon: 'pin', onSelect: () => bulk.pin(engine, ids) },
     { label: l.fv ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', onSelect: () => bulk.favourite(engine, ids) },
     { label: l.rl ? 'Remove from read later' : 'Read later', icon: 'clock', onSelect: () => bulk.readLater(engine, ids) },
-    { label: 'Point up', icon: 'thumb-up', disabled: !P.canLike(l), onSelect: () => bulk.like(engine, ids) },
-    { label: 'Point down', icon: 'thumb-down', disabled: !P.canDislike(l), onSelect: () => bulk.dislike(engine, ids) },
+    { label: 'Points', node: h('div', { class: 'pop-row' }, h('span', { class: 'pop-row-l', text: 'Points' }), pointsStepper(engine, l.id, { link: l })) },   // v2.6.2: Point up and Point down combined
     { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: 'block', onSelect: () => bulk.block(engine, ids) },
     { label: l.dd ? 'Check link again' : 'Check link', icon: 'refresh', onSelect: () => import('../check/check-sheet.js').then((m) => import('../../core/app-data.js').then((d) => m.runCheck({ engine, queue: d.getQueue(), router: null, ids }))) },   // v2.3.0
     { separator: true },

@@ -738,6 +738,34 @@
         ".read": "auth != null",
         ".write": false
       }
+    },
+    "sensitiveLists": {
+      ".read": true,
+      ".write": false
+    },
+    "sensitiveSafe": {
+      ".read": true,
+      "$key": {
+        ".write": "auth != null && root.child('sensitiveSafe').child($key).val() === null && (root.child('sensitiveReports').child($key).child('n').val() >= 5 || root.child('admins').child(auth.uid).val() === true)",
+        ".validate": "newData.val() === true && $key.matches(/^[a-z0-9]{6,16}$/)"
+      }
+    },
+    "sensitiveReports": {
+      "$key": {
+        ".validate": "$key.matches(/^[a-z0-9]{6,16}$/)",
+        ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "n": {
+          ".read": "auth != null",
+          ".write": "auth != null && root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === null",
+          ".validate": "newData.isNumber() && newData.val() === (root.child('sensitiveReports').child($key).child('n').val() === null ? 0 : root.child('sensitiveReports').child($key).child('n').val()) + 1 && newData.parent().child('by').child(auth.uid).val() === true"
+        },
+        "by": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('sensitiveReports').child($key).child('by').child($uid).val() === null",
+            ".validate": "newData.val() === true"
+          }
+        }
+      }
     }
   }
 }

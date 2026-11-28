@@ -8,6 +8,7 @@
  *          the "Open in new tab" button above the frame moved into the tab row (preview-page.js); Details also shows what Microlink gave and its daily allowance.
  * ctx = { link, meta, engine, refetch(), fullscreen() }
  */
+import { toast } from '../../ui/toast.js';
 import { h } from '../../core/dom.js';
 import { prefs } from '../../core/local-prefs.js';
 import { icon } from '../../ui/icons.js';
@@ -18,7 +19,7 @@ import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.
 import { thumAllowed } from './preview-ctx.js';
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { contributeMeta } from '../../core/worker-client.js';   // v2.6.1
-import { revealOnTap } from '../../core/blur.js';   // v2.6.1
+import { flagsOf, reportNotSensitive } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 const note = (text, ...kids) => h('div', { class: 'pv-note' }, h('span', { text }), ...kids);
@@ -55,7 +56,7 @@ function videoTab({ link, meta }) {
 function imageTab(src, alt, extra = null, fl = '') {
   const status = h('div', { class: 'pv-imgwrap' }, loading());
   const img = h('img', { class: 'pv-img', src, alt, referrerpolicy: 'no-referrer', decoding: 'async' });
-  revealOnTap(img, fl);   // v2.6.1: blurred while the setting is on, a tap shows it
+  void fl;   // v2.6.2 (owner): the picture is never blurred or zoomed here; preview-page puts ONE cover with "See anyway" over the whole tab body
   img.addEventListener('load', () => status.querySelector('.pv-loading')?.remove(), { once: true });
   img.addEventListener('error', () => status.replaceChildren(note('This image could not be loaded.', extra || h('span'))), { once: true });
   status.appendChild(img);
@@ -109,7 +110,15 @@ function detailsTab(ctx) {
       h('p', { class: 'pv-hint', text: mlEnabled() ? `Microlink: ${mlQuota().left} of ${mlQuota().limit} lookups left today.` : 'Microlink is switched off.' }),
       log.length ? h('ul', { class: 'pv-log' }, log.map((x) => h('li', { class: x.ok ? 'is-ok' : 'is-bad' }, icon(x.ok ? 'check-circle' : 'x-circle', { size: 16 }), h('span', { class: 'pv-log-e', text: x.engine }), h('span', { class: 'pv-log-m', text: x.ok ? `${x.ms} ms` : (x.error || 'failed') })))) : h('p', { class: 'muted', text: meta && meta.checkedAt ? 'No log was kept for this link.' : 'The details have not been fetched yet.' })
       ] : []),
-      h('div', { class: 'pv-det-actions' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => ctx.refetch() } }, icon('refresh', { size: 16 }), 'Refresh details'), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')));
+      h('div', { class: 'pv-det-actions' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => ctx.refetch() } }, icon('refresh', { size: 16 }), 'Refresh details'), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')),
+      // v2.6.2 (owner): a link the lists marked as sensitive offers a small "Not a sensitive URL". It is applied for this person at once; an account also counts it as a report (one vote
+      // per person). Only when several people report the same address does it join the shared whitelist (see core/sensitive-lists.js).
+      flagsOf(link) ? h('button', { type: 'button', class: 'pv-notsens', on: { click: async (e) => {
+        e.currentTarget.disabled = true;
+        const r = await reportNotSensitive({ link, adapter: ctx.engine.adapter || null, uid: ctx.engine.uid || '' });
+        toast(r.sent ? 'Thank you. This link is no longer treated as sensitive for you, and your report was counted.' : 'This link is no longer treated as sensitive for you.');
+        if (ctx.onSafe) ctx.onSafe(); paint();
+      } } }, 'Not a sensitive URL') : null);
   };
   paint();
   return { el: body, update: paint };

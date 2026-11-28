@@ -24,7 +24,7 @@ export function safeImageUrl(src, base = 'https://linkivo.web.app/') {
 /** Which actions apply to a safe URL: data: and blob: URLs can only be downloaded (opening or copying them is useless or blocked). */
 export function menuItemsFor(url) {
   if (!url) return [];
-  return /^(data|blob):/i.test(url) ? ['download'] : ['open', 'copy', 'download'];
+  return /^(data|blob):/i.test(url) ? ['copyimg', 'download'] : ['open', 'copyimg', 'copy', 'download'];   // v2.6.2 (owner): Copy image (the picture itself) added
 }
 
 /** A harmless file name: last path segment, letters digits dot dash underscore only, with an extension that matches the type when known. */
@@ -59,7 +59,28 @@ async function download(url) {
   }
 }
 
+/** v2.6.2 (owner): copies the PICTURE (not its address) to the clipboard as PNG. A site that does not allow reading its image from another page (CORS) can not be copied:
+ *  the person is told and can use Copy image link or Download image instead. */
+const toPng = (blob) => new Promise((resolve, reject) => {
+  const u = URL.createObjectURL(blob), im = new Image();
+  im.addEventListener('load', () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); c.toBlob((b) => { URL.revokeObjectURL(u); b ? resolve(b) : reject(new Error('png')); }, 'image/png'); });
+  im.addEventListener('error', () => { URL.revokeObjectURL(u); reject(new Error('image')); });
+  im.src = u;
+});
+async function copyImage(url) {
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') throw new Error('unsupported');
+    const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    if (!/^image\//i.test(blob.type)) throw new Error('not an image');
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob.type === 'image/png' ? blob : await toPng(blob) })]);
+    toast('Image copied.');
+  } catch (e) { log.debug('image-menu', 'copy image failed', e && e.message); toast('This image can not be copied (the site does not allow it). Try Copy image link or Download image.', { type: 'error' }); }
+}
+
 const ACTIONS = {
+  copyimg: { label: 'Copy image', icon: 'copy', run: copyImage },
   open: { label: 'Open image in new tab', icon: 'external', run: (url) => { window.open(url, '_blank', 'noopener,noreferrer'); } },
   copy: { label: 'Copy image link', icon: 'copy', run: async (url) => { try { await navigator.clipboard.writeText(url); toast('Image link copied.'); } catch { toast('Could not copy the link.', { type: 'error' }); } } },
   download: { label: 'Download image', icon: 'install', run: download }

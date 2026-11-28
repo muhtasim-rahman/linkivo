@@ -204,7 +204,7 @@ test('purge signal: the writer does not reconcile for its own signal; one-time r
 // ------------------------------------------------ 6. red unlock-all step, docs line, settings fade, README
 test('turning folder lock off: a red popup replaces the "move every folder out" message, one code entry, no Worker change', () => {
   const src = read('js/features/vault/vault-flows.js');
-  assert.match(src, /unlockEverything\(flow, code\)/); assert.match(src, /danger: true/); assert.match(src, /flow\.tone\('danger'\)/); assert.match(src, /Unlock all locked folders\?/);
+  assert.match(src, /unlockEverything\(flow, code\)/); assert.match(src, /danger: true/); assert.doesNotMatch(src, /flow\.tone\('danger'\)/, 'v2.6.2 (owner): normal theme, only the button is red'); assert.match(src, /Unlock all locked folders\?/);
   assert.equal((src.match(/stagePad\(flow/g) || []).filter(Boolean).length >= 1, true);
   const remove = src.slice(src.indexOf('export async function removeVaultFlow'), src.indexOf('const plural'));
   assert.equal((remove.match(/stagePad\(/g) || []).length, 1, 'the code is typed once');

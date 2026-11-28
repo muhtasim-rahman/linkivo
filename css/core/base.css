@@ -58,8 +58,8 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 /* v2.4.4: a control that only shows on wide screens (the Library settings icon is not on phones) */
 @media (max-width: 899px) { .is-wide-only { display: none !important; } }
 
-/* v2.6.1 (owner): "Blur sensitive content". Nothing is hidden for good: only the picture of a link the page itself marked (adult, violence) is blurred, a tap on a large picture shows it. */
+/* v2.6.2 (owner): "Blur sensitive content". Nothing is hidden for good: pictures of a link that the domain/word lists (or the Worker) mark are blurred. NO zoom: the picture keeps its size,
+   the blur is clipped by the box. The preview does not blur anything itself: it puts a cover with "See anyway" over the tab body (see css/pages/preview.css). */
 html[data-blur='on'] .thb[data-sx] { overflow: hidden; }
-html[data-blur='on'] .thb[data-sx] .thb-img, html[data-blur='on'] [data-sx-img]:not([data-revealed]) { filter: blur(18px) saturate(.85); transform: scale(1.15); }
-html[data-blur='on'] [data-sx-img] { cursor: pointer; transition: filter .2s; }
-@media (prefers-reduced-motion: reduce) { html[data-blur='on'] [data-sx-img] { transition: none; } }
+html[data-blur='on'] .thb[data-sx] .thb-img, html[data-blur='on'] .pf2-pic[data-sx] .pf2-thumb { filter: blur(14px) saturate(.85); }
+html[data-blur='on'] .pf2-pic[data-sx] { overflow: hidden; }

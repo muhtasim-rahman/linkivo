@@ -5,6 +5,7 @@
  * API: folderMenuItems({ engine, router, folder, onSelectMode? }) -> menu items for openMenu()      togglePin(engine, folder)
  *      editFolder(engine, folder)  deleteFolder(engine, folder)  duplicateFolder(engine, folder)  mergeFolder(engine, folder)
  */
+import { pushUndo, undoEntry } from '../../core/undo-stack.js';
 import { openSheet } from '../../ui/sheet.js';
 import { h } from '../../core/dom.js';
 import { toast } from '../../ui/toast.js';
@@ -72,7 +73,8 @@ export async function deleteFolder(engine, f) {
   if (!ok) return false;
   await engine.deleteFolders([f.id]);
   await logActivity(engine, 'folder-delete', `${nameFor(f)} (${f.lc || 0} links)`);
-  toast(`Deleted "${f.name}".`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await engine.restoreFolders([f.id]); } } });
+  const entry = pushUndo({ label: `deleted folder "${f.name}"`, undo: () => engine.restoreFolders([f.id]), redo: () => engine.deleteFolders([f.id]) });   // v2.6.2: Ctrl+Z / Ctrl+Shift+Z
+  toast(`Deleted "${f.name}".`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await undoEntry(entry); } } });
   return true;
 }
 

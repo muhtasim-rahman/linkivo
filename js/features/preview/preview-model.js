@@ -12,8 +12,8 @@ import { hostOf } from '../../core/url-tools.js';
 import { dateTime } from '../../core/format.js';
 
 export const TABS = ['page', 'photo', 'shot', 'video', 'audio', 'pdf', 'details'];   // v2.3.1: Audio and PDF added (owner list: Page, Thumbnail/Screenshot, Video, Audio, PDF, Details)
-export const TAB_LABELS = { page: 'Page', video: 'Video', audio: 'Audio', pdf: 'PDF', photo: 'Thumbnail', shot: 'Screenshot', details: 'Details' };
-export const TAB_ICONS = { page: 'globe', video: 'video', audio: 'music', pdf: 'file', photo: 'image', shot: 'monitor', details: 'info' };
+export const TAB_LABELS = { page: 'Page', video: 'Video', audio: 'Audio', pdf: 'PDF', photo: 'Thumbnail', shot: 'Screenshot', details: 'Details', related: 'Suggested' };   // v2.6.2: 'related' is NOT in TABS: preview-page adds it last on screens without the side column
+export const TAB_ICONS = { page: 'globe', video: 'video', audio: 'music', pdf: 'file', photo: 'image', shot: 'monitor', details: 'info', related: 'list' };
 
 const FILE_VIDEO = /\.(mp4|webm|ogv|ogg|mov|m4v)(\?|#|$)/i;
 

@@ -45,7 +45,7 @@ export const CATALOG = [
   { id: 'density', section: 'appearance', type: 'seg', key: KEYS.density, label: 'Density', desc: 'Comfortable adds space around rows.', default: 'compact', options: opt(['compact', 'Compact'], ['comfortable', 'Comfortable']), keywords: ['spacing', 'padding', 'rows'], since: '2.1.0' },
   { id: 'reduceMotion', local: true, section: 'appearance', type: 'seg', key: KEYS.motion, label: 'Motion', desc: 'Reduce turns animations off, including the start screen.', default: 'system', options: opt(['system', 'System'], ['reduce', 'Reduce']), keywords: ['animation', 'accessibility'], since: '2.1.0' },
   { id: 'splash', section: 'appearance', type: 'seg', key: KEYS.splash, label: 'Start animation', desc: 'Auto plays the whole logo animation the first time you open Linkivo and then at most once every 6 hours; every other start is a short fade. Full plays it on every start. Short only fades the logo in.', default: 'auto', options: opt(['auto', 'Auto'], ['full', 'Full'], ['short', 'Short']), tips: { auto: 'Full every 6 hours, short between', full: 'About three seconds, every start', short: 'Half a second' }, keywords: ['splash', 'logo', 'loading', 'intro'], since: '2.1.2' },
-  { id: 'blurSensitive', section: 'appearance', type: 'switch', key: 'ui.blurSensitive', label: 'Blur sensitive content', desc: 'Blurs pictures of links marked adult or violent. Nothing is blocked.', default: false, keywords: ['adult', 'nsfw', 'violence', 'blood', 'blur', 'hide', 'thumbnail', 'sensitive', 'privacy'], since: '2.6.1' },
+  { id: 'blurSensitive', section: 'appearance', type: 'switch', key: 'ui.blurSensitive', label: 'Blur sensitive content', desc: 'Blurs thumbnails of links the lists mark as adult or violent (by site, and by words in the title, description or address), and puts a See anyway cover over them in the preview. Nothing is blocked. Pictures themselves are not analysed.', default: false, keywords: ['adult', 'nsfw', 'violence', 'blood', 'blur', 'hide', 'thumbnail', 'sensitive', 'privacy', 'domain', 'words', 'cover'], since: '2.6.1' },
 
   // ---- Behavior
   // v2.1.3: "Pull down to refresh" and "Block right-click and long-press menus" were removed (owner): both are fixed behavior now. The section keeps
@@ -96,7 +96,6 @@ export const CATALOG = [
   { id: 'impIcons', section: 'data', type: 'switch', key: 'import.skipIcons', label: 'Ignore favicons and icon files', desc: 'favicon.ico, apple-touch-icon and similar files are not imported as links.', default: true, keywords: ['import', 'favicon', 'icon', 'ico'], since: '2.2.1' },
   { id: 'keepAwake', section: 'data', type: 'switch', key: 'import.keepAwake', label: 'Keep the screen on while importing', desc: 'A sleeping phone pauses the browser. Works where the browser allows it, and only while a task runs.', default: true, keywords: ['import', 'wake lock', 'sleep', 'screen'], since: '2.2.1' },
   { id: 'impBare', section: 'data', type: 'switch', key: 'import.bare', label: 'Also find domains without https', desc: 'Picks up example.com/page written without a scheme. May catch a few extra words.', default: false, keywords: ['import', 'domain', 'bare', 'https'], since: '2.2.0' },
-  { id: 'impDedupe', section: 'data', type: 'switch', key: 'import.dedupe', label: 'Skip links that are already saved', default: true, keywords: ['import', 'duplicates'], since: '2.2.0' },
   { id: 'impClean', section: 'data', type: 'switch', key: 'import.clean', label: 'Remove tracking parameters', desc: 'Drops utm_*, fbclid, gclid and similar from imported addresses.', default: false, keywords: ['import', 'utm', 'tracking', 'privacy'], since: '2.2.0' },
   { id: 'impEnrich', section: 'data', type: 'switch', key: 'import.enrich', label: 'Fetch titles after importing', desc: 'Reads each page title and description in the background through the metadata service.', default: true, keywords: ['import', 'metadata', 'title'], since: '2.2.0' },
   { id: 'impAutoClear', section: 'data', type: 'switch', key: 'import.autoClear', label: 'Auto delete recent imports', desc: 'Removes entries of the Recent imports list that are older than 7 days. Your imported links are never touched.', default: false, keywords: ['import', 'history', 'recent', 'log', 'clear', 'delete', '7 days'], since: '2.2.3' },
@@ -111,7 +110,7 @@ export const CATALOG = [
   { id: 'gateMode', section: 'security', type: 'seg', key: 'lock.gateMode', label: 'PIN gate', desc: 'How the PIN popup for sensitive actions confirms. Automatic checks as soon as the PIN length is reached. The lock screen is not affected.', default: 'auto', options: opt(['auto', 'Automatic'], ['submit', 'Submit button']), keywords: ['pin', 'confirm', 'submit', 'enter', 'gate', 'sensitive', 'security'], since: '2.5.2' },
   // v2.6.1 (owner): the shared master list of page details. Anonymous: no account, no folder, no device is stored with a record (see Privacy). Locked-folder links have their own switch, on by default.
   { id: 'shareMeta', section: 'security', type: 'switch', key: 'meta.share', label: 'Share page details anonymously', desc: 'Shares page titles and pictures anonymously so links load faster. Off stops it from now on.', default: true, keywords: ['privacy', 'master list', 'shared', 'anonymous', 'metadata', 'details', 'speed'], since: '2.6.1' },
-  { id: 'shareVault', section: 'security', type: 'switch', key: 'meta.shareVault', label: 'Include locked folders', desc: 'Share page details of locked links too, never the folder or you.', default: true, keywords: ['privacy', 'vault', 'locked', 'folder lock', 'shared', 'anonymous'], since: '2.6.1' },
+  { id: 'shareVault', section: 'security', type: 'switch', needs: { key: 'meta.share', default: true }, key: 'meta.shareVault', label: 'Include locked folders', desc: 'Share page details of locked links too, never the folder or you.', default: true, keywords: ['privacy', 'vault', 'locked', 'folder lock', 'shared', 'anonymous'], since: '2.6.1' },
 
   // ---- Account and sync
   { id: 'accountInfo', section: 'account', type: 'custom', custom: 'account', label: 'Account', keywords: ['sign in', 'log in', 'log out', 'email', 'guest', 'password', 'verification'], since: '2.1.0' },
@@ -138,16 +137,16 @@ export const CATALOG = [
 
 /** v2.5.2: the ONE place that says which category a setting lives in and in which order. A setting missing here (or listed twice) is caught by the tests, so none can get lost. */
 export const LAYOUT = {
-  appearance: ['theme', 'accent', 'fontSize', 'density', 'reduceMotion', 'splash', 'uiThumbs', 'blurSensitive'],
+  appearance: ['theme', 'accent', 'fontSize', 'density', 'reduceMotion', 'splash'],   // v2.6.2 (owner): Show thumbnails and Blur sensitive content moved to Library and links
   behavior: ['sidebarCollapsed', 'pullReload', 'hideBar', 'toastTime', 'clipboard'],
-  library: ['libView', 'libSort', 'folderView', 'openIn', 'showUrl', 'showPoints', 'confirmDelete'],
+  library: ['libView', 'libSort', 'folderView', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'confirmDelete'],
   search: ['searchRecent', 'searchPages'],
   random: ['rndMode', 'rndAvoid', 'rndSkipDead', 'rndRemember', 'rndMicrolink', 'rndThum'],
   preview: ['pvTab', 'pvRelated', 'pvMicrolink', 'pvThum', 'metaBrowser'],
   history: ['histWhere', 'histKeep', 'profileThumbs'],
   account: ['accountInfo', 'syncPick', 'sync'],
   security: ['appLock', 'gateMode', 'shareMeta', 'shareVault'],
-  data: ['importData', 'impSpeed', 'impIcons', 'keepAwake', 'impBare', 'impDedupe', 'impClean', 'impEnrich', 'impAutoClear', 'exportData', 'backupRemind', 'recycleBin'],
+  data: ['importData', 'impSpeed', 'impIcons', 'keepAwake', 'impBare', 'impClean', 'impEnrich', 'impAutoClear', 'exportData', 'backupRemind', 'recycleBin'],
   admin: ['pvAdmin'],
   danger: ['logout', 'clearCache', 'reset', 'clearLocal', 'deleteAccount'],
   app: ['appDetails'],

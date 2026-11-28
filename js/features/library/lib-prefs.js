@@ -14,7 +14,7 @@ export const LIB = {
 export const DEFAULTS = {
   [LIB.view]: 'grid', [LIB.sort]: 'manual', [LIB.fview]: 'list', [LIB.fsort]: 'new', [LIB.showUrl]: true, [LIB.showPoints]: false, [LIB.showAdded]: true,
   [LIB.confirmDelete]: true, [LIB.clipboard]: true,
-  [LIB.impBare]: false, [LIB.impDedupe]: true, [LIB.impClean]: false, [LIB.impEnrich]: true, [LIB.impSpeed]: 'normal', [LIB.impReview]: true, [LIB.impIcons]: true, [LIB.keepAwake]: true,
+  [LIB.impBare]: false, [LIB.impDedupe]: false, /* v2.6.2: always off (the setting was removed) */ [LIB.impClean]: false, [LIB.impEnrich]: true, [LIB.impSpeed]: 'normal', [LIB.impReview]: true, [LIB.impIcons]: true, [LIB.keepAwake]: true,
   [LIB.exportFormat]: 'linkivo', [LIB.exportOpts]: {}
 };
 export const pref = (key) => prefs.get(key, DEFAULTS[key]);

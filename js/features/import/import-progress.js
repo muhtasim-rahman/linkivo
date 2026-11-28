@@ -25,7 +25,7 @@ export function etaText(done, total, startedAt, now = Date.now()) {
   const rate = done / s, left = Math.ceil((total - done) / rate);
   return `${Math.round(rate)} links/s  \u00b7  about ${left < 60 ? left + ' s' : Math.ceil(left / 60) + ' min'} left`;
 }
-export const AUTO_CLOSE_S = 9;   // v2.2.4 (owner): 9 seconds
+export const AUTO_CLOSE_S = 3;   // v2.6.2 (owner): the numbers in his message were lost ("stays ... seconds, before it was 9"): ASSUMED 3, the same as the Check links popup. v2.2.4 had 9. One constant, change it here.
 const LABEL = { queued: 'Waiting to start', running: 'Working', paused: 'Paused', stopped: 'Stopped', failed: 'Stopped by an error', done: 'Finished' };
 
 export function openJobDetails({ queue, engine, router = null, jobId, autoClose = false }) {

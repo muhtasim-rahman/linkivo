@@ -98,10 +98,7 @@ export function openJobsPanel({ queue, engine }) {
     if (j.status === 'paused') acts.push(btn('Resume', () => queue.resume(j.id), 'btn-primary'), btn('Stop', () => queue.stop(j.id)));
     if (j.status === 'failed' || j.status === 'stopped') acts.push(btn('Retry', () => queue.retry(j.id), 'btn-primary'), btn('Remove', () => queue.remove(j.id)));
     if (j.status === 'done') acts.push(btn('Remove', () => queue.remove(j.id)));
-    if (j.type === 'enrich' && ACTIVE.has(j.status) && getSession().mode === 'account') acts.push(btn('Keep going in the background', async () => {
-      try { const r = await handOverToWorker({ queue, engine, job: j }); toast(r.moved ? `${r.moved} links continue even when the app is closed.${r.left ? ` ${r.left} stay here.` : ''}` : 'Nothing left to hand over.'); refreshServer(); }
-      catch (e) { toast(fail(e), { type: 'error' }); }
-    }));
+    // v2.6.2 (owner): the "Keep going in the background" button is gone: a job already runs in the background. (handOverToWorker below stays for the app-closed title fetching.)
     const pct = percent(j);
     const [tog, det] = more(j.id, () => details([['Type', NAMES[j.type] || j.type], ['Status', STATUS[j.status] || j.status], ['Started', j.createdAt ? dateTime(j.createdAt) : ''], ['Last change', j.updatedAt ? dateTime(j.updatedAt) : ''],
       ['Progress', j.total ? `${j.done || 0} of ${j.total}` : ''], ['Could not be done', j.failed ? String(j.failed) : ''], ['Reason', j.error || ''], ['Where', 'On this device']]));
@@ -138,7 +135,7 @@ export function openJobsPanel({ queue, engine }) {
     const local = queue.list().filter((j) => !isStale(j, now)).sort((a, b) => b.updatedAt - a.updatedAt), srv = server.filter((j) => !isStale({ ...j, updatedAt: j.up || j.createdAt }, now)), has = local.length || srv.length;
     // (v2.5.4: replaceChildren(null) writes the text "null", so every part that may be missing is filtered out first)
     body.replaceChildren(...[
-      !has ? h('div', { class: 'jobs-empty' }, icon('check-circle', { size: 28 }), h('p', { text: 'Nothing is running.' }), h('p', { class: 'help', text: 'Imports, title fetching, link checks and folder locking show up here while they work. Finished jobs disappear after 24 hours.' })) : null,
+      !has ? h('div', { class: 'jobs-empty' }, h('span', { class: 'jobs-empty-ic', 'aria-hidden': 'true' }, icon('check-circle', { size: 28 })), h('p', { class: 'jobs-empty-t', text: 'Nothing is running' }), h('p', { class: 'jobs-empty-d', text: 'Imports, title fetching, link checks and folder locking show up here while they work. Finished jobs stay for 24 hours.' })) : null,   // v2.6.2 (owner): the empty state was redesigned and centered
       local.length ? h('section', null, h('h3', { class: 'jobs-h', text: 'On this device' }), h('ul', { class: 'jobs-list' }, local.map(localRow))) : null,
       srv.length ? h('section', null, h('h3', { class: 'jobs-h', text: 'On the server' }), h('ul', { class: 'jobs-list' }, srv.map(serverRow))) : null
     ].filter(Boolean));

@@ -122,3 +122,9 @@
 
 /* v2.6.1: the Export popup's Copy card, when the browser refuses the clipboard: the text sits in a box to copy by hand */
 .ex-manual { width: 100%; font: var(--fs-xs) / 1.5 var(--font-mono); resize: vertical; max-height: 220px; }
+
+/* ---- v2.6.2 (owner): Recycle Bin header (title and caption together, icon-only Empty bin on a phone) and the per-row Delete forever icon ---- */
+.bin-headrow { align-items: flex-start; }
+.bin-titles { flex: 1; min-width: 0; display: grid; gap: 2px; padding-top: 2px; } .bin-titles .page-title { margin: 0; } .bin-titles .page-sub { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
+@media (max-width: 599px) { .bin-empty .bin-empty-t { display: none; } .bin-empty { width: 40px; padding: 0; justify-content: center; } }
+.bin-del { flex: none; color: var(--sub); } @media (hover: hover) { .bin-del:hover { color: var(--danger); background: var(--danger-soft); } }

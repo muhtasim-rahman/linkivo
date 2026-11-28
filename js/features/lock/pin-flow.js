@@ -42,7 +42,9 @@ export async function openPinFlow({ title = '' } = {}) {
   return flow;
 }
 
-export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue', check = null, digits = 0, known = false } = {}) {   // digits: a fixed length (the 6-digit vault code, v2.5.2). known (v2.5.4, owner): the pad asks for the EXISTING app PIN, so it holds exactly that many digits (4 stays 4)
+/** v2.6.2 (owner): what stagePad resolves with when its `back` button ("Start over") was pressed. */
+export const PAD_BACK = '\u0000back';
+export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue', check = null, digits = 0, known = false, back = '' } = {}) {   // digits: a fixed length (the 6-digit vault code, v2.5.2). known (v2.5.4, owner): the pad asks for the EXISTING app PIN, so it holds exactly that many digits (4 stays 4)
   return new Promise((resolve) => {
     const lead = h('p', { class: 'pin-text', text });
     let settled = false;
@@ -55,7 +57,8 @@ export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue
       } catch (e) { if (known && e && e.code === 'wrong_pin') forgetPinLen(); const d = describeError(e); pad.shake(); if (d.wait) pad.lockFor(d.wait, d.text); else pad.message(d.text, 'error'); }
     } });
     flow.onClose(() => end(null));
-    flow.show(h('div', { class: 'pin-sheet' }, lead, pad.el), pad);
+    const backBtn = back ? h('button', { type: 'button', class: 'btn btn-quiet pf-back', text: back, on: { click: () => end(PAD_BACK) } }) : null;
+    flow.show(h('div', { class: 'pin-sheet' }, lead, pad.el, backBtn), pad);
     if (notice) pad.message(notice, 'error');
     requestAnimationFrame(() => pad.focus());
   });
@@ -74,8 +77,10 @@ export async function stageCreate(flow, { text, digits = 0 } = {}) {
     if (first === null) return null;
     notice = '';
     let mismatch = false;
-    const again = await stagePad(flow, { text: `Enter the same ${noun} again to confirm it.`, digits, check: async (p) => { if (p !== first) { mismatch = true; return ''; } return ''; } });
+    // v2.6.2 (owner): the confirm step has a "Start over" button: typed the first one wrong? Go back and choose it again
+    const again = await stagePad(flow, { text: `Enter the same ${noun} again to confirm it. Typed the first one wrong? Press Start over.`, digits, back: 'Start over', check: async (p) => { if (p !== first) { mismatch = true; return ''; } return ''; } });
     if (again === null) return null;
+    if (again === PAD_BACK) { notice = ''; continue; }
     if (!mismatch && again === first) return first;
     notice = `The two ${noun}s were different. Start again.`;
   }

@@ -194,3 +194,8 @@ html[data-rnd] .rnd-head { display: none; }
   .rnd-mini-go { flex: none; min-height: 44px; padding-inline: var(--s4); gap: var(--s2); }
 }
 @media (prefers-reduced-motion: reduce) { .rnd-mini { transition: none; } }
+
+/* ---- v2.6.2 (owner): Previous random link and Open in new tab joined the floating group; on a narrow phone the Random label gives way so the group never overflows ---- */
+.rnd-fab-b:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+.rnd-fab a.rnd-fab-b { text-decoration: none; }
+@media (max-width: 420px) { .rnd-fab-l { display: none; } .rnd-fab-go { padding: 0 12px; } .rnd-fab { right: var(--s2); } }

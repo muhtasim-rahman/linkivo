@@ -45,6 +45,7 @@ export async function mount(container, ctx) {
   let current = null, stopPreview = null, disposed = false, timer = 0, auto = 0, picking = false, filterSheet = null, optSheet = null;
   let sessionAuto = null, paused = false;     // sessionAuto: null = follow the setting, 'off' = the person pressed Stop, or a number of seconds
   const picked = [];                          // this time's links, newest first (shown under the quick options)
+  const trail = [];                           // v2.6.2 (owner): the links shown before the current one, so "Previous random link" can go back; cleared when the preview closes
 
   // the phone bottom bar steps aside while a link is open (the preview is full screen there, like the normal Preview page)
   const setBar = (on) => { const app = document.getElementById('app'); if (app) app.dataset.nobar = on ? '' : '1'; };
@@ -134,6 +135,7 @@ export async function mount(container, ctx) {
       const r = pickNext({ links: engine.listLinks(), filters: { ...filters, skipDead: skipDead() }, opts: opts(), seen, now: engine.now(), rng: Math.random, lastId: current });
       if (!r) { toast('No link matches the filters.'); showHub(); return; }
       if (r.reset) { seen.clear(); toast('You have seen every link in this pool. Starting over.'); }
+      if (current && current !== r.link.id) { trail.push(current); if (trail.length > 50) trail.shift(); }
       seen.add(r.link.id); current = r.link.id;
       picked.unshift({ id: r.link.id, title: r.link.title || r.link.host || r.link.url, host: r.link.host || '' }); picked.length = Math.min(picked.length, 20);
       const patch = onRandomOpen(r.link, engine.now());
@@ -141,6 +143,16 @@ export async function mount(container, ctx) {
       await openPreview(r.link.id);
     } finally { picking = false; }
     if (fromHub) page.scrollTop = 0;
+  }
+
+  /** v2.6.2 (owner): back to the random link shown before this one (no points change: it was already opened). Links deleted meanwhile are skipped. */
+  async function previous() {
+    if (picking || disposed) return;
+    let id = null;
+    while (trail.length && !id) { const t = trail.pop(); const l = engine.getLink(t); if (l && !l.del) id = t; }
+    if (!id) return;
+    picking = true;
+    try { current = id; await openPreview(id); } finally { picking = false; }
   }
 
   async function openPreview(lid) {
@@ -152,13 +164,16 @@ export async function mount(container, ctx) {
     if (!playLayer) playLayer = pushLayer(() => { playLayer = null; if (cameFrom) leaveToFolder(); else showHub(); });   // v2.6.0: started from a folder = Back returns to that folder
     const m = await import('../preview/preview-page.js');
     if (disposed) return;
+    const cur = engine.getLink(lid), href = cur && /^https?:\/\//i.test(cur.url || '') ? cur.url : null;
     const fab = h('div', { class: 'rnd-fab', role: 'group', 'aria-label': 'Random controls' },
+      h('button', { type: 'button', class: 'rnd-fab-b rnd-fab-prev', 'aria-label': 'Previous random link', 'data-tip': 'Previous random link', disabled: trail.length ? null : '', on: { click: () => previous() } }, icon('chevron-left', { size: 20 })),
       h('button', { type: 'button', class: 'rnd-fab-go', 'aria-label': 'Open a new random link', 'data-tip': 'New random link (N)', on: { click: () => next() } }, icon('random', { size: 20 }), h('span', { class: 'rnd-fab-l', text: 'Random' })),
       h('span', { class: 'rnd-fab-sep', 'aria-hidden': 'true' }),
+      href && h('a', { class: 'rnd-fab-b rnd-fab-open', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 20 })),   // v2.6.2 (owner)
       h('button', { type: 'button', class: 'rnd-fab-b', 'aria-label': 'Filters', 'data-tip': 'Filters', on: { click: openFilters } }, icon('filter', { size: 20 })),
       h('button', { type: 'button', class: 'rnd-fab-b', 'aria-label': 'Random options', 'data-tip': 'Random options', on: { click: openOptions } }, icon('settings', { size: 20 })));
     // v2.5.0 (owner): deleting the link that is open in Random does not close the preview: the next random link opens (onGone). Only when nothing is left does it return to the hub.
-    const embedded = { src: 'random', onClose: cameFrom ? leaveToFolder : showHub, onGone: () => { toast('Link deleted. Here is the next one.', { duration: 2200 }); next(); }, bar: () => [], float: () => fab };   // v2.4.2: the action bar keeps its normal single line
+    const embedded = { src: 'random', onClose: cameFrom ? leaveToFolder : showHub, onGone: () => { next(); }, onBlocked: () => next(), bar: () => [], float: () => fab };   // v2.6.2: no toast (the next link opening is the answer); a link blocked from Random also moves on   // v2.4.2: the action bar keeps its normal single line
     stopPreview = await m.mount(stage, { params: { lid }, query: {}, router, embedded });
     fabEl = fab; paintStrip(); placeStrip(); paintRecent(); startAuto();
   }
@@ -176,7 +191,7 @@ export async function mount(container, ctx) {
   }
   function showHub() {
     if (playLayer) { const l = playLayer; playLayer = null; l.remove(); }   // v2.5.1: leaving the playing view by a button also drops its history entry
-    stopAuto(); fabEl = null; placeStrip();
+    stopAuto(); fabEl = null; placeStrip(); trail.length = 0;   // v2.6.2: closing the preview forgets the previous links
     try { stopPreview && stopPreview(); } catch { /* ignore */ } stopPreview = null;
     stage.replaceChildren(); stage.hidden = true; strip.hidden = true; hub.hidden = false; mini.sync();
     delete document.documentElement.dataset.rnd; setBar(true);
@@ -244,5 +259,5 @@ export async function mount(container, ctx) {
   paintCard(); paintQuick(); paintRecent();
   if (presetFolder) next(true);   // "Random from this folder": no panel stop, a link opens straight away
   document.title = 'Random Discover | Linkivo';
-  return () => { disposed = true; clearTimeout(liveT); offLive.forEach((o) => o()); mini.destroy(); if (playLayer) { const l = playLayer; playLayer = null; l.remove(); } stopAuto(); off(); document.removeEventListener('keydown', onKey); wideMq.removeEventListener && wideMq.removeEventListener('change', placeStrip); try { stopPreview && stopPreview(); } catch { /* ignore */ } try { filterSheet && filterSheet.close(); } catch { /* ignore */ } try { optSheet && optSheet.close(); } catch { /* ignore */ } delete document.documentElement.dataset.rnd; setBar(true); };
+  return () => { disposed = true; trail.length = 0; clearTimeout(liveT); offLive.forEach((o) => o()); mini.destroy(); if (playLayer) { const l = playLayer; playLayer = null; l.remove(); } stopAuto(); off(); document.removeEventListener('keydown', onKey); wideMq.removeEventListener && wideMq.removeEventListener('change', placeStrip); try { stopPreview && stopPreview(); } catch { /* ignore */ } try { filterSheet && filterSheet.close(); } catch { /* ignore */ } try { optSheet && optSheet.close(); } catch { /* ignore */ } delete document.documentElement.dataset.rnd; setBar(true); };
 }

@@ -43,8 +43,9 @@ export async function mount(container, ctx) {
   const page = h('div', { class: 'page bin page-enter' }); container.appendChild(page);
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search the Recycle Bin', 'aria-label': 'Search the Recycle Bin', autocomplete: 'off' });
   const sub = h('p', { class: 'page-sub' }), body = h('div', { class: 'fp-body' }), bar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selected items', hidden: true });
-  const emptyBtn = h('button', { type: 'button', class: 'btn btn-sm btn-danger', on: { click: emptyBin } }, icon('trash', { size: 16 }), 'Empty bin');
-  page.append(h('header', { class: 'page-head is-stack' }, h('div', { class: 'lib-headrow' }, h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back to settings', on: { click: () => ctx.router.navigate('/settings') } }, icon('arrow-left', { size: 20 })), h('h1', { class: 'page-title', text: 'Recycle Bin' }), refreshButton(), emptyBtn), sub),
+  const emptyBtn = h('button', { type: 'button', class: 'btn btn-sm btn-danger bin-empty', 'aria-label': 'Empty bin', on: { click: emptyBin } }, icon('trash', { size: 16 }), h('span', { class: 'bin-empty-t', text: 'Empty bin' }));
+  // v2.6.2 (owner): on a small screen the caption used to drop to a row of its own under the arrow; it now sits right under the title, and Empty bin shrinks to an icon
+  page.append(h('header', { class: 'page-head is-stack' }, h('div', { class: 'lib-headrow bin-headrow' }, h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back to settings', on: { click: () => ctx.router.navigate('/settings') } }, icon('arrow-left', { size: 20 })), h('div', { class: 'bin-titles' }, h('h1', { class: 'page-title', text: 'Recycle Bin' }), sub), refreshButton(), emptyBtn)),
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search)), body);
   const unDock = mountDock(bar);
   let vl = null, lastQ = '';
@@ -61,11 +62,16 @@ export async function mount(container, ctx) {
   }
   async function purge(all = false) {
     const { folderIds, linkIds } = all ? { folderIds: st.rows.filter((r) => r.kind === 'folder').map((r) => r.id), linkIds: st.rows.filter((r) => r.kind === 'link').map((r) => r.id) } : pick();
+    return purgeIds(folderIds, linkIds, all);
+  }
+  /** v2.6.2 (owner): every row has its own Delete forever icon; it uses the same confirm and the same work as the bar. */
+  async function purgeIds(folderIds, linkIds, all = false) {
     const n = folderIds.length + linkIds.length; if (!n) return;
     if (!(await confirmDialog({ title: all ? 'Empty the Recycle Bin?' : `Delete ${plural(n, 'item')} forever?`, message: 'This can not be undone.', confirmLabel: 'Delete forever', danger: true }))) return;
     if (folderIds.length) await engine.purgeFolders(folderIds); if (linkIds.length) await engine.purgeLinks(linkIds);
     await logActivity(engine, all ? 'empty-bin' : 'delete', `${n} items deleted forever`); toast(`Deleted ${plural(n, 'item')} forever.`); st.sel.clear(); update();
   }
+  const purgeOne = (r) => purgeIds(r.kind === 'folder' ? [r.id] : [], r.kind === 'link' ? [r.id] : []);
   async function emptyBin() { await purge(true); }
 
   const row = (r) => {
@@ -75,9 +81,10 @@ export async function mount(container, ctx) {
     const toggle = () => { st.sel.has(r.id) ? st.sel.delete(r.id) : st.sel.add(r.id); paintBar(); vl?.refresh(); };
     const face = f ? folderTile(r.rec, 32) : faviconFace(r.rec.host, faviconUrl(r.rec.host));
     return h('div', { class: ['bin-row', 'pk-row', on && 'is-selected'], role: 'listitem', on: { click: toggle } },
-      pickTile({ face, on, selecting: st.sel.size > 0, label: `Select ${r.name}`, onToggle: toggle }),
+      pickTile({ face, on, selecting: false, label: `Select ${r.name}`, onToggle: toggle }),   // v2.6.2 (owner): site icons stay icons while others are ticked; the box shows on hover and on ticked rows only
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: r.name }), h('span', { class: 'lsub', text: f ? `Folder, ${plural(r.n, 'link')}  \u00b7  ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
-      h('span', { class: ['badge', daysLeft(r.del) <= 2 && 'is-warn'], text: `${daysLeft(r.del)} d left` }));
+      h('span', { class: ['badge', daysLeft(r.del) <= 2 && 'is-warn'], text: `${daysLeft(r.del)} d left` }),
+      h('button', { type: 'button', class: 'icon-btn is-sm bin-del', 'aria-label': `Delete ${r.name} forever`, 'data-tip': 'Delete forever', on: { click: (e) => { e.stopPropagation(); purgeOne(r); } } }, icon('trash', { size: 18 })));
   };
   function paintBar() {
     const n = st.sel.size; bar.hidden = n === 0; page.classList.toggle('has-dock', n > 0); if (!n) return;

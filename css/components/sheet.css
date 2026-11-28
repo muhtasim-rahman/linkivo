@@ -1,11 +1,16 @@
 /* Linkivo v2.1.0 - overlays: sheet (mobile) / dialog (wide), popover menu. All register a back layer in JS. */
-.overlay { position: fixed; inset: 0; z-index: var(--z-overlay); background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; animation: lk-fade var(--t-std) var(--ease); }
+.overlay { position: fixed; inset: 0; z-index: var(--z-overlay); background: transparent; display: flex; align-items: flex-end; justify-content: center; animation: lk-fade var(--t-std) var(--ease); }
 .overlay.is-leaving { opacity: 0; transition: opacity 160ms var(--ease); }
+/* v2.6.2 (owner): the dark scrim is its own layer so it fades out WHILE the sheet is dragged down (--scrim-o is set by ui/sheet.js); the sheet itself stays solid */
+.overlay::before { content: ''; position: absolute; inset: 0; background: var(--scrim); opacity: var(--scrim-o, 1); transition: opacity 140ms linear; pointer-events: none; }
+.overlay.is-dragging::before { transition: none; }
 .sheet {
   width: 100%; max-height: min(92dvh, 760px); display: flex; flex-direction: column; background: var(--surface); color: var(--text);
   border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--shadow-float); animation: lk-slide-up var(--t-large) var(--ease);
-  padding-bottom: var(--safe-b); outline: none;
+  padding-bottom: var(--safe-b); outline: none; position: relative; z-index: 1;
 }
+/* v2.6.2 (owner): a phone sheet can be pulled up a little past its maximum height (rubber band) and springs back on release; this filler hides the gap under it */
+@media (max-width: 719px) { .sheet::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 96px; background: var(--surface); } }
 .overlay.is-leaving .sheet { transform: translateY(40px); transition: transform 160ms var(--ease); }
 .sheet-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 8px auto 0; flex: none; }
 .sheet-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4) var(--s2) var(--s5); flex: none; }

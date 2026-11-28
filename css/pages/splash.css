@@ -7,8 +7,8 @@
 @keyframes sp-out { to { opacity: 0; transform: scale(1.03); } }
 
 /* background: a tinted disc grows from the left ring, plus one soft static glow (no animation: a big moving gradient costs frames) */
-.sp-expand { position: absolute; inset: 0; background: var(--bg-tint); clip-path: circle(0 at 50% 50%); will-change: clip-path; }
-.sp-orb { position: absolute; left: 50%; top: 50%; width: min(110vw, 720px); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle, color-mix(in srgb, var(--brand-a) 13%, transparent) 0%, transparent 66%); opacity: 0; }
+.sp-expand { position: absolute; inset: 0; background: var(--bg);   /* v2.6.2 (owner): flat background, no tint disc and no glow */ clip-path: circle(0 at 50% 50%); will-change: clip-path; }
+.sp-orb { position: absolute; left: 50%; top: 50%; width: min(110vw, 720px); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: none; opacity: 0; display: none; }   /* v2.6.2 (owner): the glow is gone for good (kept as a hidden element so splash.js and index.html stay unchanged) */
 /* v2.5.4 (owner): no glow under the logo at the start. It fades in WITH the background disc (splash.js), and is simply there in the finished states (short, still). */
 
 /* boot ring: shown only until the script starts the real animation. It is the same ring-and-ripple idea, so the hand-over is not a jump. */

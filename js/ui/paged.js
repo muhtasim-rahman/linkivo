@@ -4,23 +4,25 @@
  *          The page keeps ALL its rows in memory (they are already local) but only hands the first `limit()` of them to its list; when the person scrolls
  *          near the bottom the limit grows by one page and the page paints again. A small "Show more" button is the fallback (keyboard, no scroll).
  * API: PAGE_SIZE (100)   nextLimit(limit, total, size) -> number   (pure, tested)
- *      createPager({ scroller, size?, onGrow, noun? }) -> { el, limit(), reset(), setTotal(n), setLimit(n), destroy() }
+ *      createPager({ scroller, size?, onGrow, noun?, endText? }) -> { el, limit(), reset(), setTotal(n), setLimit(n), destroy() }
  *        el is the footer to place under the list; it hides itself when everything is shown. onGrow() runs after the limit grew.
+ *        v2.6.3 (owner): with `endText` ("End of list") the footer stays when everything is shown and says so in a muted line, with no button.
  */
 import { h } from '../core/dom.js';
 
 export const PAGE_SIZE = 100;
 export const nextLimit = (limit, total, size = PAGE_SIZE) => Math.min(Math.max(total, 0), limit + size);
 
-export function createPager({ scroller, size = PAGE_SIZE, onGrow, noun = 'items' }) {
+export function createPager({ scroller, size = PAGE_SIZE, onGrow, noun = 'items', endText = '' }) {
   let lim = size, total = 0, raf = 0, dead = false;
   const label = h('span', { class: 'pg-l' });
   const btn = h('button', { type: 'button', class: 'btn btn-quiet btn-sm pg-b', text: 'Show more' });
   const el = h('div', { class: 'pg', role: 'status', hidden: true }, label, btn);
   const grow = () => { if (dead || lim >= total) return; lim = nextLimit(lim, total, size); paint(); onGrow(); };
   function paint() {
-    el.hidden = lim >= total;
-    label.textContent = `Showing ${Math.min(lim, total).toLocaleString()} of ${total.toLocaleString()} ${noun}`;
+    const all = lim >= total, end = all && !!endText && total > 0;
+    el.hidden = all && !end; el.classList.toggle('is-end', end); btn.hidden = end;
+    label.textContent = end ? endText : `Showing ${Math.min(lim, total).toLocaleString()} of ${total.toLocaleString()} ${noun}`;
     schedule();
   }
   // near the bottom (within 700px)? then the next page is added; checked again after every paint until the list is full or the bottom is far away

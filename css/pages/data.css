@@ -128,3 +128,6 @@
 .bin-titles { flex: 1; min-width: 0; display: grid; gap: 2px; padding-top: 2px; } .bin-titles .page-title { margin: 0; } .bin-titles .page-sub { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
 @media (max-width: 599px) { .bin-empty .bin-empty-t { display: none; } .bin-empty { width: 40px; padding: 0; justify-content: center; } }
 .bin-del { flex: none; color: var(--sub); } @media (hover: hover) { .bin-del:hover { color: var(--danger); background: var(--danger-soft); } }
+
+/* v2.6.3: Background jobs toolbar (Clear all) */
+.jobs-toolbar { display: flex; justify-content: flex-end; margin: 0 0 var(--s2); }

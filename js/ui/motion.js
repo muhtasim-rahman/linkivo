@@ -42,9 +42,9 @@ export function staggerIn(nodes, { step = 24, max = 12 } = {}) {
   }
 }
 
-export function flashRow(el, { ms = 2600 } = {}) {
+export function flashRow(el, { ms = 2600 } = {}) {   // v2.6.3: `ms` also sets the length of the animation itself (Show in folder keeps the mark for 5 seconds)
   if (!el) return;
-  el.classList.remove('is-flash'); void el.offsetWidth;
+  el.classList.remove('is-flash'); el.style.setProperty('--flash-ms', `${ms}ms`); void el.offsetWidth;
   el.classList.add('is-flash');
-  setTimeout(() => el.classList.remove('is-flash'), ms);
+  setTimeout(() => { el.classList.remove('is-flash'); el.style.removeProperty('--flash-ms'); }, ms);
 }

@@ -11,13 +11,14 @@
  */
 import { subscribeSession, getSession } from '../../core/session.js';
 import { loadLock, getLock, subscribeLock, isLocked, lockNow, extendSession, verifyPin, resetLock, tryResume, touchSeen, openServerSession, serverSessionAlive } from '../../core/lock.js';   // v2.5.5: tryResume, touchSeen, openServerSession, serverSessionAlive
+import { log } from '../../core/logger.js';
 import { setSensitiveVerifier } from '../../core/sensitive.js';
 import { teardownData, getEngine } from '../../core/app-data.js';
 import { loadFirebase } from '../../core/firebase-loader.js';
 import { createRtdbAdapter } from '../../engine/rtdb-adapter.js';
 import { toast } from '../../ui/toast.js';
 import { closeAllOverlays } from '../../core/overlay-registry.js';
-import { closeVaultLocal } from '../../core/vault.js';
+import { closeVault, closeStaleVaultSession } from '../../core/vault.js';
 import { resetSecurityGate } from '../../core/security-gate.js';
 import { endSplash } from '../splash/splash.js';
 import { showLockScreen } from './lock-screen.js';
@@ -50,28 +51,34 @@ export async function ensureUnlocked(session) {
 }
 
 /** Locks the app right now (the Lock button, the idle timer, leaving the app, another device). Idempotent. */
-export async function lockApp(router, reinit) {
+// v2.6.3 (owner: "it locks by itself after a while although I set 5 minutes"): every lock now says WHY on the lock screen and in the log. A lock on another device ends the one server session of the
+// account, so every device locks at its next keep-alive: that is shown as "Locked from another device or the session ended".
+const when = (s) => (s >= 60 ? `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? '' : 's'}` : `${s} seconds`);
+export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, session: 'Locked from another device or the session ended.', manual: 'Locked.' }[r] || '');
+export async function lockApp(router, reinit, reason = 'manual') {
   const st = getLock(); if (!st.enabled || screen) return;
+  log.info('lock', 'locked', { reason, away: st.away });
   if (st.open) await lockNow();   // (Settings > Lock now already did this; the page and data still have to go)
   resetSecurityGate();   // v2.5.3: the Security popups ask for the PIN again after a lock
-  closeVaultLocal();   // v2.5.2: the vault's memory goes first; lockNow() ends the server sessions
+  // v2.6.3: the vault is closed on the SERVER as well, not only in memory and not only through lockNow() (which can fail offline): a vault session must never outlive the app lock
+  closeVault({ remote: true });   // (closes the memory at once; the server call is not waited for)
   closeAllOverlays();   // v2.5.2 (owner 4): no popup, sheet or menu may stay open, or be reachable behind the lock screen
   router.suspend(); await teardownData();
   const session = getSession();
-  screen = await showLockScreen({ session, router, onUnlocked: async () => { markVerified(); screen = null; await reinit(); } });
+  screen = await showLockScreen({ session, router, reason: lockReasonText(reason, st.away), onUnlocked: async () => { markVerified(); screen = null; closeStaleVaultSession(); await reinit(); } });   // v2.6.3: a vault session left open on the server is ended before the library starts again
 }
 
 export function startLockWatch({ router, reinit }) {
   reinitFn = reinit;
   let lastKeep = Date.now(), busy = false, hiddenAt = 0, awayTimer = null;
-  const lockIt = async () => { if (busy) return; busy = true; try { await lockApp(router, reinit); } finally { busy = false; } };
+  const lockIt = async (reason = 'manual') => { if (busy) return; busy = true; try { await lockApp(router, reinit, reason); } finally { busy = false; } };
   // v2.5.1 (owner): ONE auto-lock rule, `away` seconds (0 = right after the app is left, -1 = never, default 60). It counts only while Linkivo is minimized or another tab is in front.
   // While it is on screen the server session is simply kept alive every minute (its length is the away time plus 5 minutes, set by the Worker).
   const tick = async () => {
     const s = getLock(); if (!s.enabled || !s.open || busy || document.visibilityState === 'hidden') return;
     touchSeen();   // v2.5.5: the time a reload may resume from
     const now = Date.now();
-    if (now - lastKeep >= KEEP_ALIVE_MS) { lastKeep = now; if (!(await extendSession())) await lockIt(); }   // the server session is gone: lock this tab too
+    if (now - lastKeep >= KEEP_ALIVE_MS) { lastKeep = now; if (!(await extendSession())) await lockIt('session'); }   // the server session is gone: lock this tab too
   };
   const timer = setInterval(tick, TICK_MS);
   if (timer && typeof timer === 'object' && timer.unref) timer.unref();   // (tests in Node: this timer must not keep the process alive)
@@ -81,13 +88,13 @@ export function startLockWatch({ router, reinit }) {
     if (document.visibilityState === 'hidden') {
       if (!s.enabled || !s.open || screen) return;
       hiddenAt = Date.now(); touchSeen();
-      if (s.away === 0) lockIt();
-      else if (s.away > 0) { clearAway(); awayTimer = setTimeout(() => { const t = getLock(); if (t.enabled && t.open && t.away > 0) lockIt(); }, s.away * 1000); }   // timers may be slowed down in the background: the check on return below is the safety net
+      if (s.away === 0) lockIt('left');
+      else if (s.away > 0) { clearAway(); awayTimer = setTimeout(() => { const t = getLock(); if (t.enabled && t.open && t.away > 0) lockIt('away'); }, s.away * 1000); }   // timers may be slowed down in the background: the check on return below is the safety net
       return;
     }
     clearAway();
     const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
-    if (s.enabled && s.open && !screen && s.away >= 0 && away >= s.away * 1000 && away > 0) { lockIt(); return; }
+    if (s.enabled && s.open && !screen && s.away >= 0 && away >= s.away * 1000 && away > 0) { lockIt('away'); return; }
     lastKeep = 0; tick(); backOnline();
   };
   document.addEventListener('visibilitychange', onVis);
@@ -109,7 +116,7 @@ export function startLockWatch({ router, reinit }) {
   };
   window.addEventListener('online', backOnline);
   setTimeout(backOnline, 3000);
-  const offLock = subscribeLock((s, prev) => { if (prev && prev.open && !s.open && s.enabled && !screen) lockIt(); });   // lockNow() called from a Settings button
+  const offLock = subscribeLock((s, prev) => { if (prev && prev.open && !s.open && s.enabled && !screen) lockIt('manual'); });   // lockNow() called from a Settings button
   return () => { clearInterval(timer); clearAway(); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); window.removeEventListener('online', backOnline); offLock(); };
 }
 

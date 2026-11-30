@@ -239,3 +239,7 @@ html[data-admin='true'] .pe-prev-chip.admin-chip { display: inline-block; }
 .wl-playic { position: absolute; inset: 0; display: grid; place-items: center; }
 .wl-playic svg { width: 64px; height: 64px; padding: 18px; border-radius: 50%; background: rgba(8, 14, 28, .62); color: #fff; }
 .wl-doc { justify-self: start; font-weight: 600; }
+
+/* ---- v2.6.3 (owner): a long link title with no spaces ends with "..." on one line instead of breaking or pushing the card wider ---- */
+.pf2-card { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.pf2-card-t.is-one { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

@@ -68,7 +68,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const queue = getQueue();
   const parser = createParseClient();
   const st = { tab: files.length ? 'files' : 'paste', text: '', paste: [], files: [], backup: null, q: '', sort: 'order', rows: [], view: [], manual: new Map(), off: new Set(), seq: 0,
-    target: (() => { const ok = (id) => { const f = id && engine.getFolder(id); return f && !f.lk && !f.del ? id : null; }; return ok(fid) || ok(prefs.get('lib.lastFolder', '')) || (engine.listFolders().find((f) => !f.lk) || {}).id || null; })(),   // v2.5.3: never a locked folder
+    target: (() => { const ok = (id) => { const f = id && engine.getFolder(id); return f && !f.del ? id : null; }; return ok(fid) || ok(prefs.get('lib.lastFolder', '')) || (engine.listFolders().find((f) => !f.lk) || {}).id || null; })(),   // v2.6.3 (owner): a locked folder IS allowed while the vault is open (it is only listed then); the fallback stays a normal folder
     opts: { bare: pref(LIB.impBare), dedupe: false,   /* v2.6.2 (owner): the "skip links that are already saved" setting is gone; a link the person ticks is imported even if it is already saved */ clean: pref(LIB.impClean), enrich: pref(LIB.impEnrich), icons: pref(LIB.impIcons) } };
   let startedCb = () => {}, busy = false, destroyed = false, detachChips = () => {};
   const targetName = () => (st.target && engine.getFolder(st.target)?.name) || 'a new folder "Imported links"';
@@ -94,7 +94,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const backup = createBackupPanel({ onChange: () => paintAction() });
 
   // ---- options ------------------------------------------------------------------------------------------------------
-  const folderBtn = h('button', { type: 'button', class: 'btn imp-folder', on: { click: async () => { const f = await openFolderPicker({ engine, noLocked: true, title: 'Import into' }); if (f) { st.target = f; paintOpts(); } } } });
+  const folderBtn = h('button', { type: 'button', class: 'btn imp-folder', on: { click: async () => { const f = await openFolderPicker({ engine, title: 'Import into' }); if (f) { st.target = f; paintOpts(); } } } });
   const sw = (key, label, hint) => h('label', { class: 'imp-sw' }, h('input', { type: 'checkbox', checked: st.opts[key], on: { change: (e) => { st.opts[key] = e.target.checked; if (key === 'bare') reparse(); else rebuild(); } } }), h('span', { class: 'imp-sw-t' }, h('span', { text: label }), hint && h('span', { class: 'help', text: hint })));
   const optsBody = h('div', { class: 'imp-opts-body' });
   const optsBox = compact ? h('details', { class: 'imp-card imp-opts' }, h('summary', { text: 'Options' }), optsBody) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
@@ -211,8 +211,8 @@ export function createImportForm({ engine, router = null, fid = null, files = []
 
   // ---- start ------------------------------------------------------------------------------------------------------
   async function ensureTarget() {
-    if (st.target && engine.getFolder(st.target) && !engine.getFolder(st.target).lk) return st.target;
-    const f = await engine.createFolder({ name: 'Imported links', color: '#2563eb', icon: 'import', order: engine.listFolders().length }); st.target = f.id; return f.id;
+    if (st.target && engine.getFolder(st.target) && !engine.getFolder(st.target).del) return st.target;   // v2.6.3: also a locked folder
+    const f = await engine.createFolder({ name: 'Imported links', color: '', icon: 'import', order: engine.listFolders().length }); st.target = f.id; return f.id;
   }
   async function proceed() {
     if (busy || goBtn.disabled) return;
@@ -222,7 +222,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
       if (st.backup) job = await runRestore({ engine, queue, backup: st.backup.backup, state: backup.state });
       else {
         const picked = st.rows.filter((r) => r.selected && (!st.opts.dedupe || !r.repeat));
-        const fidTarget = await ensureTarget(); prefs.set('lib.lastFolder', fidTarget);
+        const fidTarget = await ensureTarget(); if (!(engine.getFolder(fidTarget) || {}).lk) prefs.set('lib.lastFolder', fidTarget);   // v2.6.3: a locked folder is never remembered on the device
         setPref(LIB.impBare, st.opts.bare); setPref(LIB.impDedupe, st.opts.dedupe); setPref(LIB.impClean, st.opts.clean); setPref(LIB.impEnrich, st.opts.enrich); setPref(LIB.impIcons, st.opts.icons);
         job = await startImport({ queue, engine, items: picked.map((x) => ({ url: x.url, title: x.title || undefined })), fid: fidTarget, options: { dedupe: st.opts.dedupe, cleanTracking: st.opts.clean, enrich: st.opts.enrich, speed: pref(LIB.impSpeed) }, title: `Importing ${plural(picked.length, 'link')}` });
       }

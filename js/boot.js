@@ -126,6 +126,9 @@ export async function boot() {
   setTimeout(loadDefaults, 1500);
   // v2.6.2 (owner): the sensitive-content lists (domains, words) and the shared "not sensitive" whitelist, in the background, at most every 12 hours; the built-in lists work without them
   setTimeout(() => { import('./core/sensitive-lists.js').then((m) => { m.refreshLists(); m.refreshSafe(); }).catch((e) => log.warn('boot', 'sensitive lists failed', e)); }, 4000);
+  // v2.6.3 (owner): the person's own "blur / do not blur this link" choices live in the account: read them once the library is up (a guest keeps them on the device)
+  setTimeout(() => { import('./features/vault/share-notice.js').then((m) => m.resumeShareVaultPrompt()).catch((e) => log.warn('boot', 'share prompt failed', e)); }, 6000);   // v2.6.3: a permission popup that was reloaded away comes back once
+  setTimeout(() => { import('./core/app-data.js').then(async (d) => { const e = d.getEngine && d.getEngine(); if (e && e.uid && e.adapter) { const m = await import('./core/sensitive-reports.js'); await m.loadOverrides({ adapter: e.adapter, uid: e.uid }); } }).catch((e) => log.warn('boot', 'personal sensitive choices failed', e)); }, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - defaultsAt > 30 * 60 * 1000) loadDefaults(); });
   router.on('mounted', () => {
     document.documentElement.dataset.boot = 'ok'; stopWatchdog(); endSplash();

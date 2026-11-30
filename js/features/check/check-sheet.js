@@ -42,7 +42,12 @@ export async function runCheck({ engine, queue, router, ids, title }) {
   openCheckSheet({ engine, queue, router, jobId: job.id });
 }
 
+export const AUTO_CLOSE_S = 5;   // v2.6.3 (owner): seconds the finished popup stays, counted on the Done button
+/** Pure: the text of the Done button while the popup counts down (5 to 1), plain "Done" otherwise. */
+export const doneLabel = (left) => (left > 0 ? `Done (${left})` : 'Done');
+let left = 0;   // (module level only so paint() can draw the first label; one check popup is open at a time)
 export function openCheckSheet({ engine, queue, router, jobId }) {
+  left = 0;
   const body = h('div', { class: 'chk' });
   let sheet = null, off = () => {};
   const job = () => queue.get(jobId);
@@ -72,19 +77,23 @@ export function openCheckSheet({ engine, queue, router, jobId }) {
     else {
       if (dead.length) acts.push(h('button', { type: 'button', class: 'btn btn-danger', on: { click: async () => { if (await confirmDialog({ title: `Delete ${plural(dead.length, 'dead link')}?`, message: 'They move to the Recycle Bin and stay there for 15 days.', confirmLabel: 'Delete', danger: true })) { await bulk.remove(engine, dead.map((l) => l.id)); paint(); } } } }, icon('trash', { size: 16 }), 'Delete dead links'),
         h('button', { type: 'button', class: 'btn', on: { click: async () => { await engine.updateLinks(dead.map((l) => l.id), { dd: null }); paint(); } } }, 'Keep them'));
-      acts.push(h('button', { type: 'button', class: 'btn', on: { click: () => { sheet.close(); runCheck({ engine, queue, router, ids: j.params.ids, title: 'Checking links' }); } } }, icon('refresh', { size: 16 }), 'Check again'), h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => sheet.close() } }, 'Done'));
+      acts.push(h('button', { type: 'button', class: 'btn', on: { click: () => { sheet.close(); runCheck({ engine, queue, router, ids: j.params.ids, title: 'Checking links' }); } } }, icon('refresh', { size: 16 }), 'Check again'), h('button', { type: 'button', class: 'btn btn-primary chk-done', on: { click: () => sheet.close() } }, doneLabel(left)));
     }
     kids.push(h('div', { class: 'chk-foot' }, acts));
     body.replaceChildren(...kids);
   }
 
-  sheet = openSheet({ title: 'Check links', body, actions: [], wide: true, onClose: () => { off(); clearTimeout(autoT); } });
-  // v2.6.2 (owner): a finished check closes itself after 3 seconds. When dead links were found the popup stays, because its buttons (Delete, Keep them) are the next step.
+  sheet = openSheet({ title: 'Check links', body, actions: [], wide: true, onClose: () => { off(); clearInterval(autoT); } });
+  // v2.6.2 (owner): a finished check closes itself. When dead links were found the popup stays, because its buttons (Delete, Keep them) are the next step.
+  // v2.6.3 (owner): it counts 5, 4, 3, 2, 1 on the Done button ("Done (5)"), then closes. Only the button text changes each second, the popup is not redrawn.
   let autoT = 0;
   off = queue.subscribe((j) => {
     if (j.id !== jobId) return;
     paint();
-    if (j.status === 'done' && !autoT && !statsOf(j).deadIds.some((id) => { const l = engine.getLink(id); return l && !l.del && l.dd; })) autoT = setTimeout(() => sheet && sheet.close(), 3000);
+    if (j.status === 'done' && !autoT && !statsOf(j).deadIds.some((id) => { const l = engine.getLink(id); return l && !l.del && l.dd; })) {
+      left = AUTO_CLOSE_S; autoT = setInterval(() => { left -= 1; if (left <= 0) { clearInterval(autoT); if (sheet) sheet.close(); return; } const b = body.querySelector('.chk-done'); if (b) b.textContent = doneLabel(left); }, 1000);
+      const b0 = body.querySelector('.chk-done'); if (b0) b0.textContent = doneLabel(left);
+    }
   });
   paint();
   return sheet;

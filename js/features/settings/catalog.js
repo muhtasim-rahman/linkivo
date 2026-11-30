@@ -61,6 +61,7 @@ export const CATALOG = [
   { id: 'folderView', section: 'library', type: 'seg', key: 'folder.view', label: 'Link layout', desc: 'Links inside a folder as rows or as cards.', default: 'list', options: opt(['list', 'List'], ['grid', 'Grid']), keywords: ['links', 'view', 'cards', 'rows'], since: '2.2.0' },
   // v2.2.2 (owner): "Link order" was removed. Pinned links always stay on top; the order below them is the Sort control of the folder page.
   { id: 'openIn', section: 'library', type: 'seg', key: 'lib.openIn', label: 'Open links in', desc: 'Preview shows the page, video, photo and details inside Linkivo. New tab opens the site itself.', default: 'preview', options: opt(['preview', 'Preview'], ['tab', 'New tab']), keywords: ['preview', 'open', 'new tab', 'click'], since: '2.3.0' },
+  { id: 'gridCols', section: 'library', type: 'seg', key: 'lib.gridCols', label: 'Cards per row on small screens', desc: 'Only for phones with a narrow screen, when links are shown as cards: one wide card or two small ones side by side. Larger screens fit as many cards as they can.', default: '1', options: opt(['1', 'One'], ['2', 'Two']), keywords: ['cards', 'grid', 'columns', 'phone', 'small screen', 'per row'], since: '2.6.3' },
   { id: 'showUrl', section: 'library', type: 'switch', key: 'lib.showUrl', label: 'Show the domain on links', desc: 'The site name under each link title.', default: true, keywords: ['domain', 'host', 'url'], since: '2.2.0' },
   { id: 'showPoints', section: 'library', type: 'switch', key: 'lib.showPoints', label: 'Show points on links', desc: 'The weight Random Discover uses. Useful while you tune it.', default: false, keywords: ['points', 'score', 'random'], admin: true, since: '2.2.0' },
   { id: 'confirmDelete', section: 'library', type: 'switch', key: 'lib.confirmDelete', label: 'Type the name to delete a folder with links', desc: 'Off asks a simple yes or no. Deleted folders stay in the Recycle Bin for 15 days either way.', default: true, keywords: ['delete', 'confirm', 'safety'], since: '2.2.0' },
@@ -109,7 +110,7 @@ export const CATALOG = [
   { id: 'appLock', section: 'security', type: 'custom', custom: 'security', label: 'App lock', keywords: ['pin', 'lock', 'passcode', 'security', 'auto-lock', 'privacy', 'password', 'unlock', 'vault', 'folder lock', 'locked folders', 'hide folders', 'code', 'secret'], since: '2.5.0' },
   { id: 'gateMode', section: 'security', type: 'seg', key: 'lock.gateMode', label: 'PIN gate', desc: 'How the PIN popup for sensitive actions confirms. Automatic checks as soon as the PIN length is reached. The lock screen is not affected.', default: 'auto', options: opt(['auto', 'Automatic'], ['submit', 'Submit button']), keywords: ['pin', 'confirm', 'submit', 'enter', 'gate', 'sensitive', 'security'], since: '2.5.2' },
   // v2.6.1 (owner): the shared master list of page details. Anonymous: no account, no folder, no device is stored with a record (see Privacy). Locked-folder links have their own switch, on by default.
-  { id: 'shareMeta', section: 'security', type: 'switch', key: 'meta.share', label: 'Share page details anonymously', desc: 'Shares page titles and pictures anonymously so links load faster. Off stops it from now on.', default: true, keywords: ['privacy', 'master list', 'shared', 'anonymous', 'metadata', 'details', 'speed'], since: '2.6.1' },
+  { id: 'shareMeta', section: 'security', type: 'switch', onOff: 'share', key: 'meta.share', label: 'Share page details anonymously', desc: 'Shares page titles and pictures anonymously so links load faster. Off stops it from now on.', default: true, keywords: ['privacy', 'master list', 'shared', 'anonymous', 'metadata', 'details', 'speed'], since: '2.6.1' },
   { id: 'shareVault', section: 'security', type: 'switch', needs: { key: 'meta.share', default: true }, key: 'meta.shareVault', label: 'Include locked folders', desc: 'Share page details of locked links too, never the folder or you.', default: true, keywords: ['privacy', 'vault', 'locked', 'folder lock', 'shared', 'anonymous'], since: '2.6.1' },
 
   // ---- Account and sync
@@ -139,7 +140,7 @@ export const CATALOG = [
 export const LAYOUT = {
   appearance: ['theme', 'accent', 'fontSize', 'density', 'reduceMotion', 'splash'],   // v2.6.2 (owner): Show thumbnails and Blur sensitive content moved to Library and links
   behavior: ['sidebarCollapsed', 'pullReload', 'hideBar', 'toastTime', 'clipboard'],
-  library: ['libView', 'libSort', 'folderView', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'confirmDelete'],
+  library: ['libView', 'libSort', 'folderView', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'confirmDelete'],
   search: ['searchRecent', 'searchPages'],
   random: ['rndMode', 'rndAvoid', 'rndSkipDead', 'rndRemember', 'rndMicrolink', 'rndThum'],
   preview: ['pvTab', 'pvRelated', 'pvMicrolink', 'pvThum', 'metaBrowser'],

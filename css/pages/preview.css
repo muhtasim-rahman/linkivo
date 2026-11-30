@@ -138,3 +138,20 @@ html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
 .pv-notsens { display: block; min-height: 44px; margin: var(--s2) 0 0; padding: 0; background: none; border: 0; color: var(--sub); font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .pv-notsens:disabled { opacity: 0.5; cursor: default; }
 @media (hover: hover) { .pv-notsens:hover { color: var(--text); } }
+
+/* ---- v2.6.3: Sensitive content block (Details tab) and the report popup (report-flow.js) ---- */
+.pv-sens { display: grid; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.pv-sens .seg { justify-self: start; max-width: 100%; }
+.rp { display: grid; gap: var(--s3); }
+.rp-lead { margin: 0; font-weight: 620; } .rp-p { margin: 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; }
+.rp-reasons { display: grid; gap: var(--s2); }
+.rp-reason { display: flex; align-items: center; gap: var(--s3); min-height: 48px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); text-align: left; transition: border-color var(--t-micro) var(--ease), background-color var(--t-micro) var(--ease); }
+.rp-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); flex: none; display: grid; place-items: center; transition: border-color var(--t-micro) var(--ease); }
+.rp-reason[aria-checked='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.rp-reason[aria-checked='true'] .rp-dot { border-color: var(--accent); } .rp-reason[aria-checked='true'] .rp-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+@media (hover: hover) { .rp-reason:hover { background: var(--surface-2); } .rp-reason[aria-checked='true']:hover { background: var(--accent-soft); } }
+.rp-msg { resize: vertical; min-height: 80px; }
+.rp-actions { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
+.rp-ok { display: flex; gap: var(--s3); align-items: flex-start; }
+.rp-tick { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+.rp-seg { justify-self: start; max-width: 100%; }

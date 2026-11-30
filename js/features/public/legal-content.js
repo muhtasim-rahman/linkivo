@@ -6,7 +6,13 @@
  * API: LEGAL_UPDATED  CONTACT  PRIVACY -> { title, lead, summary: [..], sections }   TERMS -> { title, lead, summary, sections }
  *      section = { id, h, p?: [text], items?: [text], table?: { head: [..], rows: [[..]] } }
  */
-export const LEGAL_UPDATED = '9 November 2026';
+import APP from '../../core/app-info.js';
+/** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
+ *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
+export const REVIEWED_FOR = '2.6.3';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
+export const LEGAL_UPDATED = fmtDate(APP.buildDate) || '29 November 2026';
 export const CONTACT = 'linkivo.web@gmail.com';
 
 export const PRIVACY = {
@@ -45,6 +51,8 @@ export const PRIVACY = {
         ['Activity log', 'A short record of notable actions such as imports, exports and deletes, and of security events such as a PIN change.', 'On this device; security events are also kept in your account.'],
         ['Recent imports', 'A small record per finished import, restore or title fetch (type, counts, time).', 'Your account (up to the newest 50), and this device.'],
         ['Signed-in devices', 'For each device: its name, browser, operating system, kind, first and last time seen, and the approximate place (city, region, country) and network address (IP) that the server saw.', 'Your account. Only you can see this list.'],
+        ['Reports about a link', 'If you report a link as sensitive, or as not sensitive: the cleaned address of the link, your reason (and the short text if you chose Other), your optional message, the time and your account ID. You can withdraw a report with Undo report, which removes it.', 'Linkivo\'s database. You and the project owner (admin) can read it; other users cannot. Accounts only: a guest\'s choice stays on the device.'],
+        ['Your blur choice for a link', 'Whether you chose to blur, or not to blur, one particular link: a one-way code made from the address, and your choice.', 'Your account, readable only by you. Guests: this device.'],
         ['Lock information', 'Whether the app lock and the locked folders are switched on, the chosen code symbol, and the auto-lock time. Never the PIN or the code.', 'Your account; a copy on the device.'],
         ['Background jobs', 'Jobs that continue on the server when the app is closed (for example fetching titles): the list of link IDs, progress, status and time.', 'Your account; finished jobs are removed automatically two days later.'],
         ['Deleted-account record', 'If you delete your account: your account ID and email address, the deletion time, the day it will be removed for good, and a small summary of what the account held (shown to you before you confirm).', 'Firebase, until the account is purged.']] } },
@@ -58,8 +66,17 @@ export const PRIVACY = {
       'By default a reload does not ask for the PIN again while the Auto lock time has not passed. To allow that, the key of the stored copy is kept on this device in a form that can be used but never read out, together with the time you last used the app; it is deleted when the app locks, when the PIN or the lock changes, and when you log out. Turn on "Ask for the PIN on every reload" in Settings > Security > App lock to keep the key in memory only.',
       'So that the PIN also works without internet, a signed-in device keeps a check value derived from your PIN (not the PIN). It lets someone who copies the stored data test PIN guesses offline, which the encrypted copy already allows. Without internet only the data on this device opens; locked folders do not. When the internet is back, the PIN is asked once more to open the server session.',
       'Locked folders live under their own path in the database that needs a separate server session. They lock again when the app locks; where the app lock is off on a device they lock on a reload and after 15 minutes without use. While they are locked they are not in memory, in the stored copy on the device, in search, in exports or in the history list. Opening a link from a locked folder is listed in History only while the folders stay unlocked, in memory, and is gone when they lock again.',
+      'The app lock has one server session for your account. Locking on one device (the Lock now button, or its Auto lock time) ends that session, so your other devices lock at their next check. The lock screen says why it locked.',
       'A guest\'s PIN is checked on the device only, so a guest who forgets it has to erase the device data.',
       'Honest limit: Linkivo protects you against other people and other apps, not against the person who operates the database. The project owner has technical access to the project in the Firebase console, as any project owner has. Linkivo has no screen where one person can read another person\'s links.'] },
+
+    { id: 'shared-details', h: 'Sharing page details anonymously', p: [
+      'To load links faster for everyone, the page details Linkivo finds for a link (title, description, tags, pictures, and a mark if the page says it is adult or violent) are kept once in a shared list. This is anonymous: a record holds no account, no folder, no device and not even the link address. It is found with a one-way code made from the address, so only a person who already has that exact link can look it up. Nobody can browse the list.',
+      'Links with a password, token or key in the address, and private document sites, are never shared.'],
+      items: [
+        'Settings > Security > "Share page details anonymously" turns sharing off completely, from then on. Linkivo asks once more before it is turned off, because sharing helps everyone and does not expose your links.',
+        '"Include locked folders" decides whether page details of links in locked folders are shared too, never the folder, its name or you. When it is off, Linkivo asks again each time folder lock is set up or its code is changed, and you can allow or refuse.',
+        'Details that were already shared can not be taken back, because they are not linked to you.'] },
 
     { id: 'services', h: 'Other services Linkivo talks to', p: [
       'Linkivo has no server of its own besides one Cloudflare Worker. To show information about a link it uses the services below. A service receives only what is listed in the last column, and it can see the network address of whoever makes the request.'],

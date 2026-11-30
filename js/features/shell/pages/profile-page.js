@@ -11,6 +11,7 @@
 import { flagsOf } from '../../../core/sensitive-lists.js';   // v2.6.2
 import { h } from '../../../core/dom.js';
 import { icon } from '../../../ui/icons.js';
+import { flashIcon } from '../../library/link-actions.js';   // v2.6.3
 import { toast } from '../../../ui/toast.js';
 import { getSession } from '../../../core/session.js';
 import { maskEmail } from '../../../core/mask.js';
@@ -112,6 +113,7 @@ export async function mount(container, ctx) {
   }
 
   // ---- sliders (Favourites, Recently opened) --------------------------------------------------------------------------------------------
+  // v2.6.3 (owner): in card() below, a long address with no spaces stays on ONE line and ends with an ellipsis (class is-one)
   async function card(e, sub, mySeq) {
     const live = engine && engine.getLink(e.lid), meta = thumbsOn() && engine && live ? await engine.peekLinkMeta(e.lid) : null;
     if (mySeq !== token) return null;
@@ -120,7 +122,7 @@ export async function mount(container, ctx) {
     const pic = h('span', { class: ['pf2-pic', !thumbsOn() && 'is-icon'], 'data-sx': flagsOf({ url: e.url, host: e.host, title: e.title, ...(live || {}) }) || null }, h('span', { class: 'pf2-pic-fav' }, e.host ? h('img', { src: faviconUrl(e.host), alt: '', width: '28', height: '28', loading: 'lazy', referrerpolicy: 'no-referrer', on: { error: (ev) => ev.target.remove() } }) : icon('globe', { size: 24 })));
     const tryNext = () => { const src = sources.shift(); if (!src) return; const im = h('img', { class: 'pf2-thumb', src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); im.addEventListener('error', () => { im.remove(); tryNext(); }, { once: true }); if (src.includes('/mshots/v1/')) im.addEventListener('load', () => { if (im.naturalWidth !== SHOT_W) { im.remove(); tryNext(); } }, { once: true }); pic.prepend(im); };
     tryNext();
-    return h(live ? 'a' : 'div', { class: ['pf2-card', !live && 'is-gone'], role: 'listitem', href: live ? `/link/${encodeURIComponent(e.lid)}` : null }, pic, h('span', { class: 'pf2-card-t', text: e.title || e.host || e.url }), h('span', { class: 'pf2-card-u', text: sub }));
+    return h(live ? 'a' : 'div', { class: ['pf2-card', !live && 'is-gone'], role: 'listitem', href: live ? `/link/${encodeURIComponent(e.lid)}` : null }, pic, h('span', { class: ['pf2-card-t', !/\s/.test(String(e.title || e.host || e.url).trim()) && 'is-one'], text: e.title || e.host || e.url }), h('span', { class: 'pf2-card-u', text: sub }));
   }
   /** A titled slider with See all and two scroll buttons (owner). `items` = [{ entry, sub }]. */
   function sliderSection({ id, title, href, items, empty }) {
@@ -149,9 +151,10 @@ export async function mount(container, ctx) {
 
   // ---- shortcuts, data, share -----------------------------------------------------------------------------------------------------------
   const tile = (ic, label, onClick, href) => h(href ? 'a' : 'button', { class: 'pf2-tile', href, type: href ? null : 'button', on: href ? {} : { click: onClick } }, h('span', { class: 'pf2-tile-ic' }, icon(ic, { size: 22 })), h('span', { class: 'pf2-tile-l', text: label }));
-  const tiles = [tile('history', 'History', null, '/profile/history'), tile('clock', 'Activity', null, '/profile/activity'), tile('points', 'Stats', null, '/profile/stats'), tile('random', 'Random', null, '/random'), tile('search', 'Search', null, '/search'), tile('import', 'Import', null, '/import'),
+  // v2.6.3 (owner): two more Explore cards: Library (the folders) and Documentation
+  const tiles = [tile('library', 'Library', null, '/library'), tile('history', 'History', null, '/profile/history'), tile('clock', 'Activity', null, '/profile/activity'), tile('points', 'Stats', null, '/profile/stats'), tile('random', 'Random', null, '/random'), tile('search', 'Search', null, '/search'), tile('import', 'Import', null, '/import'),
     tile('download', 'Export', () => import('../../export/export-sheet.js').then((m) => m.openExport({ engine }))),   // v2.4.3 (owner): the export popup opens right here
-    tile('trash', 'Recycle Bin', null, '/settings/recycle-bin'), ...(guest ? [] : [tile('users', 'Switch', () => import('../switch-account.js').then((m) => m.openSwitchAccount(ctx.router)))]), tile('settings', 'Settings', null, '/settings')];
+    tile('trash', 'Recycle Bin', null, '/settings/recycle-bin'), ...(guest ? [] : [tile('users', 'Switch', () => import('../switch-account.js').then((m) => m.openSwitchAccount(ctx.router)))]), tile('book', 'Documentation', null, '/docs'), tile('settings', 'Settings', null, '/settings')];
   const dataBox = h('section', { class: 'pf2-sec', 'aria-labelledby': 'pf2-data-h' });
   function paintData() {
     const st = engine ? engine.status() : null;
@@ -164,7 +167,7 @@ export async function mount(container, ctx) {
   async function shareApp() {
     const data = { title: 'Linkivo', text: 'Linkivo keeps all my links in one fast, private place.', url: APP_URL };
     try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(APP_URL); toast('Link copied.'); } catch { toast(APP_URL); }
+    try { await navigator.clipboard.writeText(APP_URL); flashIcon(shareCard.querySelector('.pf2-share-btn')); } catch { toast(APP_URL); }   // v2.6.3 (owner): no "Link copied" toast, the share icon turns into a tick
   }
   // v2.4.4 (owner): the whole card is the button (Enter and Space work too); on phones the visible button is just the icon, at the right. A link texture sits behind.
   const shareCard = h('div', { class: 'pf2-share', role: 'button', tabindex: '0', 'aria-label': 'Share Linkivo', on: { click: shareApp, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shareApp(); } } } },

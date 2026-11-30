@@ -5,7 +5,7 @@
  * v2.2.1: the selection bar is a dock (always fixed at the bottom), keyboard shortcuts (Ctrl+A, Esc, Delete, R, / and ?), a refresh icon on wide screens.
  * Page module: mount(container, ctx) -> unmount
  */
-import { pickTile, faviconFace } from '../../ui/pick-tile.js';
+import { pickTile, faviconFace, syncPick } from '../../ui/pick-tile.js';
 import { selBarContent } from '../../ui/sel-bar.js';   // v2.2.2
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -78,21 +78,22 @@ export async function mount(container, ctx) {
     if (r.head) return h('div', { class: 'bin-head', role: 'presentation', text: r.head });
     const on = st.sel.has(r.id), f = r.kind === 'folder';
     // v2.4.2 (owner): the picture of a row becomes the check box on hover (ui/pick-tile.js), like the folder lists; a click anywhere on the row toggles it
-    const toggle = () => { st.sel.has(r.id) ? st.sel.delete(r.id) : st.sel.add(r.id); paintBar(); vl?.refresh(); };
+    const toggle = () => { st.sel.has(r.id) ? st.sel.delete(r.id) : st.sel.add(r.id); paintBar(); patchSel(); };   // v2.6.3: patched in place, no blink
     const face = f ? folderTile(r.rec, 32) : faviconFace(r.rec.host, faviconUrl(r.rec.host));
-    return h('div', { class: ['bin-row', 'pk-row', on && 'is-selected'], role: 'listitem', on: { click: toggle } },
+    return h('div', { class: ['bin-row', 'pk-row', on && 'is-selected'], role: 'listitem', 'data-id': r.id, on: { click: toggle } },
       pickTile({ face, on, selecting: false, label: `Select ${r.name}`, onToggle: toggle }),   // v2.6.2 (owner): site icons stay icons while others are ticked; the box shows on hover and on ticked rows only
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: r.name }), h('span', { class: 'lsub', text: f ? `Folder, ${plural(r.n, 'link')}  \u00b7  ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
       h('span', { class: ['badge', daysLeft(r.del) <= 2 && 'is-warn'], text: `${daysLeft(r.del)} d left` }),
       h('button', { type: 'button', class: 'icon-btn is-sm bin-del', 'aria-label': `Delete ${r.name} forever`, 'data-tip': 'Delete forever', on: { click: (e) => { e.stopPropagation(); purgeOne(r); } } }, icon('trash', { size: 18 })));
   };
+  function patchSel() { if (!vl) return; for (const row of vl.el.querySelectorAll('.bin-row')) { const on = st.sel.has(row.dataset.id); row.classList.toggle('is-selected', on); syncPick(row.querySelector('.pk'), { on, selecting: false }); } }
   function paintBar() {
     const n = st.sel.size; bar.hidden = n === 0; page.classList.toggle('has-dock', n > 0); if (!n) return;
     const pickable = st.rows.filter((r) => r.kind), allOn = pickable.length > 0 && pickable.length === st.sel.size;
     // v2.2.2: icon based like the folder page (ui/sel-bar.js): count pill in the corner, select all as an icon, Restore and Delete forever as icons
     bar.replaceChildren(...selBarContent({
-      count: n, allOn, closeLabel: 'Clear selection', onClose: () => { st.sel.clear(); paintBar(); vl?.refresh(); },
-      onAll: () => { st.sel = new Set(allOn ? [] : pickable.map((r) => r.id)); paintBar(); vl?.refresh(); },
+      count: n, allOn, closeLabel: 'Clear selection', onClose: () => { st.sel.clear(); paintBar(); patchSel(); },
+      onAll: () => { st.sel = new Set(allOn ? [] : pickable.map((r) => r.id)); paintBar(); patchSel(); },
       actions: [{ icon: 'restore', label: 'Restore', onClick: restore }, { icon: 'trash', label: 'Delete forever', danger: true, onClick: () => purge(false) }]
     }));
   }
@@ -111,8 +112,8 @@ export async function mount(container, ctx) {
   }
   // ---- keyboard (v2.2.1) ----
   const keys = [
-    { keys: 'mod+a', desc: 'Select everything', run: () => { st.sel = new Set(st.rows.filter((r) => r.kind).map((r) => r.id)); paintBar(); vl?.refresh(); } },
-    { keys: 'escape', desc: 'Clear the selection', run: () => { st.sel.clear(); paintBar(); vl?.refresh(); } },
+    { keys: 'mod+a', desc: 'Select everything', run: () => { st.sel = new Set(st.rows.filter((r) => r.kind).map((r) => r.id)); paintBar(); patchSel(); } },
+    { keys: 'escape', desc: 'Clear the selection', run: () => { st.sel.clear(); paintBar(); patchSel(); } },
     { keys: 'delete', desc: 'Delete the selected items forever', run: () => { if (st.sel.size) purge(false); } },
     { keys: 'r', desc: 'Restore the selected items', run: () => { if (st.sel.size) restore(); } },
     { keys: 'backspace', desc: 'Back to Settings', run: () => ctx.router.navigate('/settings') },

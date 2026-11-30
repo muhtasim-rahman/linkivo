@@ -26,7 +26,7 @@ import { mountDock } from '../../ui/dock.js';
 import { selBarContent } from '../../ui/sel-bar.js';
 import { faviconUrl, safeHref } from '../library/folder-style.js';
 import { createPager } from '../../ui/paged.js';
-import { pickTile } from '../../ui/pick-tile.js';
+import { syncPick, pickTile } from '../../ui/pick-tile.js';
 import { refreshButton } from '../../ui/refresh-button.js';
 import { createThumb } from '../../ui/thumb.js';
 import { copyText } from '../library/link-actions.js';
@@ -97,7 +97,7 @@ export async function mount(container, ctx) {
     return openMenu(anchor, [
       live && { label: 'Open preview', icon: 'eye', onSelect: () => router.navigate(`/link/${encodeURIComponent(e.lid)}`) },
       { label: 'Open in new tab', icon: 'external', onSelect: () => { const href = safeHref(e.url); if (href !== '#') window.open(href, '_blank', 'noopener,noreferrer'); } },
-      { label: 'Copy URL', icon: 'copy', onSelect: () => copyText(e.url, 'Link copied.') },
+      { label: 'Copy URL', icon: 'copy', tick: 'Copied', onSelect: () => copyText(e.url) },
       { separator: true },
       { label: 'Remove from history', icon: 'trash', danger: true, onSelect: () => hist.remove([e.id]).then(() => toast('Removed from history.')).catch(() => toast('Could not remove it.', { type: 'error' })) }
     ].filter(Boolean));
@@ -105,7 +105,7 @@ export async function mount(container, ctx) {
   function item(e) {
     const l = engine.getLink(e.lid), live = l && !l.del, s = SRC[e.src] || SRC.preview;
     const on = st.selected.has(e.id);
-    const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); } paint(); };
+    const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); } patchSelection(); paintBar(); };   // v2.6.3: patched in place, no rebuild
     const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host), fl: flagsOf({ url: e.url, host: e.host, title: e.title }) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
     const more = h('button', { type: 'button', class: 'btn-icon hs-more', 'aria-label': `Options for ${e.title || e.host || 'entry'}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
     more.addEventListener('click', (ev) => { ev.stopPropagation(); more._m = menuFor(e, more); });
@@ -118,17 +118,28 @@ export async function mount(container, ctx) {
       if (st.selecting) { ev.preventDefault(); toggle(); return; }
       if (!live) { ev.preventDefault(); const href = safeHref(e.url); if (href !== '#') window.open(href, '_blank', 'noopener,noreferrer'); }
     });
-    return h('li', { class: ['hs-item', 'pk-row', on && 'is-on'] }, main, st.selecting ? null : more);
+    more.hidden = st.selecting;   // v2.6.3: hidden, not removed, so a selection change does not rebuild the row
+    return h('li', { class: ['hs-item', 'pk-row', on && 'is-on'], 'data-id': e.id }, main, more);
   }
 
   function paintBar() {
     bar.hidden = !st.selecting; if (!st.selecting) return;
     const all = rows(), allOn = all.length > 0 && all.every((e) => st.selected.has(e.id));
     bar.replaceChildren(...selBarContent({ count: st.selected.size, allOn, closeLabel: 'Done selecting', onClose: () => setSelecting(false),
-      onAll: () => { st.selected = new Set(allOn ? [] : all.map((e) => e.id)); paint(); },
+      onAll: () => { st.selected = new Set(allOn ? [] : all.map((e) => e.id)); patchSelection(); paintBar(); },
       actions: [{ icon: 'trash', label: 'Remove', danger: true, onClick: async () => { const ids = [...st.selected]; if (!ids.length) return; try { await hist.remove(ids); st.selected.clear(); toast(`Removed ${plural(ids.length, 'entry', 'entries')}.`); } catch { toast('Could not remove them.', { type: 'error' }); } } }] }));
   }
-  function setSelecting(on) { st.selecting = on; if (!on) st.selected.clear(); selBtn.setAttribute('aria-pressed', String(on)); paint(); }
+  function setSelecting(on) { st.selecting = on; if (!on) st.selected.clear(); selBtn.setAttribute('aria-pressed', String(on)); patchSelection(); paintBar(); }
+  /** v2.6.3 (owner): ticking one entry made every other row blink (the whole list was rebuilt). Now the rows on screen are patched. */
+  function patchSelection() {
+    for (const li of list.querySelectorAll('.hs-item')) {
+      const on = st.selected.has(li.dataset.id);
+      li.classList.toggle('is-on', on); syncPick(li.querySelector('.pk'), { on, selecting: st.selecting });
+      const main = li.querySelector('.hs-main'), more = li.querySelector('.hs-more');
+      if (main) { if (st.selecting) main.setAttribute('data-native', ''); else main.removeAttribute('data-native'); }
+      if (more) more.hidden = st.selecting;
+    }
+  }
 
   const paintClear = () => { clearBtn.disabled = hist.list().length === 0; };   // v2.5.7: replaces the summary card
   async function clearAll() {

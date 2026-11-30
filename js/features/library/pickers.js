@@ -9,7 +9,7 @@ import { h } from '../../core/dom.js';
 import { icon, FOLDER_ICONS } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
-import { FOLDER_COLORS, DEFAULT_COLOR, folderTile, colorOf } from './folder-style.js';
+import { FOLDER_COLORS, DEFAULT_COLOR, ACCENT_COLOR, folderTile, colorOf, followsAccent } from './folder-style.js';
 import { plural } from '../../core/format.js';
 
 export function openTextPrompt({ title, label = '', value = '', placeholder = '', confirmLabel = 'Save', multiline = false, maxLength = 300, help = '' }) {
@@ -27,15 +27,15 @@ export function openTextPrompt({ title, label = '', value = '', placeholder = ''
 export function openFolderForm({ engine, folder = null }) {
   return new Promise((resolve) => {
     let saved = null;
-    const state = { name: folder ? folder.name : '', color: folder ? colorOf(folder) : DEFAULT_COLOR, icon: folder ? folder.icon || 'folder' : 'folder' };
+    const state = { name: folder ? folder.name : '', color: folder ? (followsAccent(folder) ? DEFAULT_COLOR : folder.color) : DEFAULT_COLOR, icon: folder ? folder.icon || 'folder' : 'folder' };   // v2.6.3: color '' = the accent color
     const preview = h('div', { class: 'ff-preview' });
     const name = h('input', { class: 'input', value: state.name, maxlength: '80', placeholder: 'Folder name', 'aria-label': 'Folder name', autocomplete: 'off' });
-    const colors = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Folder color' }, FOLDER_COLORS.map(([hex, label]) => h('button', { type: 'button', class: 'swatch', role: 'radio', style: { '--c': hex }, 'aria-label': label, 'data-tip': label, 'data-v': hex, on: { click: () => { state.color = hex; sync(); } } })));
+    const colors = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Folder color' }, [['', 'Accent (follows your accent color)'], ...FOLDER_COLORS].map(([hex, label]) => h('button', { type: 'button', class: 'swatch', role: 'radio', style: { '--c': hex || ACCENT_COLOR }, 'aria-label': label, 'data-tip': label, 'data-v': hex, on: { click: () => { state.color = hex; sync(); } } })));   // v2.6.3 (owner): the FIRST color is the accent and the default
     const icons = h('div', { class: 'ff-icons', role: 'radiogroup', 'aria-label': 'Folder icon' }, FOLDER_ICONS.map((n) => h('button', { type: 'button', class: 'ff-icon', role: 'radio', 'aria-label': n, 'data-v': n, on: { click: () => { state.icon = n; sync(); } } }, icon(n, { size: 20 }))));
     function sync() {
       preview.replaceChildren(folderTile({ color: state.color, icon: state.icon }, 44), h('span', { class: 'ff-name', text: name.value.trim() || 'Folder name' }));
       for (const b of colors.children) b.setAttribute('aria-checked', String(b.dataset.v === state.color));
-      for (const b of icons.children) { b.setAttribute('aria-checked', String(b.dataset.v === state.icon)); b.style.setProperty('--fc', state.color); }
+      for (const b of icons.children) { b.setAttribute('aria-checked', String(b.dataset.v === state.icon)); b.style.setProperty('--fc', state.color || ACCENT_COLOR); }
     }
     name.addEventListener('input', sync);
     async function save() {

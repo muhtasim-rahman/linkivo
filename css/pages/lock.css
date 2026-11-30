@@ -44,3 +44,20 @@
 
 /* v2.6.2: the Start over button under the confirm pad */
 .pf-back { display: block; margin: var(--s2) auto 0; }
+
+/* ---- v2.6.3 (owner): the lock screen on a phone uses the whole width. The keys are wide rounded keys that stretch edge to edge (they were small circles with big gaps on the sides), the heading stays
+   at the top and the keypad sits low where the thumb is. Popups that carry a keypad (PIN gates) keep the compact circles. ---- */
+.lock-why { margin: -2px 0 0; color: var(--sub); font-size: var(--fs-xs); }
+@media (max-width: 640px) {
+  .lock { align-items: stretch; padding-left: var(--s3); padding-right: var(--s3); }
+  .lock-card { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100%; align-content: space-between; gap: var(--s4); }
+  .lock .pin { gap: var(--s4); }
+  .lock .pin-dots { gap: 18px; } .lock .pin-dot { width: 16px; height: 16px; }
+  .lock .pin-grid { width: 100%; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .lock .pin-key { width: 100%; height: clamp(60px, 10.5vh, 86px); border-radius: 22px; font-size: 28px; }
+  .lock .pin-key svg { width: 26px; height: 26px; }
+  .lock-links { margin-top: 0; padding-bottom: var(--s2); }
+}
+
+/* v2.6.3: while the app behind is being put back after a correct PIN, the lock screen stays and does not take presses */
+.lock.is-opening { pointer-events: none; }

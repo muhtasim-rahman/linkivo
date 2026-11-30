@@ -67,7 +67,7 @@ body.pub { height: auto; min-height: 100%; overflow: visible; overscroll-behavio
 .pub-path-tx b { font-weight: 700; } .pub-path-tx span { color: var(--sub); font-size: var(--fs-sm); }
 .pub-path-go { flex: none; color: var(--sub); transition: transform .2s var(--ease), color .2s; }
 @media (hover: hover) { .pub-path-list a:hover .pub-path-go { transform: translateX(4px); color: var(--accent-text); } }
-@media (min-width: 560px) { .pub-path-ic { display: block; } }
+/* ! v2.6.3 (owner): the step list showed a number AND an icon side by side and looked crowded. The numbered rail is the marker now; the icon stays in the markup (hidden) and in the "Start here" tiles. (old: @media (min-width: 560px) { .pub-path-ic { display: block; } }) */
 .pub-also { display: grid; gap: var(--s3); margin-top: var(--s8); }
 .pub-also a { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: 18px; border: 1px dashed var(--line-strong); color: var(--text); }
 @media (hover: hover) { .pub-also a:hover { text-decoration: none; border-style: solid; border-color: var(--accent); } }

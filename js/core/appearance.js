@@ -13,6 +13,11 @@ import { prefs } from './local-prefs.js';
 export const KEYS = Object.freeze({ theme: 'ui.theme', accent: 'ui.accent', fontSize: 'ui.fontSize', density: 'ui.density', motion: 'ui.reduceMotion', splash: 'ui.splash', transitions: 'ui.pageTransitions' });
 export const ACCENTS = Object.freeze({ blue: '#3b82f6', emerald: '#10b981', violet: '#8b5cf6', rose: '#f43f5e', amber: '#f59e0b', slate: '#64748b' });
 const BAR = { light: '#eef2f8', dark: '#060d1a' };
+// v2.6.3 (owner): every accent except the primary one (blue) sits on neutral surfaces (css/core/tokens.css), so the browser bar color follows. Keep this
+// pair equal to --bg of the neutral tone there. (To make the primary accent neutral too, change PRIMARY_ACCENT to '' here and drop :not([data-accent='blue']) in tokens.css.)
+const PRIMARY_ACCENT = 'blue';
+const BAR_NEUTRAL = { light: '#f5f5f6', dark: '#09090b' };
+const barFor = (theme) => (prefs.get(KEYS.accent, 'blue') === PRIMARY_ACCENT ? BAR : BAR_NEUTRAL)[theme];
 const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 
 export function resolvedTheme() {
@@ -24,8 +29,8 @@ export function resolvedTheme() {
 function setThemeColor(theme, system) {
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   metas.forEach((m, i) => {
-    if (system) { m.setAttribute('content', i === 0 ? BAR.light : BAR.dark); m.setAttribute('media', i === 0 ? '(prefers-color-scheme: light)' : '(prefers-color-scheme: dark)'); }
-    else { m.setAttribute('content', BAR[theme]); m.removeAttribute('media'); }
+    if (system) { m.setAttribute('content', i === 0 ? barFor('light') : barFor('dark')); m.setAttribute('media', i === 0 ? '(prefers-color-scheme: light)' : '(prefers-color-scheme: dark)'); }
+    else { m.setAttribute('content', barFor(theme)); m.removeAttribute('media'); }
   });
 }
 

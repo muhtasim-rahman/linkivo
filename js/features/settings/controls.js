@@ -56,7 +56,7 @@ export function renderControl(entry) {
     // v2.6.2 (owner): `needs: { key, default }` = this switch depends on a parent switch. While the parent is OFF this one shows OFF and can not be pressed, but its own stored value
     // is left alone, so turning the parent back on brings it back exactly as it was.
     const locked = () => !!entry.needs && !prefs.get(entry.needs.key, entry.needs.default);
-    const flip = () => { if (locked()) return; const next = !get(); prefs.set(entry.key, next); sync(); if (next && entry.onOn === 'clipboard') askClipboard(); };
+    const flip = () => { if (locked()) return; const next = !get(); prefs.set(entry.key, next); sync(); if (next && entry.onOn === 'clipboard') askClipboard(); if (!next && entry.onOff === 'share') import('../vault/share-notice.js').then((m) => m.askKeepSharing()).then(() => sync()).catch(() => {}); };   // v2.6.3: turning sharing off asks once more, recommending to keep it on
     // the switch button stops its click here: the row below handles every other tap, so one tap never flips twice
     const sw = h('button', { type: 'button', class: 'switch-hit', role: 'switch', 'aria-label': entry.label, on: { click: (e) => { e.stopPropagation(); flip(); } } }, h('span', { class: 'switch' }));
     const shownOn = () => (locked() ? false : !!get());

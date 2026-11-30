@@ -9,6 +9,8 @@
  * Reports: "Not a sensitive URL" is applied at once for the person (saved on this device). For an account it is also counted in `sensitiveReports/<key>` (one vote per person, enforced by the
  *          database rules). When 5 different people reported the same address, any of them can add it to the shared whitelist `sensitiveSafe/<key>` (the rules check the count), and from then on
  *          nobody sees it blurred. A few reports alone change nothing for others.
+ * v2.6.3 (owner): a PERSONAL choice per address comes first: "Blur for me" always blurs it (flag 'a'), "Do not blur" never does. It is kept by core/sensitive-reports.js (account, or the device
+ *          for guests) in the same local key `sensitive.over`, which this file only reads.
  * API: parseEntries(raw) -> { a: string[], v: string[] }      buildMatcher({ domains, words }) -> { hostFlags(host), textFlags(text) }      sensKey(url) -> string (short hash of the cleaned address)
  *      flagsOf(link) -> '' | 'a' | 'v' | 'av'      isSensitiveLink(link) -> boolean      markSafeLocal(link)      isSafeLocal(link)      refreshLists({ fetchFn?, force? }) -> Promise<{ ok, domains, words }>
  *      refreshSafe({ fetchFn?, force? }) -> Promise<{ ok, count }>      reportNotSensitive({ link, adapter?, uid? }) -> Promise<{ local: true, sent: boolean, shared: boolean }>
@@ -87,8 +89,10 @@ export function markSafeLocal(link) {
 const urlWords = (url) => { try { const u = new URL(url); return decodeURIComponent(`${u.hostname} ${u.pathname}`).replace(/[-_./+=&?%]+/g, ' '); } catch { return ''; } };
 
 /** The sensitive kinds of one link: 'a' (adult), 'v' (violence), both, or ''. Cheap (one hash, two regex tests). A link marked safe is always ''. */
+const overrideOf = (link) => { const k = link && sensKey(link.url); const v = k && (prefs.get('sensitive.over', {}) || {})[k]; return v === 'b' || v === 's' ? v : ''; };
 export function flagsOf(link) {
   if (!link || typeof link !== 'object') return '';
+  const ov = overrideOf(link); if (ov === 's') return ''; if (ov === 'b') return 'a';   // v2.6.3: the person's own choice beats every list
   if (isSafeLocal(link)) return '';
   const m = get();
   let f = String(link.fl || '').replace(/[^av]/g, '');

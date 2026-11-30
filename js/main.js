@@ -12,6 +12,8 @@ import { installInputGuards } from './core/input-guards.js';
 import { initTooltips } from './ui/tooltip.js';
 import { initImageMenu } from './ui/image-menu.js';
 import { initKeyboardSafe } from './core/keyboard-safe.js';
+import { startAutoMotion } from './ui/auto-motion.js';   // v2.6.3: no hard cuts: unhidden elements fade in, <details> animates
+import { startFloatScroll } from './ui/float-scroll.js';   // v2.6.3: thin floating scrollbar on mouse screens
 
 installGlobalHandlers();
 applyCachedDefaults();   // v2.5.6: must come before applyAppearance (the default theme / accent / text size are read there)
@@ -24,6 +26,8 @@ installInputGuards();
 initTooltips();
 initImageMenu();
 initKeyboardSafe();
+startFloatScroll();
+startAutoMotion();
 import('./boot.js').then((m) => m.boot()).catch((e) => {
   log.error('boot', 'the app could not start', e);
   const fail = document.getElementById('splash-fail');

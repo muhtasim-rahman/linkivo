@@ -54,7 +54,7 @@ export async function startImport({ queue, engine, items, fid, options = {}, upd
   const t = engine.now();
   const prepared = items.map((i) => ({ ...i, id: i.id || newId(t), url: clean ? cleanTracking(i.url) : i.url, tags: i.tags || options.tags || undefined }));
   const job = await queue.enqueue({
-    type: 'import', title, chip: true,
+    type: 'import', title, chip: true, volatile: !!(engine.getFolder(fid) && engine.getFolder(fid).lk),   // v2.6.3: a locked target never leaves the address list on the device
     params: { items: prepared, updates, fid, imp, dedupe: options.dedupe !== false, perItemFolder: !!options.perItemFolder, folderIds: [...new Set([fid, ...folderIds])], enrich: options.enrich !== false, speed: options.speed || 'normal', kind: options.kind || 'links' }
   });
   return job;
@@ -173,6 +173,9 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
     // v2.6.0: second, patient pass for the weak ones. The free services (Jina: 20 a minute) answer more when asked slowly, and a site that
     // was busy a minute ago often answers now. One pause, then twelve links at a time, waiting for each service's minute window.
     if (!job.pass2Done && job.weak.length) {
+      // v2.6.3 (owner: the chip said 100% for a long time): the first pass is over, so the NEXT part has its own live progress: a spinning ring while it waits, then "second try" with its own count
+      const weakTotal = job.weak.length;
+      ctx.progress({ done: 0, total: 0, phase: `Trying ${weakTotal} again` });
       const pause = (ms) => (engine.sleep ? engine.sleep(ms) : new Promise((res) => setTimeout(res, ms)));   // tests inject a sleep that returns at once
       for (let w = 0; w < 20 && !job.pass2At; w++) { if (ctx.shouldStop()) return; await pause(1000); }
       job.pass2At = job.pass2At || engine.now();
@@ -182,6 +185,7 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
         const group = job.weak.slice(i, i + PASS2_GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
         try { if (group.length) left.push(...await apply(group, await fetchGroup(group, { patient: true }))); } catch (e) { log.warn('enrich', 'second pass failed for a group', e); }
         job.at2 = i + PASS2_GROUP;
+        ctx.progress({ done: Math.min(job.at2, weakTotal), total: weakTotal, phase: 'Second try' });
       }
       job.weak = left; job.pass2Done = true;
     }

@@ -37,6 +37,8 @@ import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relate
 import { buildPanel } from './preview-tabs.js';
 import { ensureMeta, fetchStatus } from './preview-meta.js';   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
 import { setInRandom } from './preview-ctx.js';
+import { fullscreenPlan, canFullscreen, requestFull, exitFull } from './preview-fullscreen.js';   // v2.6.3
+import { installState } from '../../core/install.js';
 import { neighbours } from './preview-queue.js';   // v2.6.0
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { shotQuota, isAdminView } from '../../core/admin.js';
@@ -115,6 +117,9 @@ export async function mount(container, ctx) {
   };
   document.addEventListener('keydown', onKey);
   const fsBtn = h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Fullscreen', 'data-tip': 'Fullscreen', on: { click: toggleFull } }, icon('expand', { size: 20 }));
+  // v2.6.3 (owner): no Fullscreen button in the installed phone app; a phone's browser gets REAL fullscreen (not CSS); a browser without element fullscreen (iPhone Safari) has no button
+  const fsPlan = fullscreenPlan({ touch: mq('(pointer: coarse)').matches, standalone: !!(installState.get() || {}).standalone, supported: canFullscreen() });
+  fsBtn.hidden = !fsPlan.show;
   function paintHead() {
     const l = link(); if (!l) return;
     const fav = h('span', { class: 'pv-fav', 'aria-hidden': 'true' }, h('span', { class: 'lfav-l', text: (l.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
@@ -148,8 +153,15 @@ export async function mount(container, ctx) {
         const DROP = new Set(['Pin to top', 'Unpin', 'Move to folder', 'Copy to folder']), block = items.find((it) => /Random$/.test(it.label));
         // v2.6.2 (owner): blocking the link that is open in Random moves on to the next random link
         if (block && emb.onBlocked && block.label === 'Block from Random') { const orig = block.onSelect; block.onSelect = async () => { await orig(); const x = link(); if (x && x.bl) emb.onBlocked(); }; }
-        const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}`) } : null;
+        const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`) } : null;   // v2.6.3 (owner): the folder scrolls to this link and marks it for 5 seconds
         items = [...(block ? [block, { separator: true }] : []), ...items.filter((it) => it !== block && !DROP.has(it.label)), ...(where ? [{ separator: true }, where] : [])];
+      } else {
+        // v2.6.3 (owner): the normal Preview has \"Show in its folder\" too (it matters when the link was opened from Search, History or a shared address)
+        const l1 = link();
+        if (l1 && l1.fid && engine.getFolder(l1.fid)) {
+          const at = items.findIndex((it) => it.label === 'Move to folder');
+          items.splice(at < 0 ? items.length : at, 0, { label: 'Show in its folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`) });
+        }
       }
       if (!wide) items.unshift({ label: 'Refresh data', icon: 'refresh', onSelect: () => load(true) }, { separator: true });
       more._m = openMenu(more, tidy([...items, { separator: true }, ...svc]));
@@ -157,7 +169,7 @@ export async function mount(container, ctx) {
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
     // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
     bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), stepper,
-      b('copy', 'Copy link', () => copyText(l.url, 'Link copied.')),
+      b('copy', 'Copy link', (e) => copyText(l.url, e.currentTarget)),   // v2.6.3: the icon turns into a tick, no toast
       b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('refresh', 'Refresh data', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
@@ -207,9 +219,8 @@ export async function mount(container, ctx) {
     full = !full;
     root.classList.toggle('is-full', full);
     document.documentElement.toggleAttribute('data-pv-full', full);
-    const touch = mq('(pointer: coarse)').matches, de = document.documentElement;
-    if (full && !touch && de.requestFullscreen) de.requestFullscreen().catch(() => {});
-    else if (!full && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    // v2.6.3: always the browser's real fullscreen where it exists (a phone's browser too); the CSS `is-full` above only steps the app's own bars aside
+    if (full && fsPlan.real) requestFull(); else if (!full) exitFull();
     fsBtn.replaceChildren(icon(full ? 'close' : 'expand', { size: 20 })); fsBtn.setAttribute('aria-label', full ? 'Exit fullscreen' : 'Fullscreen'); fsBtn.setAttribute('data-tip', full ? 'Exit fullscreen' : 'Fullscreen');
     fsBtn.classList.toggle('pv-fs-close', full);
   }

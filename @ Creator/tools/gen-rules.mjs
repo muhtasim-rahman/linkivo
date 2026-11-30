@@ -76,6 +76,8 @@ export function buildRules() {
             '.read': GATE,
             $key: { '.write': GATE, '.validate': "$key.matches(/^[a-zA-Z0-9_-]{1,40}$/) && ((newData.isString() && newData.val().length <= 200) || newData.isNumber() || newData.isBoolean())" }
           },
+          // v2.6.3 (owner): per-address choice "blur / do not blur this link FOR ME" lives in the account: sens/<key> = 'b' (blur) | 's' (show). The key is the same short hash as the reports.
+          sens: { '.read': `${OWN} && ${ACTIVE}`, $key: { '.write': `${OWN} && ${ACTIVE}`, '.validate': "$key.matches(/^[a-z0-9]{6,16}$/) && (newData.val() === 'b' || newData.val() === 's')" } },
           // v2.2.2: Recent imports follow the account (not part of the library, so the app lock gate is not needed) and the signed-in devices list.
           importLog: { '.read': `${OWN} && ${ACTIVE}`, $iid: recordRule(IMPORT_LOG, `${OWN} && ${ACTIVE}`) },
           devices: { '.read': `${OWN} && ${ACTIVE}`, $did: recordRule(DEVICE, `${OWN} && ${ACTIVE}`) },
@@ -118,11 +120,33 @@ export function buildRules() {
           '.validate': '$key.matches(/^[a-z0-9]{6,16}$/)',
           '.read': "auth != null && root.child('admins').child(auth.uid).val() === true",
           // the counter: allowed for a person who has NOT voted yet; the validate makes it go up by exactly 1 AND demands that the same write also records this person's vote (newData.parent())
-          n: { '.read': 'auth != null', '.write': "auth != null && root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === null",
-               '.validate': "newData.isNumber() && newData.val() === (root.child('sensitiveReports').child($key).child('n').val() === null ? 0 : root.child('sensitiveReports').child($key).child('n').val()) + 1 && newData.parent().child('by').child(auth.uid).val() === true" },
-          by: { $uid: { '.write': "auth != null && auth.uid === $uid && root.child('sensitiveReports').child($key).child('by').child($uid).val() === null", '.validate': 'newData.val() === true' } }
+          // v2.6.3 (owner: "Undo report"): the vote can be WITHDRAWN. The counter then goes down by exactly 1 together with removing this person's own vote. Nobody else's vote can be touched.
+          n: { '.read': 'auth != null', '.write': "auth != null && (root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === null || root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === true)",
+               '.validate': "newData.isNumber() && ((newData.val() === (root.child('sensitiveReports').child($key).child('n').val() === null ? 0 : root.child('sensitiveReports').child($key).child('n').val()) + 1 && root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === null && newData.parent().child('by').child(auth.uid).val() === true) || (newData.val() === root.child('sensitiveReports').child($key).child('n').val() - 1 && root.child('sensitiveReports').child($key).child('by').child(auth.uid).val() === true && !newData.parent().child('by').child(auth.uid).exists()))" },
+          by: { $uid: { '.write': "auth != null && auth.uid === $uid && (root.child('sensitiveReports').child($key).child('by').child($uid).val() === null || !newData.exists())", '.validate': 'newData.val() === true' } }   // create once, or withdraw; never rewrite
         }
-      }
+      },
+      // v2.6.3 (owner): every report, "sensitive" or "not sensitive", is also kept as ONE record per person and address, ready for an admin panel: sensitiveFeedback/<key>/<uid> =
+      // { t: 's' | 'n', c: reason, o?: text for "other", m?: message, u: cleaned address, ts }. A person writes, changes and removes ONLY their own record (that is "Undo report") and reads it;
+      // admins read everything. Nothing here changes what anybody sees: the shared whitelist above is still the only thing that reaches other people.
+      sensitiveFeedback: {
+        '.read': "auth != null && root.child('admins').child(auth.uid).val() === true",
+        $key: {
+          '.validate': '$key.matches(/^[a-z0-9]{6,16}$/)',
+          $uid: {
+            '.read': "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
+            '.write': 'auth != null && auth.uid === $uid',
+            '.validate': "newData.hasChildren(['t', 'c', 'u', 'ts'])",
+            t: { '.validate': "newData.val() === 's' || newData.val() === 'n'" },
+            c: { '.validate': 'newData.isString() && newData.val().matches(/^[a-z]{1,12}$/)' },
+            o: { '.validate': 'newData.isString() && newData.val().length <= 40' },
+            m: { '.validate': 'newData.isString() && newData.val().length <= 300' },
+            u: { '.validate': 'newData.isString() && newData.val().length <= 300' },
+            ts: { '.validate': 'newData.isNumber()' },
+            $other: { '.validate': false }
+          }
+        }
+      },
     }
   };
 }

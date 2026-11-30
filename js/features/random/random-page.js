@@ -17,6 +17,7 @@
  */
 import { lockButton } from '../../ui/lock-button.js';
 import { h } from '../../core/dom.js';
+import { motionOk } from '../../ui/motion.js';   // v2.6.3
 import { icon } from '../../ui/icons.js';
 import { prefs } from '../../core/local-prefs.js';
 import { loadCss } from '../../core/css-loader.js';
@@ -65,7 +66,8 @@ export async function mount(container, ctx) {
   const strip = h('div', { class: 'rnd-strip', hidden: true, role: 'status' });
   // v2.4.4 (owner): wherever text or buttons change, the new content eases in (a short fade and rise) instead of cutting. The three boxes restart the animation on each repaint.
   const restart = (box) => { box.classList.remove('rnd-swap'); void box.offsetWidth; box.classList.add('rnd-swap'); };
-  for (const box of [hubCard, recent, strip]) { const orig = box.replaceChildren.bind(box); box.replaceChildren = (...n) => { orig(...n); restart(box); }; }
+  // v2.6.3: the bottom strip is NOT in this list any more: it used to fade and rise again at every new link (and every automatic next), which is the glitch the owner saw
+  for (const box of [hubCard, recent]) { const orig = box.replaceChildren.bind(box); box.replaceChildren = (...n) => { orig(...n); restart(box); }; }
   let autoSig = '';
   // v2.5.6 (owner): on phones a thin version of the card sticks to the top once the big card has scrolled away (it leaves again when you scroll back up)
   const mini = createMiniCard({ scroller: container, card: hubCard, hub, onGo: () => next(true), trigger: () => hubCard.querySelector('.rnd-go') });   // v2.5.7: shows once the big Surprise button is above the top edge
@@ -164,12 +166,11 @@ export async function mount(container, ctx) {
     if (!playLayer) playLayer = pushLayer(() => { playLayer = null; if (cameFrom) leaveToFolder(); else showHub(); });   // v2.6.0: started from a folder = Back returns to that folder
     const m = await import('../preview/preview-page.js');
     if (disposed) return;
-    const cur = engine.getLink(lid), href = cur && /^https?:\/\//i.test(cur.url || '') ? cur.url : null;
     const fab = h('div', { class: 'rnd-fab', role: 'group', 'aria-label': 'Random controls' },
       h('button', { type: 'button', class: 'rnd-fab-b rnd-fab-prev', 'aria-label': 'Previous random link', 'data-tip': 'Previous random link', disabled: trail.length ? null : '', on: { click: () => previous() } }, icon('chevron-left', { size: 20 })),
       h('button', { type: 'button', class: 'rnd-fab-go', 'aria-label': 'Open a new random link', 'data-tip': 'New random link (N)', on: { click: () => next() } }, icon('random', { size: 20 }), h('span', { class: 'rnd-fab-l', text: 'Random' })),
       h('span', { class: 'rnd-fab-sep', 'aria-hidden': 'true' }),
-      href && h('a', { class: 'rnd-fab-b rnd-fab-open', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 20 })),   // v2.6.2 (owner)
+      // ! Removed in v2.6.3 (owner): the floating Random group has no "Open in new tab" any more (the Preview action bar still has it).
       h('button', { type: 'button', class: 'rnd-fab-b', 'aria-label': 'Filters', 'data-tip': 'Filters', on: { click: openFilters } }, icon('filter', { size: 20 })),
       h('button', { type: 'button', class: 'rnd-fab-b', 'aria-label': 'Random options', 'data-tip': 'Random options', on: { click: openOptions } }, icon('settings', { size: 20 })));
     // v2.5.0 (owner): deleting the link that is open in Random does not close the preview: the next random link opens (onGone). Only when nothing is left does it return to the hub.
@@ -217,10 +218,12 @@ export async function mount(container, ctx) {
   }
 
   // ---- strip: session count and the countdown ---------------------------------------------------------------------------------------------
+  const seenText = h('span'), seenWrap = h('span', { class: 'rnd-s-n' }, icon('random', { size: 16 }), seenText);
   function paintStrip() {
     const n = pool();
     const left = Math.max(0, n - [...seen].filter((id) => engine.getLink(id)).length);
-    strip.replaceChildren(h('span', { class: 'rnd-s-n' }, icon('random', { size: 16 }), h('span', { text: `${seen.size} seen \u00b7 ${left.toLocaleString()} left` })), h('span', { class: 'rnd-s-auto', id: 'rnd-auto' }));
+    seenText.textContent = `${seen.size} seen \u00b7 ${left.toLocaleString()} left`;
+    if (strip.firstChild !== seenWrap) strip.replaceChildren(seenWrap, autoUi.root);   // v2.6.3: built once; only the count changes
     paintAuto();
   }
   /** Seconds for the automatic next link: the person's Stop wins, then a number chosen this time, then the option (default 15). */
@@ -241,13 +244,23 @@ export async function mount(container, ctx) {
   function resumeAuto() { if (!timer || !paused) return; paused = false; paintAuto(); }
   function userStop() { sessionAuto = 'off'; stopAuto(); }       // Stop: no more automatic links this time (Start brings it back)
   function userStart() { sessionAuto = Number(prefs.get('random.auto', '15')) > 0 ? null : 15; startAuto(); }
+  /** v2.6.3 (owner: the countdown and its buttons glitched while the bar animated). The countdown part is built ONCE and only its text changes each second; the buttons are the same
+   *  elements all the time (they were rebuilt every second, so a press could land on a button that was just replaced). A change of state (off, running, paused) swaps the icon and fades once. */
+  const autoUi = (() => {
+    const time = h('span', { class: 'rnd-s-time' }), off = h('span', { class: 'rnd-s-off', text: 'Auto next off' });
+    const main = h('button', { type: 'button', class: 'rnd-ab', on: { click: () => { if (!timer) userStart(); else if (paused) resumeAuto(); else pauseAuto(); } } });
+    const stopB = h('button', { type: 'button', class: 'rnd-ab rnd-ab-stop', 'aria-label': 'Stop automatic next link', 'data-tip': 'Stop automatic next link', on: { click: () => userStop() } }, icon('stop', { size: 18 }));
+    return { root: h('span', { class: 'rnd-s-auto', id: 'rnd-auto' }, off, time, main, stopB), time, main, state: '' };
+  })();
   function paintAuto() {
-    const el = strip.querySelector('#rnd-auto'); if (!el) return;
-    const btn = (ic, label, fn) => h('button', { type: 'button', class: 'rnd-ab', 'aria-label': label, 'data-tip': label, on: { click: fn } }, icon(ic, { size: 18 }));
-    const sig = !timer ? 'off' : paused ? 'paused' : 'run', changed = sig !== autoSig; autoSig = sig;   // the countdown ticks without animating; a state change eases in
-    if (!timer) { el.replaceChildren(h('span', { class: 'rnd-s-off', text: 'Auto next off' }), btn('play', 'Start automatic next link', userStart)); if (changed) restart(el); return; }
-    el.replaceChildren(h('span', { class: 'rnd-s-time', text: paused ? `Paused at ${auto}s` : `Next in ${auto}s` }), paused ? btn('play', 'Resume', resumeAuto) : btn('pause', 'Pause', pauseAuto), btn('stop', 'Stop automatic next link', userStop));
-    if (changed) restart(el);
+    const u = autoUi, sig = !timer ? 'off' : paused ? 'paused' : 'run', changed = sig !== u.state;
+    u.root.dataset.state = sig;
+    if (sig !== 'off') u.time.textContent = sig === 'paused' ? `Paused at ${auto}s` : `Next in ${auto}s`;
+    if (!changed) return;
+    u.state = sig; autoSig = sig;
+    const [ic, label] = sig === 'off' ? ['play', 'Start automatic next link'] : sig === 'paused' ? ['play', 'Resume'] : ['pause', 'Pause'];
+    u.main.replaceChildren(icon(ic, { size: 18 })); u.main.setAttribute('aria-label', label); u.main.setAttribute('data-tip', label);
+    if (u.root.animate && motionOk()) u.root.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 170, easing: 'ease-out' });
   }
   // a touch inside the preview means the person is reading: the countdown pauses (Resume continues it, Stop ends it)
   stage.addEventListener('pointerdown', () => { if (timer && !paused) pauseAuto(); });

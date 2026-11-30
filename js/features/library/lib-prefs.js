@@ -6,13 +6,13 @@
 import { prefs } from '../../core/local-prefs.js';
 
 export const LIB = {
-  view: 'lib.view', sort: 'lib.sort', fview: 'folder.view', fsort: 'folder.sort', showUrl: 'lib.showUrl', showPoints: 'lib.showPoints', showAdded: 'lib.showAdded',
+  view: 'lib.view', gridCols: 'lib.gridCols', sort: 'lib.sort', fview: 'folder.view', fsort: 'folder.sort', showUrl: 'lib.showUrl', showPoints: 'lib.showPoints', showAdded: 'lib.showAdded',
   confirmDelete: 'lib.confirmDelete', clipboard: 'lib.clipboard',
   impBare: 'import.bare', impDedupe: 'import.dedupe', impClean: 'import.clean', impEnrich: 'import.enrich', impSpeed: 'import.speed', impReview: 'import.review', impIcons: 'import.skipIcons', keepAwake: 'import.keepAwake',
   exportFormat: 'export.format', exportOpts: 'export.opts'
 };
 export const DEFAULTS = {
-  [LIB.view]: 'grid', [LIB.sort]: 'manual', [LIB.fview]: 'list', [LIB.fsort]: 'new', [LIB.showUrl]: true, [LIB.showPoints]: false, [LIB.showAdded]: true,
+  [LIB.view]: 'grid', [LIB.gridCols]: '1', [LIB.sort]: 'manual', [LIB.fview]: 'list', [LIB.fsort]: 'new', [LIB.showUrl]: true, [LIB.showPoints]: false, [LIB.showAdded]: true,
   [LIB.confirmDelete]: true, [LIB.clipboard]: true,
   [LIB.impBare]: false, [LIB.impDedupe]: false, /* v2.6.2: always off (the setting was removed) */ [LIB.impClean]: false, [LIB.impEnrich]: true, [LIB.impSpeed]: 'normal', [LIB.impReview]: true, [LIB.impIcons]: true, [LIB.keepAwake]: true,
   [LIB.exportFormat]: 'linkivo', [LIB.exportOpts]: {}

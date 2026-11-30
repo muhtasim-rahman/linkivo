@@ -49,7 +49,7 @@ test('privacy and terms: detailed, real, and every outside service the code talk
   for (const w of ['firebase', 'cloudflare', 'favicon', 'youtube', 'fonts', 'pepper', '15 days', 'recycle bin', 'analytics', 'cookies', 'ip']) assert.ok(priv.includes(w), 'privacy mentions ' + w);
   for (const w of ['free', 'backup', 'as it is', 'delete your account', 'privacy page']) assert.ok(terms.includes(w), 'terms mention ' + w);
   assert.ok(!priv.includes('we never'), 'no absolute promises that the code cannot prove');
-  const html = read('privacy.html'); assert.ok(html.includes('pub-table') && html.includes('In short') && html.includes('Last updated 9 November 2026'));
+  const html = read('privacy.html'); assert.ok(html.includes('pub-table') && html.includes('In short') && /Last updated \d{1,2} [A-Z][a-z]+ 2026/.test(html));
 });
 
 test('public paths: Documentation, Privacy and Terms are never routed inside the app; a link to them opens a new tab', async () => {

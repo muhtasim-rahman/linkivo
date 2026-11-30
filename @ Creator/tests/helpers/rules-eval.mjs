@@ -20,7 +20,7 @@ const cache = new Map();
 function compile(expr, names) {
   const key = names.join(',') + '|' + expr;
   if (!cache.has(key)) {
-    const js = expr.replace(/\$([a-zA-Z]+)\.matches\(/g, '__matches($$$1, ');
+    const js = expr.replace(/\$([a-zA-Z]+)\.matches\(/g, '__matches($$$1, ').replace(/newData\.val\(\)\.matches\(/g, '__matches(newData.val(), ');   // v2.6.3: also newData.val().matches(/re/)
     cache.set(key, new Function('auth', 'root', 'now', 'newData', '__matches', ...names, `return (${js});`));
   }
   return cache.get(key);
@@ -31,6 +31,7 @@ function node(value, parentValue = null) {
     parent: () => node(parentValue),   // v2.6.2: newData.parent() (the new state of the parent node, merged)
     child: (p) => node(getAt(value, String(p).split('/'))),
     val: () => SAFE(value),
+    exists: () => value !== null && value !== undefined,   // v2.6.3
     isString: () => typeof value === 'string',
     isNumber: () => typeof value === 'number',
     isBoolean: () => typeof value === 'boolean',
@@ -56,14 +57,17 @@ export function createRulesEngine(rulesJson) {
     return null;
   }
 
-  function accessAllowed(kind, parts, ctx) {
+  // v2.6.3: `.write` expressions see `newData` too, like the real engine (the value the node will have after the write; null when it is removed). Before, newData was null there, so a rule
+  // such as "may be removed, never rewritten" (!newData.exists()) could not be tested. `newRoot` is the merged tree after the write(s); reads pass nothing.
+  function accessAllowed(kind, parts, ctx, newRoot) {
     let rule = rules, vars = {};
-    if (evalExpr(rule[kind] ?? false, { ...ctx, vars }, null)) return true;
-    for (const p of parts) {
-      const c = childRule(rule, p, vars);
+    const at = (n) => (newRoot === undefined ? null : getAt(newRoot, parts.slice(0, n))), parentAt = (n) => (newRoot === undefined || n < 1 ? null : getAt(newRoot, parts.slice(0, n - 1)));
+    if (evalExpr(rule[kind] ?? false, { ...ctx, vars }, at(0), null)) return true;
+    for (let i = 0; i < parts.length; i++) {
+      const c = childRule(rule, parts[i], vars);
       if (!c) return false;
       rule = c.rule; vars = c.vars;
-      if (evalExpr(rule[kind] ?? false, { ...ctx, vars }, null)) return true;
+      if (evalExpr(rule[kind] ?? false, { ...ctx, vars }, at(i + 1), parentAt(i + 1))) return true;
     }
     return false;
   }
@@ -102,8 +106,9 @@ export function createRulesEngine(rulesJson) {
     write(path, value, { auth = null, data = {}, now = Date.now() } = {}) {
       const parts = path.split('/').filter(Boolean);
       const ctx = { auth, root: data, now };
-      if (!accessAllowed('.write', parts, ctx)) return false;
-      return value === null ? true : validatePath(parts, setAt(ctx.root, parts, value), ctx);
+      const merged = setAt(ctx.root, parts, value);
+      if (!accessAllowed('.write', parts, ctx, merged)) return false;
+      return value === null ? true : validatePath(parts, merged, ctx);
     },
     /** multi-path update(): every path must be allowed (all-or-nothing, like RTDB) */
     update(updates, { auth = null, data = {}, now = Date.now() } = {}) {
@@ -112,7 +117,7 @@ export function createRulesEngine(rulesJson) {
       const ctx = { auth, root: data, now }; let newRoot = data;
       const list = Object.entries(updates).map(([p, v]) => [p.split('/').filter(Boolean), v]);
       for (const [parts, v] of list) newRoot = setAt(newRoot, parts, v);
-      return list.every(([parts, v]) => accessAllowed('.write', parts, ctx) && (v === null ? true : validatePath(parts, newRoot, ctx)));
+      return list.every(([parts, v]) => accessAllowed('.write', parts, ctx, newRoot) && (v === null ? true : validatePath(parts, newRoot, ctx)));
     }
   };
 }

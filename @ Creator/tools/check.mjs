@@ -110,6 +110,17 @@ const infoFile = path.join(root, 'js/core/app-info.js');
 if (fs.existsSync(infoFile)) {
   const m = read(infoFile).match(/version:\s*'([^']+)'/);
   if (!m || m[1] !== app.version) err(`VERSION mismatch: js/core/app-info.js=${m ? m[1] : '?'} app.json=${app.version}`);
+  const d = read(infoFile).match(/buildDate:\s*'([^']+)'/);   // v2.6.3: the Privacy and Terms date comes from here
+  if (!d || d[1] !== app.buildDate) err(`DATE mismatch: js/core/app-info.js buildDate=${d ? d[1] : '?'} app.json=${app.buildDate}`);
+}
+// ---- 5b2. v2.6.3 (owner: Documentation, Privacy and Terms must follow the website): each release must re-read them -------------------
+// legal-content.js and docs-content.js carry REVIEWED_FOR = the release whose changes were checked against the text. A release that did not touch them cannot be delivered by accident.
+for (const f of ['js/features/public/legal-content.js', 'js/features/docs/docs-content.js']) {
+  const fp = path.join(root, f);
+  if (!fs.existsSync(fp)) continue;
+  const m = read(fp).match(/REVIEWED_FOR\s*=\s*'([^']+)'/);
+  if (!m) err(`DOCS ${f} has no REVIEWED_FOR = 'x.y.z' line (add it: the release whose changes were checked against this text)`);
+  else if (m[1] !== app.version) err(`DOCS ${f} REVIEWED_FOR=${m[1]} but app.json is ${app.version}: re-read it against this release's changes (new, changed and removed features), update the text, then set REVIEWED_FOR`);
 }
 // ---- 5c. Worker and Apps Script: one version stamp, one saved copy per version (v2.6.1, owner rule) ------------------------------
 // The newest code is ALWAYS also saved as worker/history/worker-vX.Y.Z.js and apps-script/history/Code-vX.Y.Z.gs (same text as the main file), so every release can be restored.

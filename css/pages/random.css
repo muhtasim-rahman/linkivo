@@ -199,3 +199,7 @@ html[data-rnd] .rnd-head { display: none; }
 .rnd-fab-b:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
 .rnd-fab a.rnd-fab-b { text-decoration: none; }
 @media (max-width: 420px) { .rnd-fab-l { display: none; } .rnd-fab-go { padding: 0 12px; } .rnd-fab { right: var(--s2); } }
+
+/* v2.6.3: the countdown part of the bottom strip is one persistent element (random-page.js autoUi); which parts show depends on its state */
+.rnd-s-auto[data-state='off'] .rnd-s-time, .rnd-s-auto[data-state='off'] .rnd-ab-stop { display: none; }
+.rnd-s-auto[data-state='run'] .rnd-s-off, .rnd-s-auto[data-state='paused'] .rnd-s-off { display: none; }

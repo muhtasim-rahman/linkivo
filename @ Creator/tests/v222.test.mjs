@@ -147,7 +147,7 @@ test('selection bar: icon buttons, a corner count, select all state, disabled ac
 });
 test('link menu: groups are separated by rules, not headings', async () => {
   const { linkMenuItems } = await imp('js/features/library/link-actions.js'); const items = linkMenuItems({ engine: { now: () => 1, getFolder: () => ({ id: 'f', name: 'F' }), listFolders: () => [] }, link: { id: 'l', url: 'https://a.test', fid: 'f', ts: 1, up: 1 } });
-  assert.equal(items.filter((i) => i.heading).length, 0); assert.equal(items.filter((i) => i.separator).length, 3);
+  assert.equal(items.filter((i) => i.heading).length, 0); assert.equal(items.filter((i) => i.separator).length, 4);   // v2.6.3: Points is the first group
 });
 
 // ---------------------------------------------------------------- settings

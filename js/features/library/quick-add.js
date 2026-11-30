@@ -3,7 +3,9 @@
  * Purpose: save one link fast. Accepts a pasted address or a bare domain, warns when the link is already saved (and where), remembers the last
  *          folder, and starts a metadata fetch for the new link. With the "clipboard link detection" setting on, a link found in the clipboard when
  *          the sheet opens is filled in (the browser may ask for permission; a refusal is ignored).
- * API: openQuickAdd({ engine, queue?, fid? }) -> Promise<link|null>
+ * v2.6.3 (owner): a LOCKED folder can be the target while the vault is open (it is only listed then); the sheet has an "Add multiple links at once" link that opens Import with this folder;
+ *          the details fetch always starts (it used to obey the Import option "Fetch titles after importing" and did nothing when that was off).
+ * API: openQuickAdd({ engine, queue?, fid?, router? }) -> Promise<link|null>
  */
 import { h } from '../../core/dom.js';
 import { openSheet } from '../../ui/sheet.js';
@@ -13,18 +15,20 @@ import { extractLinks } from '../../core/extract.js';
 import { prefs } from '../../core/local-prefs.js';
 import { openFolderPicker, openFolderForm } from './pickers.js';
 import { pref, LIB } from './lib-prefs.js';
+import { log } from '../../core/logger.js';
 
 const LAST = 'lib.lastFolder';
 
-export function openQuickAdd({ engine, queue = null, fid = null }) {
+export function openQuickAdd({ engine, queue = null, fid = null, router = null }) {
   return new Promise((resolve) => {
     let saved = null;
-    const plain = (id) => { const f = id && engine.getFolder(id); return f && !f.lk && !f.del ? id : null; };   // v2.5.3: never a locked folder
-    let target = plain(fid) || plain(prefs.get(LAST, '')) || (engine.listFolders().find((f) => !f.lk) || {}).id || null;
+    const plain = (id) => { const f = id && engine.getFolder(id); return f && !f.del ? id : null; };   // v2.6.3: a locked folder is fine (it exists in memory only while the vault is open)
+    const ordinary = (id) => { const f = id && engine.getFolder(id); return f && !f.lk && !f.del ? id : null; };   // the folder remembered from last time is never a locked one
+    let target = plain(fid) || ordinary(prefs.get(LAST, '')) || (engine.listFolders().find((f) => !f.lk) || {}).id || null;
     const url = h('input', { class: 'input', type: 'text', inputmode: 'url', placeholder: 'Paste a link or type a domain', 'aria-label': 'Link', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
     const title = h('input', { class: 'input', type: 'text', placeholder: 'Title (optional, fetched for you)', 'aria-label': 'Title', maxlength: '300', autocomplete: 'off' });
     const note = h('p', { class: 'help', role: 'status' });
-    const folderBtn = h('button', { type: 'button', class: 'btn btn-ghost qa-folder', on: { click: async () => { const f = await openFolderPicker({ engine, noLocked: true, title: 'Save to' }); if (f) { target = f; paint(); } } } });
+    const folderBtn = h('button', { type: 'button', class: 'btn btn-ghost qa-folder', on: { click: async () => { const f = await openFolderPicker({ engine, title: 'Save to' }); if (f) { target = f; paint(); } } } });
     const hit = () => extractLinks(url.value.trim(), { bare: true })[0] || null;
 
     function paint() {
@@ -46,8 +50,9 @@ export function openQuickAdd({ engine, queue = null, fid = null }) {
         if (!target) { const f = await openFolderForm({ engine }); if (!f) return; target = f.id; }
         const r = await engine.addLinks([{ url: l.url, title: title.value.trim() || l.title, tEdit: title.value.trim() ? true : undefined }], { fid: target, dedupe: true });
         if (!r.added.length) { toast(r.skipped ? 'This link is already saved.' : 'This address can not be saved.', { type: 'error' }); return; }
-        saved = r.added[0]; prefs.set(LAST, target);
-        if (queue && pref(LIB.impEnrich) && !title.value.trim()) queue.enqueue({ type: 'enrich', title: 'Fetching title', params: { ids: [saved.id] }, chip: false }).catch(() => {});
+        saved = r.added[0]; if (ordinary(target)) prefs.set(LAST, target);
+        // v2.6.3 (owner: links added from the folder page got no details): always fetch, with the floating progress; the typed title (tEdit) is never replaced by the fetch
+        if (queue) queue.enqueue({ type: 'enrich', title: 'Fetching details', params: { ids: [saved.id] }, chip: true }).catch((e) => log.warn('quick-add', 'the details fetch did not start', e));
         toast(`Saved to "${engine.getFolder(target).name}".`);
         sheet.close();
       } catch { toast('The link could not be saved.', { type: 'error' }); }
@@ -55,7 +60,8 @@ export function openQuickAdd({ engine, queue = null, fid = null }) {
     url.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
     const sheet = openSheet({ title: 'Add a link', body: h('div', { class: 'form' },
       h('div', { class: 'qa-row' }, url, h('button', { type: 'button', class: 'btn btn-ghost', 'aria-label': 'Paste from clipboard', on: { click: paste } }, icon('copy', { size: 18 }), 'Paste')), note, title,
-      h('span', { class: 'label', text: 'Save to' }), folderBtn),
+      h('span', { class: 'label', text: 'Save to' }), folderBtn,
+      h('button', { type: 'button', class: 'qa-multi', on: { click: () => { const to = target; sheet.close(); import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid: to })); } } }, icon('import', { size: 16 }), h('span', { text: 'Add multiple links at once' }))),
     actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }, { label: 'Save link', variant: 'primary', closes: false, onClick: save }], onClose: () => resolve(saved) });
     paint(); setTimeout(async () => { url.focus(); if (pref(LIB.clipboard) && !url.value) await paste().catch(() => {}); }, 80);
   });

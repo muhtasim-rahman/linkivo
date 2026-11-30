@@ -213,3 +213,20 @@ Owner check in the Rules Playground: F2 as a read of `/metaMaster` while signed 
 | G9 | signed-in account | `n` >= 5, or an admin | `sensitiveSafe/<key>` = true | write | allow (only `true`, key `[a-z0-9]{6,16}`) |
 | G10 | anyone | any | `sensitiveSafe` | read | allow |
 Owner check in the Rules Playground: G3 as a simulated update of both paths while signed in must be allowed once and denied the second time; G8 must be denied until `n` is 5 (set it by hand to test).
+
+## v2.6.3: reports, personal blur choice, withdrawing a vote
+
+| # | Who | State | Path / action | Op | Expected |
+|---|---|---|---|---|---|
+| H1 | signed-in account | any | `sensitiveFeedback/<key>/<own uid>` = `{ t: 's'\|'n', c: reason, u, ts, o?, m? }` | write | allow (also to change it; one record per person and address) |
+| H2 | signed-in account | any | the same path under another uid, or signed out | write | deny |
+| H3 | signed-in account | any | record with `t` not `s`/`n`, `c` not `[a-z]{1,12}`, `m` > 300, `o` > 40, `u` > 300, an unknown field, or without `u` / `ts` | write | deny |
+| H4 | signed-in account | own record exists | `sensitiveFeedback/<key>/<own uid>` = null (Undo report) | write | allow |
+| H5 | account (not admin) | any | read own record: allow; read another uid's record or the list `sensitiveFeedback`: deny | read | as listed |
+| H6 | admin (`admins/<uid>` = true) | any | read any record and the list | read | allow |
+| H7 | signed-in account | any | `users/<own uid>/sens/<key>` = `'b'` or `'s'` (key `[a-z0-9]{6,16}`) | write | allow; any other value or key: deny |
+| H8 | another account | any | read or write `users/<uid>/sens/...` | read, write | deny |
+| H9 | signed-in account | voted once | ONE update: `sensitiveReports/<key>/by/<own uid>` = null AND `.../n` = old - 1 (Undo report) | write | allow |
+| H10 | signed-in account | voted once | `n` - 1 without removing the own vote, `n` - 2, or removing ANOTHER account's vote | write | deny |
+| H11 | signed-in account | voted once | `by/<own uid>` = true again (rewrite) | write | deny (create once, or withdraw; never rewrite) |
+Owner check in the Rules Playground: H1 (own uid allowed, other uid denied), H4, H9 as a simulated update of both paths while signed in, then H11. The automated version of H1 to H11 is in `@ Creator/tests/v263-c.test.mjs` (the evaluator now gives `newData` to `.write` expressions, which these rules need).

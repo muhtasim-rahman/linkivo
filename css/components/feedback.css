@@ -20,6 +20,14 @@
 .ring.is-spin { background: conic-gradient(var(--accent) 28%, var(--line) 0); animation: lk-spin 0.9s linear infinite; }
 .task-chip { position: fixed; right: var(--s4); bottom: calc(var(--bar-h) + var(--bar-gap) * 2 + var(--safe-b) + 8px); z-index: var(--z-bar); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 16px 5px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); font-size: var(--fs-sm); font-weight: 560; animation: lk-rise var(--t-std) var(--ease); }
 @media (min-width: 900px) { .task-chip { bottom: 24px; right: 24px; } }
+/* v2.6.3 (owner): the chip is a wrapper: .chip-main opens the details, .chip-x (top right corner) hides the chip while the job keeps running. The Preview page (and Random, which is a Preview)
+   does not show the chip at all; the Background jobs panel has the live progress. */
+.task-chip { padding: 0; gap: 0; }
+.chip-main { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 16px 5px 6px; border-radius: 999px; font: inherit; color: inherit; }
+.chip-x { position: absolute; top: -8px; right: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line-strong); color: var(--sub); }
+.chip-x::after { content: ''; position: absolute; inset: -11px; }   /* a 44px touch target around the small icon */
+@media (hover: hover) { .chip-x:hover { color: var(--text); background: var(--surface-2); } }
+html[data-pv] .task-chip { display: none; }
 
 /* Install banner (v2.1.3): a ticket. Two notches (cut-outs in the page color) sit on a dashed tear line between the app info and the action. */
 .ibanner { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: stretch; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-group);

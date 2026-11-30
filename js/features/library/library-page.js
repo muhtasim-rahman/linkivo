@@ -28,6 +28,10 @@ import { plural, relativeTime } from '../../core/format.js';
 import { favouritesFolder, folderTile, colorOf, FAV_ID } from './folder-style.js';
 import { folderMenuItems } from './folder-actions.js';
 import { openFolderForm } from './pickers.js';
+
+// v2.6.3 (owner): a folder that was just created is opened at once (the form resolves with the new record; Cancel resolves with null)
+const createAndOpen = (engine, router) => openFolderForm({ engine }).then((f) => { if (f && f.id) router.navigate(`/folder/${f.id}`); });
+
 import { openQuickAdd } from './quick-add.js';
 import { pref, setPref, LIB } from './lib-prefs.js';
 import { mountDock } from '../../ui/dock.js';
@@ -68,18 +72,28 @@ export async function mount(container, ctx) {
     h('header', { class: 'page-head is-stack lib-head' }, h('div', { class: 'lib-headrow' }, h('h1', { class: 'page-title', text: 'Library' }),
       h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn, (() => { const a = settingsShortcut('library', 'Library settings'); a.classList.add('is-wide-only'); return a; })(),   // v2.4.4 (owner): not on small screens   // v2.4.2: settings icon in every page header
         // v2.5.4 (owner): on a phone the big "New folder" button is a round icon button (a folder with a plus in its top-right corner); wide screens keep the labelled button
-        h('button', { type: 'button', class: 'btn btn-primary btn-sm is-wide-only', on: { click: () => openFolderForm({ engine }) } }, icon('plus', { size: 18 }), 'New folder'),
-        h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => openFolderForm({ engine }) } }, icon('folder-plus', { size: 22 })))), sub),
+        h('button', { type: 'button', class: 'btn btn-primary btn-sm is-wide-only', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 18 }), 'New folder'),   // v2.6.3: same folder-plus icon as on phones, with the text
+        h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 22 })))), sub),
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search), sortSel), body);
 
   function card(f, wide) {
     const virtual = f.id === FAV_ID;
     const more = virtual ? null : h('button', { type: 'button', class: 'btn-icon fcard-more', 'aria-label': `Actions for ${f.name}`, 'aria-haspopup': 'menu', on: { click: (e) => { const b = e.currentTarget; if (b._m?.isOpen()) return; b._m = openMenu(b, folderMenuItems({ engine, router, folder: engine.getFolder(f.id) || f, onSelectMode: () => router.navigate(`/folder/${f.id}?select=1`) })); } } }, icon('more', { size: 18 }));
-    return h('div', { class: ['fcard-wrap', wide && 'is-row', virtual && 'is-virtual'], style: { '--fc': colorOf(f) } },
-      h('a', { class: 'fcard', href: `/folder/${f.id}` }, folderTile(f, 36),
-        h('span', { class: 'fcard-text' }, h('span', { class: 'fcard-name', text: f.name }), h('span', { class: 'fcard-meta', text: `${plural(f.lc || 0, 'link')}${!virtual && f.up ? '  \u00b7  ' + relativeTime(f.up) : ''}` })),
-        f.lk && h('span', { class: 'fcard-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 13 })),   // v2.5.3: a small mark on folders that are behind the code (shown only while they are unlocked)
-        f.pinned && h('span', { class: 'fcard-pin', 'aria-label': 'Pinned' }, icon('pin', { size: 14 }))), more);
+    // v2.6.3 (owner: the flat tiles were boring): a folder that looks like a folder. A colored back panel with a tab, a neutral front panel with the name, and paper
+    // sheets that peek out when the folder has links (one sheet from 1 link, two from 3) and rise a little on hover. The text sits on the neutral front panel, so
+    // it is always readable, whatever the folder color. The list layout is one grouped list with a small folder glyph. Color = --fc (the accent when the folder has none).
+    const n = f.lc || 0;
+    const flags = h('span', { class: 'fd-flags' },
+      f.lk && h('span', { class: 'fcard-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 13 })),
+      f.pinned && h('span', { class: 'fcard-pin', 'aria-label': 'Pinned' }, icon('pin', { size: 14 })));
+    const name = h('span', { class: 'fcard-name', text: f.name });
+    const meta = h('span', { class: 'fcard-meta', text: `${plural(n, 'link')}${!virtual && f.up ? '  \u00b7  ' + relativeTime(f.up) : ''}` });
+    const face = wide
+      ? h('a', { class: 'fcard fd-row', href: `/folder/${f.id}` }, h('span', { class: 'fd-mini', 'aria-hidden': 'true' }, icon(f.icon || 'folder', { size: 14 })), h('span', { class: 'fcard-text' }, name, meta), flags)
+      : h('a', { class: 'fcard fd', href: `/folder/${f.id}` }, h('span', { class: 'fd-back', 'aria-hidden': 'true' }),
+        h('span', { class: 'fd-sheets', 'aria-hidden': 'true' }, n > 0 && h('i', { class: 'fd-sheet s1' }), n > 2 && h('i', { class: 'fd-sheet s2' })),
+        h('span', { class: 'fd-front' }, h('span', { class: 'fd-top' }, h('span', { class: 'fd-ic', 'aria-hidden': 'true' }, icon(f.icon || 'folder', { size: 16 })), flags), h('span', { class: 'fcard-text' }, name, meta)));
+    return h('div', { class: ['fcard-wrap', wide && 'is-row', virtual && 'is-virtual', n === 0 && 'is-empty'], style: { '--fc': colorOf(f) } }, face, more);
   }
 
   function update() {
@@ -88,7 +102,7 @@ export async function mount(container, ctx) {
     viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid');
     const syncing = engine.status().state === 'syncing';
     if (!folders.length && syncing) { body.replaceChildren(skeletonList(6)); return; }
-    if (!folders.length) { body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => openFolderForm({ engine }) }, { label: 'Import links', href: '/import' }] })); return; }
+    if (!folders.length) { body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => createAndOpen(engine, router) }, { label: 'Import links', href: '/import' }] })); return; }
     const list = sortFolders(filterFolders(folders, st), st.sort);
     const showFav = (!st.q.trim() || 'favourites'.includes(st.q.trim().toLowerCase())) && st.filter === 'all';
     const wide = st.view === 'list';
@@ -109,8 +123,8 @@ export async function mount(container, ctx) {
   const keys = [
     { keys: '/', desc: 'Search folders', run: () => search.focus() },
     { keys: 'mod+f', desc: 'Search folders', run: () => search.focus() },
-    { keys: 'n', desc: 'New folder', run: () => openFolderForm({ engine }) },
-    { keys: 'a', desc: 'Add a link', run: () => openQuickAdd({ engine, queue }) },
+    { keys: 'n', desc: 'New folder', run: () => createAndOpen(engine, router) },
+    { keys: 'a', desc: 'Add a link', run: () => openQuickAdd({ engine, queue, router }) },
     { keys: 'i', desc: 'Import links', run: () => router.navigate('/import') },
     { keys: 'v', desc: 'Switch grid and list', run: () => viewBtn.click() },
     { keys: '?', desc: 'Show these shortcuts', run: () => openShortcutHelp(keys) }

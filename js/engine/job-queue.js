@@ -26,7 +26,8 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
 
   const snapshot = (j) => ({ ...j });
   const emit = (j) => bus.emit('job', snapshot(j));
-  async function save(j) { j.updatedAt = now(); try { await db.put(STORE, j); } catch (e) { log.warn('jobs', 'could not save job', e); } emit(j); }
+  // v2.6.3: a `volatile` job (an import into a LOCKED folder) is kept in memory only: its address list must never reach the device's database (RULES section 3). A reload ends it; the person can import again.
+  async function save(j) { j.updatedAt = now(); if (!j.volatile) { try { await db.put(STORE, j); } catch (e) { log.warn('jobs', 'could not save job', e); } } emit(j); }
 
   function checkIdle() {
     if (active === 0 && ![...jobs.values()].some((j) => j.status === 'queued' && handlers.has(j.type))) {
@@ -47,6 +48,7 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
         if (p.total != null) job.total = p.total;
         if (p.failed != null) job.failed = p.failed;
         if ('cursor' in p) job.cursor = p.cursor;
+        if ('phase' in p) job.phase = p.phase || '';   // v2.6.3: a short label for what the job is doing now ("Second try"), shown by the chip and the Background jobs panel
         job.updatedAt = now();
         emit(job);
         if (job.updatedAt - lastSave > 250) { lastSave = job.updatedAt; db.put(STORE, job).catch(() => {}); }
@@ -78,9 +80,9 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
 
   const api = {
     register(type, handler) { handlers.set(type, handler); kick(); },
-    async enqueue({ type, title = '', params = {}, chip = false }) {
+    async enqueue({ type, title = '', params = {}, chip = false, volatile = false }) {
       const t = now();
-      const job = { id: newId(t), type, title, params, chip, status: 'queued', cursor: null, total: 0, done: 0, failed: 0, error: null, createdAt: t, updatedAt: t };
+      const job = { id: newId(t), type, title, params, chip, ...(volatile ? { volatile: true } : {}), status: 'queued', cursor: null, total: 0, done: 0, failed: 0, error: null, createdAt: t, updatedAt: t };
       jobs.set(job.id, job);
       await save(job);
       kick();

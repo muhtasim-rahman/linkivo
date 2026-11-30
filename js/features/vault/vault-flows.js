@@ -13,7 +13,7 @@ import { getEngine } from '../../core/app-data.js';
 import { vaultEntries } from '../../engine/vault-layer.js';
 import { describeError } from '../lock/pin-sheet.js';
 import { h } from '../../core/dom.js';
-import { showShareNotice } from './share-notice.js';   // v2.6.1
+import { offerShareVault } from './share-notice.js';   // v2.6.1
 import { VAULT_PREFIXES } from '../../core/vault.js';
 import { openPinFlow, stagePad, stageCreate, stageForm } from '../lock/pin-flow.js';
 import { verifiedPin, forgetVerifiedPin, GATE_MS } from '../../core/security-gate.js';   // v2.6.2
@@ -49,16 +49,24 @@ export async function setupVaultFlow() {
   if (!code) { forgetVerifiedPin(); return false; }
   flow.setTitle('Choose a symbol');
   let prefix = getLock().vaultPrefix || '%';
-  const chips = h('div', { class: 'seg vault-prefix', role: 'radiogroup', 'aria-label': 'Code symbol' }, VAULT_PREFIXES.map((p) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(p === prefix), 'aria-label': `Symbol ${p}`, on: { click: () => { prefix = p; for (const b of chips.children) b.setAttribute('aria-checked', String(b.textContent === p)); ex.textContent = codeExample(p); } } }, p)));
+  const pick = (p) => { prefix = p; for (const b of chips.children) b.setAttribute('aria-checked', String(b.textContent === p)); ex.textContent = codeExample(p); };
+  const chips = h('div', { class: 'seg vault-prefix', role: 'radiogroup', 'aria-label': 'Code symbol' }, VAULT_PREFIXES.map((p) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(p === prefix), 'aria-label': `Symbol ${p}`, on: { click: () => pick(p) } }, p)));
+  // v2.6.3 (owner): the symbol is chosen with the Left and Right arrow keys, and Enter turns the folder lock on (the keys work while this step is showing)
+  const onKey = (e) => {
+    const i = VAULT_PREFIXES.indexOf(prefix);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const n = VAULT_PREFIXES[(i + (e.key === 'ArrowRight' ? 1 : VAULT_PREFIXES.length - 1)) % VAULT_PREFIXES.length]; pick(n); const b = [...chips.children].find((x) => x.textContent === n); if (b) b.focus(); }
+    else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('.pf-actions'))) { e.preventDefault(); const go = document.querySelector('.pf-go'); if (go && !go.disabled) go.click(); }
+  };
   const ex = h('strong', { class: 'vault-ex', text: codeExample(prefix) });
-  const go = await stageForm(flow, { text: 'Step 2 of 2. The code starts with a symbol. You will type the symbol and your six digits into the search box to unlock, for example:', kids: [h('p', { class: 'vault-ex-wrap' }, ex), chips], go: { label: 'Turn on folder lock', onClick: () => true } });
+  document.addEventListener('keydown', onKey); setTimeout(() => { const on = chips.querySelector('[aria-checked="true"]'); if (on) on.focus(); }, 60);
+  let go; try { go = await stageForm(flow, { text: 'Step 2 of 2. The code starts with a symbol. You will type the symbol and your six digits into the search box to unlock, for example:', kids: [h('p', { class: 'vault-ex-wrap' }, ex), chips], go: { label: 'Turn on folder lock', onClick: () => true } }); } finally { document.removeEventListener('keydown', onKey); }
   if (!go) { forgetVerifiedPin(); return false; }
   flow.working('Turning on folder lock...');
   try { await vaultCall('/vault/set', { code, current, prefix }); }
   catch (e) { forgetVerifiedPin(); await flow.finish(); toast(message(e), { type: 'error' }); return false; }
   forgetVerifiedPin();   // used: the PIN leaves memory now
   await flow.finish();
-  if (!(await showShareNotice())) toast('Folder lock is on.');   // v2.6.1 (owner): the notice about anonymous sharing doubles as the confirmation; v2.6.2: it only ever shows the FIRST time
+  if (!(await offerShareVault())) toast('Folder lock is on.');   // v2.6.3 (owner): after EVERY setup: the permission popup when "Include locked folders" is off, else the one-time notice (it doubles as the confirmation)
   return true;
 }
 
@@ -71,7 +79,7 @@ export async function changeVaultCodeFlow() {
   try { await vaultCall('/vault/set', { code: next, current }); }
   catch (e) { await flow.finish(); toast(message(e), { type: 'error' }); return false; }
   await closeVault({ remote: false });   // the server ended the session; empty this device too
-  await flow.finish(); toast('Code changed.'); return true;
+  await flow.finish(); toast('Code changed.'); await offerShareVault({ noticeWhenOn: false }); return true;   // v2.6.3 (owner): a new code asks again when sharing for locked folders is off
 }
 
 export async function removeVaultFlow() {

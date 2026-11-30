@@ -6,6 +6,8 @@
  *          Locked links are never handed over (the Worker cannot read them, and they must not leave the vault).
  * v2.5.4 (owner): compact rows with start and update times, a Details switch per job, finished jobs are removed 24 hours after they ended, a failed job offers Retry (a failed server job is queued again from where it
  *          stopped, or run on this device when the server is not reachable), and the stray text "null" is gone (replaceChildren(null) writes the word "null"; every list is now filtered).
+ * v2.6.3 (owner): the panel shows LIVE progress without being rebuilt at every update (only the bars and the status text change while the list is the same, so buttons do not blink or lose
+ *          the pointer), shows a job's phase ("Second try"), and has "Clear all" for everything that has ended.
  * API: openJobsPanel({ queue, engine }) -> sheet      jobsButton({ queue }) -> Element (header icon with a dot while something runs)      handOverToWorker({ queue, engine, job }) -> { moved, left }
  *      pruneOldJobs(queue, now) -> Promise<number> (removes finished jobs older than 24 hours)      isStale(job, now) -> boolean      jobStamp(job) -> string
  */
@@ -88,7 +90,8 @@ export function openJobsPanel({ queue, engine }) {
     const t = h('button', { type: 'button', class: 'jobs-more', 'aria-expanded': String(on), on: { click: () => { if (open.has(id)) open.delete(id); else open.add(id); draw(); } } }, on ? 'Hide details' : 'Details');
     return [t, on ? build() : null];
   };
-  const rowOf = (j, ic, title, st, sub, kids) => h('li', { class: ['jobs-row', `is-${j.status}`] },
+  const stText = (j) => { const pct = percent(j); return `${STATUS[j.status] || j.status}${j.phase && ACTIVE.has(j.status) ? ` \u00b7 ${j.phase}` : ''}${pct != null && ACTIVE.has(j.status) ? ` ${pct}%` : ''}`; };
+  const rowOf = (j, ic, title, st, sub, kids) => h('li', { class: ['jobs-row', `is-${j.status}`], 'data-id': j.type ? j.id : null },
     h('div', { class: 'jobs-head' }, h('span', { class: 'jobs-ic', 'aria-hidden': 'true' }, icon(ic, { size: 18 })), h('strong', { class: 'jobs-t', text: title }), h('span', { class: 'jobs-st', text: st })),
     ...kids, sub ? h('p', { class: 'jobs-sub', text: sub }) : null);
 
@@ -102,7 +105,7 @@ export function openJobsPanel({ queue, engine }) {
     const pct = percent(j);
     const [tog, det] = more(j.id, () => details([['Type', NAMES[j.type] || j.type], ['Status', STATUS[j.status] || j.status], ['Started', j.createdAt ? dateTime(j.createdAt) : ''], ['Last change', j.updatedAt ? dateTime(j.updatedAt) : ''],
       ['Progress', j.total ? `${j.done || 0} of ${j.total}` : ''], ['Could not be done', j.failed ? String(j.failed) : ''], ['Reason', j.error || ''], ['Where', 'On this device']]));
-    return rowOf(j, ICON[j.type] || 'clock', label(j), `${STATUS[j.status] || j.status}${pct != null && ACTIVE.has(j.status) ? ` ${pct}%` : ''}`, jobStamp(j),
+    return rowOf(j, ICON[j.type] || 'clock', label(j), stText(j), jobStamp(j),
       [ACTIVE.has(j.status) ? bar(j) : null, j.error ? h('p', { class: 'jobs-err', role: 'alert', text: j.status === 'failed' ? `${j.error} Retry continues from where it stopped.` : j.error }) : null,
         h('div', { class: 'jobs-acts' }, acts, tog), det]);
   }
@@ -134,15 +137,38 @@ export function openJobsPanel({ queue, engine }) {
     const now = Date.now();
     const local = queue.list().filter((j) => !isStale(j, now)).sort((a, b) => b.updatedAt - a.updatedAt), srv = server.filter((j) => !isStale({ ...j, updatedAt: j.up || j.createdAt }, now)), has = local.length || srv.length;
     // (v2.5.4: replaceChildren(null) writes the text "null", so every part that may be missing is filtered out first)
+    const finished = local.filter((j) => FINAL.has(j.status)), srvFailed = srv.filter((j) => j.status === 'failed');
+    sig = structure();
     body.replaceChildren(...[
+      finished.length || srvFailed.length ? h('div', { class: 'jobs-toolbar' }, btn('Clear all', clearAll)) : null,
       !has ? h('div', { class: 'jobs-empty' }, h('span', { class: 'jobs-empty-ic', 'aria-hidden': 'true' }, icon('check-circle', { size: 28 })), h('p', { class: 'jobs-empty-t', text: 'Nothing is running' }), h('p', { class: 'jobs-empty-d', text: 'Imports, title fetching, link checks and folder locking show up here while they work. Finished jobs stay for 24 hours.' })) : null,   // v2.6.2 (owner): the empty state was redesigned and centered
       local.length ? h('section', null, h('h3', { class: 'jobs-h', text: 'On this device' }), h('ul', { class: 'jobs-list' }, local.map(localRow))) : null,
       srv.length ? h('section', null, h('h3', { class: 'jobs-h', text: 'On the server' }), h('ul', { class: 'jobs-list' }, srv.map(serverRow))) : null
     ].filter(Boolean));
   }
+  /** What decides the SHAPE of the list: which jobs there are, their states, errors, phases, and the progress of a job whose Details are open. When only a progress number changed, live() updates in place. */
+  const structure = () => queue.list().filter((j) => !isStale(j, Date.now())).map((j) => `${j.id}:${j.status}:${j.error || ''}:${j.phase || ''}:${open.has(j.id) ? j.done : ''}`).join('|') + '#' + server.map((j) => `${j.id}:${j.status}:${j.done}`).join('|');
+  let sig = '';
+  function live() {
+    if (!alive) return;
+    if (structure() !== sig) { draw(); return; }
+    for (const j of queue.list()) {
+      const li = body.querySelector(`[data-id="${j.id}"]`); if (!li) continue;
+      const p = percent(j), bar = li.querySelector('.jobs-bar'), fill = bar && bar.firstElementChild;
+      if (fill) { fill.style.width = `${p == null ? 100 : p}%`; bar.setAttribute('aria-valuenow', p == null ? '' : String(p)); }
+      const st = li.querySelector('.jobs-st'); if (st && st.textContent !== stText(j)) st.textContent = stText(j);
+    }
+  }
+  /** Clear all: every ended job of this device goes, and the failed jobs of the server. Running and waiting jobs are never touched. */
+  async function clearAll() {
+    const ended = queue.list().filter((j) => FINAL.has(j.status)); let n = 0;
+    for (const j of ended) { await queue.remove(j.id).catch(() => {}); n++; }
+    for (const j of server.filter((x) => x.status === 'failed')) { try { await securePost('/jobs/cancel', { id: j.id }); n++; } catch { /* shown again next time */ } }
+    toast(n ? `${plural(n, 'job')} cleared.` : 'Nothing to clear.'); refreshServer();
+  }
   async function refreshServer() { server = await readServerJobs(engine); draw(); }
   pruneOldJobs(queue).catch(() => {});
-  const offs = [queue.subscribe(draw), queue.onRemoved(draw)];
+  const offs = [queue.subscribe(live), queue.onRemoved(draw)];   // v2.6.3: live() redraws only when the shape of the list changes
   const poll = setInterval(() => { if (server.some((j) => j.status === 'queued' || j.status === 'running')) refreshServer(); }, 8000);
   const sheet = openSheet({ title: 'Background jobs', body, actions: [], onClose: () => { alive = false; clearInterval(poll); offs.forEach((f) => f && f()); } });
   draw(); refreshServer();

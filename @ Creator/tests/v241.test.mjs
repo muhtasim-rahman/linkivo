@@ -168,7 +168,7 @@ test('admin: Normal user is a device flag (v2.4.4): hides every admin feature, s
 test('fixes: contact email, Microlink 25, equal folder cards, tap highlight, no reset password in Switch account, info buttons', async () => {
   const all = [read('app.json'), read('js/core/app-info.js'), read('js/features/settings/delete-account.js')].join('\n');
   assert.ok(all.includes('linkivo.web@gmail.com') && !all.includes('mdturzo.dev@gmail.com'));
-  assert.match(read('css/pages/library.css'), /\.lib-grid \{[^}]*grid-auto-rows: 1fr/); assert.match(read('css/pages/library.css'), /\.fcard-name \{[^}]*min-height: 2\.5em/);
+  assert.match(read('css/pages/library.css'), /\.fd \{ height: 132px;/); assert.match(read('css/pages/library.css'), /\.fcard-name \{[^}]*-webkit-line-clamp: 2/);   // v2.6.3: equal folder cards are the fixed-height .fd
   assert.match(read('css/core/base.css'), /-webkit-touch-callout: none/); assert.match(read('css/core/base.css'), /\* \{ -webkit-tap-highlight-color: transparent/);
   assert.ok(!/Reset password/.test(read('js/features/shell/switch-account.js')) && /Remove account/.test(read('js/features/shell/switch-account.js')));
   const { renderControl } = await import('../../js/features/settings/controls.js');

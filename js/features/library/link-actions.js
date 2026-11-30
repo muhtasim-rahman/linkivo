@@ -27,8 +27,18 @@ export function openInPreview(e, l, router) {
   e.preventDefault(); router.navigate(`/link/${encodeURIComponent(l.id)}`); return true;
 }
 export const openLink = (l) => { const href = safeHref(l.url); if (href !== '#') { window.open(href, '_blank', 'noopener,noreferrer'); import('../../core/app-data.js').then((d) => d.recordOpen(l, 'click')).catch(() => {}); } };   // dynamic: app-data reaches this module through the import jobs   // v2.4.1: opening the site itself goes to History
-export async function copyText(text, done = 'Copied.') {
-  try { await navigator.clipboard.writeText(text); toast(done); } catch { toast('Copy is blocked by the browser.', { type: 'error' }); }
+/** v2.6.3 (owner: no \"Link copied\" toast). Copies silently. When the button that was pressed is passed, its icon turns into a tick for 2.5 seconds and then goes back
+ *  (menu items do the same through `tick: true`, see ui/popover.js). Only a failure speaks, with a toast. Resolves true when the text was copied. */
+export async function copyText(text, el = null) {
+  try { await navigator.clipboard.writeText(text); if (el && el.nodeType === 1) flashIcon(el); return true; }
+  catch { toast('Copy is blocked by the browser.', { type: 'error' }); return false; }
+}
+/** The first icon inside `el` becomes a tick for `ms`, then the old icon is put back (a second press while it shows just restarts the time). */
+export function flashIcon(el, ms = 2500) {
+  const svg = el.querySelector(':scope > svg') || el.querySelector('svg'); if (!svg) return;
+  if (el.__flash) { clearTimeout(el.__flash.t); } else { el.__flash = { old: svg, t: 0 }; svg.replaceWith(icon('check', { size: Number(svg.getAttribute('width')) || 20 })); }
+  el.classList.add('is-copied');
+  el.__flash.t = setTimeout(() => { const f = el.__flash; el.__flash = null; el.classList.remove('is-copied'); const cur = el.querySelector(':scope > svg') || el.querySelector('svg'); if (cur && f) cur.replaceWith(f.old); }, ms);
 }
 export function normalizeTags(text) {
   const seen = new Set(), out = [];
@@ -167,15 +177,17 @@ export function pointsStepper(engine, id, { compact = false, link = null } = {})
 export function linkMenuItems({ engine, link: l }) {
   const ids = [l.id];
   return [
+    // v2.6.3 (owner): the Points row (point down, the number, point up) is the FIRST row of the menu
+    { label: 'Points', node: h('div', { class: 'pop-row' }, h('span', { class: 'pop-row-l', text: 'Points' }), pointsStepper(engine, l.id, { link: l })) },
+    { separator: true },
     { label: 'Edit link', icon: 'edit', onSelect: () => bulk.editLink(engine, ids) },
     { label: l.tags ? 'Edit tags' : 'Add tags', icon: 'tag', onSelect: () => bulk.editTags(engine, ids) },
-    { label: 'Copy URL', icon: 'copy', onSelect: () => copyText(l.url, 'Link copied.') },
+    { label: 'Copy URL', icon: 'copy', tick: 'Copied', onSelect: () => copyText(l.url) },   // v2.6.3: no toast, the item shows a tick
     { separator: true },
-    { label: l.pn ? 'Unpin' : 'Pin to top', icon: 'pin', onSelect: () => bulk.pin(engine, ids) },
+    { label: l.pn ? 'Unpin' : 'Pin to top', icon: l.pn ? 'pin-off' : 'pin', onSelect: () => bulk.pin(engine, ids) },
     { label: l.fv ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', onSelect: () => bulk.favourite(engine, ids) },
-    { label: l.rl ? 'Remove from read later' : 'Read later', icon: 'clock', onSelect: () => bulk.readLater(engine, ids) },
-    { label: 'Points', node: h('div', { class: 'pop-row' }, h('span', { class: 'pop-row-l', text: 'Points' }), pointsStepper(engine, l.id, { link: l })) },   // v2.6.2: Point up and Point down combined
-    { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: 'block', onSelect: () => bulk.block(engine, ids) },
+    { label: l.rl ? 'Remove from read later' : 'Read later', icon: l.rl ? 'clock-off' : 'clock', onSelect: () => bulk.readLater(engine, ids) },
+    { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: l.bl ? 'unblock' : 'block', onSelect: () => bulk.block(engine, ids) },
     { label: l.dd ? 'Check link again' : 'Check link', icon: 'refresh', onSelect: () => import('../check/check-sheet.js').then((m) => import('../../core/app-data.js').then((d) => m.runCheck({ engine, queue: d.getQueue(), router: null, ids }))) },   // v2.3.0
     { separator: true },
     { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids) },

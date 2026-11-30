@@ -19,6 +19,13 @@ import { createThumb } from '../../ui/thumb.js';
 
 // v2.4.4 (owner): thumbnails, mid size cards. A row is 68px (64 x 44 picture); a card has a picture on top (a saved image, else a saved screenshot, else the site icon).
 export const ROW_HEIGHT = 68, CARD_HEIGHT = 212, CARD_MIN_WIDTH = 210;
+/** v2.6.3 (owner): on a narrow phone (under 480px) cards were one per row and the picture looked short. Now one wide card has a taller picture (132px, card 240px), and the
+ *  setting "Cards per row on small screens" can put two small cards side by side. Larger screens are unchanged. Pure apart from the media query, so it can be tested with a stub. */
+export const SMALL_SCREEN = '(max-width: 479px)';
+export function cardLayout(perRow = '1', small = typeof matchMedia === 'function' && matchMedia(SMALL_SCREEN).matches) {
+  if (!small) return { height: CARD_HEIGHT, minW: CARD_MIN_WIDTH, cover: 104 };
+  return String(perRow) === '2' ? { height: CARD_HEIGHT, minW: 140, cover: 104 } : { height: 240, minW: 1000, cover: 132 };
+}
 
 // ! unused since v2.4.4: the site icon alone was replaced by createThumb (which keeps the site icon underneath as the last choice)
 function favicon(l) {
@@ -39,14 +46,22 @@ export function createLinkRow(l, { card = false, selecting = false, selected = f
     l.bl && h('span', { class: 'lflag is-block', 'data-tip': 'Blocked from Random' }, icon('block', { size: 14, label: 'Blocked from Random' })));
   const hasFlags = l.lk || l.pn || l.fv || l.rl || l.bl || l.dd;
   const meta = [show.url !== false ? l.host : '', show.added !== false ? relativeTime(l.ts) : '', show.points ? `${l.pt ?? 100} pts` : ''].filter(Boolean).join('  \u00b7  ');
-  const tags = l.tags ? h('span', { class: 'ltags' }, l.tags.split(',').slice(0, 3).map((t) => h('span', { class: 'ltag', text: t }))) : null;
+  // ! Removed in v2.6.3 (owner): tags are NOT shown in lists or grids any more, only in the Preview Details tab (the old tag chips under the address are gone).
   return h('div', { class: `lrow${card ? ' is-card' : ''}${selected ? ' is-selected' : ''}${selecting ? ' is-selecting' : ''}`, role: 'listitem', 'data-id': l.id },
     h('button', { type: 'button', class: 'lcheck', 'data-act': 'toggle', role: 'checkbox', tabindex: selecting ? '0' : '-1', 'aria-checked': String(selected), 'aria-label': `Select ${linkTitle(l)}` }, icon('check', { size: 16 })),
     h('a', { class: 'lmain', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', title: l.url },
       card ? h('span', { class: 'lcover' }, thumb) : thumb,
-      h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: linkTitle(l) }), h('span', { class: 'lsub', text: meta }), card && tags, card && hasFlags && flags),
+      h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: linkTitle(l) }), h('span', { class: 'lsub', text: meta }), card && hasFlags && flags),
       !card && hasFlags && flags),
     // mouse screens: a quick "open in new tab" button beside the menu (the row itself opens the link on touch screens)
     !card && h('a', { class: 'icon-btn is-sm lopen', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', 'aria-label': `Open ${linkTitle(l)} in a new tab`, 'data-tip': 'Open in new tab' }, icon('external', { size: 16 })),
     h('button', { type: 'button', class: 'icon-btn is-sm lmore', 'data-act': 'menu', 'aria-label': `Actions for ${linkTitle(l)}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 })));
+}
+
+/** v2.6.3 (owner: ticking one row made the others flicker). Selecting changes only classes and aria values of rows that are already on screen: nothing is rebuilt, so
+ *  pictures do not reload and no row blinks. `selecting` shows every check box, `selected` ticks this one. */
+export function patchRowSelection(el, { selecting, selected }) {
+  el.classList.toggle('is-selecting', !!selecting); el.classList.toggle('is-selected', !!selected);
+  const box = el.querySelector(':scope > .lcheck');
+  if (box) { box.setAttribute('aria-checked', String(!!selected)); box.setAttribute('tabindex', selecting ? '0' : '-1'); }
 }

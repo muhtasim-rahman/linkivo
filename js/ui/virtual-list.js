@@ -69,6 +69,8 @@ export function createVirtualList({ scroller, rowHeight, minColWidth = 0, gap = 
     el,
     setItems(next) { items = next; layoutCols(); paint(true); },
     refresh() { paint(true); },
+    /** v2.6.3: bring item `i` into the middle of the screen (Show in folder). Items are windowed, so the row is placed by arithmetic, then painted. */
+    scrollToIndex(i) { const r = Math.floor(Math.max(0, i) / cols), vp = scroller.clientHeight || 800; scroller.scrollTo({ top: Math.max(0, top() + r * (rh + gap) - (vp - rh) / 2), behavior: 'auto' }); paint(true); },
     setLayout(o) { if (o.rowHeight) rh = o.rowHeight; if (o.minColWidth != null) minW = o.minColWidth; layoutCols(); paint(true); },
     visibleRange: () => [...shown.keys()].sort((a, b) => a - b),
     destroy() { dead = true; cancelAnimationFrame(raf); scroller.removeEventListener('scroll', schedule); ro?.disconnect(); shown.clear(); el.remove(); }

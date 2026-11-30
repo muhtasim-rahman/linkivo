@@ -86,7 +86,7 @@ test('folder lock setup: two steps, no second app PIN, Start over in the confirm
   const P = await imp('js/features/lock/pin-flow.js'); assert.equal(typeof P.PAD_BACK, 'string'); assert.match(read('js/features/lock/pin-flow.js'), /back: 'Start over'/);
   const sp = read('js/features/lock/security-popups.js'); assert.match(sp, /false, \(\) => guard\(async \(\) => \{ if \(await setupVaultFlow\(\)\)/, 'turning folder lock on does not call requireSensitive again');
   const prefs = (await imp('js/core/local-prefs.js')).prefs; prefs.remove('meta.shareVaultAsked'); prefs.set('meta.share', true); prefs.set('meta.shareVault', true);
-  const { showShareNotice } = await imp('js/features/vault/share-notice.js'); const first = showShareNotice(); assert.ok(first && typeof first.then === 'function'); await tick(5);
+  const { offerShareVault: showShareNotice } = await imp('js/features/vault/share-notice.js'); const first = showShareNotice();   // v2.6.3: renamed; with the locked-folder sharing ON it is the same one-time notice assert.ok(first && typeof first.then === 'function'); await tick(5);
   assert.equal(prefs.get('meta.shareVaultAsked', false), true, 'remembered'); assert.equal(await showShareNotice(), false, 'asked once: never again after off and on');
   document.querySelectorAll('.overlay').forEach((n) => n.remove());
 });
@@ -103,7 +103,7 @@ test('settings: a switch with `needs` shows OFF and disabled while its parent is
   assert.equal(CATALOG.find((x) => x.id === 'impDedupe'), undefined, 'skip links already saved: removed');
   const L = await imp('js/features/library/lib-prefs.js'); assert.equal(L.LIB_DEFAULTS ? L.LIB_DEFAULTS[L.LIB.impDedupe] : false, false); assert.equal(L.LIB.impIcons && true, true);
   assert.match(read('js/features/import/import-form.js'), /dedupe: false,/);
-  const lay = read('js/features/settings/catalog.js'); assert.match(lay, /library: \['libView', 'libSort', 'folderView', 'openIn', 'uiThumbs', 'blurSensitive'/);
+  const lay = read('js/features/settings/catalog.js'); assert.match(lay, /library: \['libView', 'libSort', 'folderView', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive'/);
 });
 
 test('sensitive lists: whole-word matching, domains with sub-domains, safe overrides, report counting, refresh', async () => {
@@ -160,7 +160,7 @@ test('rules v2.6.2: sensitiveLists is read-only, reports are one vote per person
 
 test('recycle bin, folder page, jobs popup, search: the owner round is in the source', () => {
   const bin = read('js/features/library/recycle-bin-page.js'); assert.match(bin, /class: 'icon-btn is-sm bin-del'/); assert.match(bin, /purgeOne/); assert.match(bin, /selecting: false/); assert.match(bin, /bin-titles/);
-  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /class: 'fp-top'/); assert.match(fp, /TOP_SHOW = 700, TOP_HIDE = 320/); assert.match(read('css/pages/library.css'), /\.fp-head \{ position: sticky; top: 0;/);
+  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /class: 'fp-top'/); assert.match(fp, /TOP_AT = 320/); /* v2.6.3: one limit */ assert.match(read('css/pages/library.css'), /\.fp-head \{ position: sticky; top: 0;/);
   const jp = read('js/features/jobs/jobs-panel.js'); assert.doesNotMatch(jp, /Keep going in the background'/); assert.match(jp, /jobs-empty-t/); assert.match(read('css/components/feedback.css'), /\.jobs-empty \{ display: grid/); assert.doesNotMatch(read('css/pages/pages.css'), /^\.jobs-/m);
   const sp = read('js/features/search/search-page.js'); assert.match(sp, /'\/settings\/recycle-bin'/); assert.match(sp, /onSearchTab/);
   const pk = read('css/components/kit.css'); assert.doesNotMatch(pk, /\.pk\.is-selecting \.pk-box, \.pk\.is-on \.pk-box/); assert.match(pk, /\.pk\.is-corner \.pk-box \{ width: 18px/);
@@ -170,13 +170,13 @@ test('recycle bin, folder page, jobs popup, search: the owner round is in the so
 });
 
 test('preview + random: suggested tab, side column hide/show, open in new tab first, previous random, block goes to next', () => {
-  const pv = read('js/features/preview/preview-page.js'); assert.match(pv, /relTab\(\) \? \['related'\] : \[\]/); assert.match(pv, /K_SIDE/); assert.match(pv, /pv-tab-open/); assert.match(pv, /emb\.onBlocked/); assert.match(pv, /requestFullscreen/); assert.match(pv, /mq\('\(pointer: coarse\)'\)/, 'a touch screen does not use the browser fullscreen (its notice covers the bar)');
-  const rp = read('js/features/random/random-page.js'); assert.match(rp, /Previous random link/); assert.match(rp, /rnd-fab-open/); assert.match(rp, /trail\.length = 0/); assert.match(rp, /onBlocked: \(\) => next\(\)/);
+  const pv = read('js/features/preview/preview-page.js'); assert.match(pv, /relTab\(\) \? \['related'\] : \[\]/); assert.match(pv, /K_SIDE/); assert.match(pv, /pv-tab-open/); assert.match(pv, /emb\.onBlocked/); assert.match(read('js/features/preview/preview-fullscreen.js'), /requestFullscreen/); assert.match(pv, /mq\('\(pointer: coarse\)'\)/, 'v2.6.3: the plan decides (installed phone app: no button; phone browser: real fullscreen)');
+  const rp = read('js/features/random/random-page.js'); assert.match(rp, /Previous random link/); assert.doesNotMatch(rp, /rnd-fab-open/); /* v2.6.3 (owner): no open in new tab in the floating group */ assert.match(rp, /trail\.length = 0/); assert.match(rp, /onBlocked: \(\) => next\(\)/);
   assert.match(read('css/pages/preview.css'), /\.pv\.side-collapsed \.pv-main/);
 });
 
 test('check link: one link runs in the background (no popup); several open a popup that closes itself 3 s after a clean finish', () => {
-  const c = read('js/features/check/check-sheet.js'); assert.match(c, /live\.length === 1/); assert.match(c, /setTimeout\(\(\) => sheet && sheet\.close\(\), 3000\)/);
+  const c = read('js/features/check/check-sheet.js'); assert.match(c, /live\.length === 1/); assert.match(c, /AUTO_CLOSE_S = 5/); assert.match(c, /setInterval\(\(\) => \{ left -= 1;/); /* v2.6.3: counts 5 to 1 on the Done button */
 });
 
 test('gen-sensitive --check agrees with the seed', async () => {

@@ -42,6 +42,8 @@ export function openMenu(anchor, items, { align = 'end', onClose, minWidth = 0 }
       on: { click: () => {
         if (it.disabled) return;
         if (it.keepOpen) { it.checked = !it.checked; btn.setAttribute('aria-checked', String(it.checked)); mark.replaceChildren(...(it.checked ? [icon('check', { size: 16 })] : [])); it.onSelect?.(it.checked); return; }
+        // v2.6.3 (owner): a `tick` item (Copy URL) shows a tick and the word it gives (\"Copied\") for a moment and then closes, instead of a toast
+        if (it.tick) { if (btn.disabled) return; btn.disabled = true; it.onSelect?.(); const ic = btn.querySelector('svg'); if (ic) ic.replaceWith(icon('check', { size: 18 })); const lab = btn.querySelector('.pop-label'); if (lab) lab.textContent = typeof it.tick === 'string' ? it.tick : 'Done'; setTimeout(() => close(), 800); return; }
         close(); it.onSelect?.();
       } } }, mark, !checkable && it.icon && icon(it.icon, { size: 18 }), h('span', { class: 'pop-label', text: it.label }));
     return btn;

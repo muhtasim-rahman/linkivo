@@ -63,14 +63,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@600;700;800&display=swap">
   <script type="module" src="/js/public.js"></script>
 </head>
-<body class="pub" data-page="docs-topic" data-built="2026-11-27">
+<body class="pub" data-page="docs-topic" data-built="2026-11-29">
   <a class="pub-skip" href="#main">Skip to the content</a>
 <header class="pub-head">
     <div class="pub-head-in">
       <a class="pub-icon" href="/docs" aria-label="Back to the documentation" title="Back to the documentation"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic" focusable="false" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg></a>
       <a class="pub-brand" href="/" aria-label="Linkivo: open the app" title="Open the app"><span class="logo-mark" style="--w:30px" aria-hidden="true"></span><span class="wordmark">l<i>i</i>nk<i>i</i>vo</span></a>
       <div class="pub-crumb" aria-hidden="true"><span class="pub-crumb-t">Documentation</span><span class="pub-crumb-s">Import</span></div>
-      <span class="pub-chip" title="This page is separate from the app: no sign-in needed">Version 2.6.2</span>
+      <span class="pub-chip" title="This page is separate from the app: no sign-in needed">Version 2.6.3</span>
       <button type="button" class="pub-icon" data-pub="theme" aria-label="Switch light or dark theme" title="Light or dark"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic pub-sun" focusable="false" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2"/><path d="M12 19v2"/><path d="M3 12h2"/><path d="M19 12h2"/><path d="M5.600 5.600L7 7"/><path d="M17 17l1.400 1.400"/><path d="M5.600 18.400L7 17"/><path d="M17 7l1.400-1.400"/></svg><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic pub-moon" focusable="false" aria-hidden="true"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/></svg></button>
     </div>
   </header>
@@ -85,8 +85,8 @@
         <h1><span class="pub-h1-ic"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic" focusable="false" aria-hidden="true"><path d="M12 4v11"/><path d="M7.500 10.500L12 15l4.500-4.500"/><path d="M4.500 19.500h15"/></svg></span>Import</h1>
         <p class="pub-lead">Paste text or drop files; Linkivo finds every link.</p>
         <div class="pub-progress" role="img" aria-label="Step 5 of 13"><i style="width:38%"></i></div>
-        <section id="how-it-works" class="pub-part"><h2><span class="pub-part-n">1</span>How it works</h2><ul class="pub-list"><li>Over twenty formats: plain text, HTML bookmarks, JSON, CSV, Excel, Markdown, OPML and more.</li><li>A review list lets you pick, sort and fix before saving; duplicates are flagged.</li><li>Large imports run in chunks of 100, show progress, can be paused, stopped or undone, and continue after a reload.</li><li>Titles and pictures are fetched afterwards in the background.</li></ul></section>
-<section id="background-jobs" class="pub-part"><h2><span class="pub-part-n">2</span>Background jobs</h2><ul class="pub-list"><li>The clock icon at the top of Library and Menu opens Background jobs: imports, title fetching, link checks and folder locking, each with Pause, Resume, Stop and Retry.</li><li>For an account, &quot;Keep going in the background&quot; hands the rest of a title fetch to the server, so it finishes even when the app is closed.</li></ul></section>
+        <section id="how-it-works" class="pub-part"><h2><span class="pub-part-n">1</span>How it works</h2><ul class="pub-list"><li>Over twenty formats: plain text, HTML bookmarks, JSON, CSV, Excel, Markdown, OPML and more.</li><li>A review list lets you pick, sort and fix before saving; duplicates are flagged.</li><li>Large imports run in chunks of 100, show progress, can be paused, stopped or undone, and continue after a reload.</li><li>Titles and pictures are fetched afterwards in the background.</li><li>Add a link has &quot;Add multiple links at once&quot;, which opens Import. Locked folders can be chosen as the target while they are unlocked.</li><li>A link on the clipboard that is already saved is not suggested again.</li></ul></section>
+<section id="background-jobs" class="pub-part"><h2><span class="pub-part-n">2</span>Background jobs</h2><ul class="pub-list"><li>The clock icon at the top of Library and Menu opens Background jobs: imports, title fetching, link checks and folder locking, each with Pause, Resume, Stop and Retry. The progress is live there, and Clear all removes the jobs that ended. The round progress chip has a small close icon that hides it while the job keeps running; it is not shown in the link preview.</li><li>For an account, &quot;Keep going in the background&quot; hands the rest of a title fetch to the server, so it finishes even when the app is closed.</li></ul></section>
       </article>
       <nav class="pub-steps" aria-label="Previous and next step"><a class="pub-step is-prev" href="/docs/library" rel="prev">
     <span class="pub-step-k">Previous step 4</span>
@@ -102,7 +102,7 @@
 <footer class="pub-foot"><div class="pub-wrap pub-foot-in">
     <a class="pub-brand" href="/" aria-label="Open the app"><span class="logo-mark" style="--w:24px" aria-hidden="true"></span><span class="wordmark">l<i>i</i>nk<i>i</i>vo</span></a>
     <nav aria-label="Linkivo pages"><a href="/docs">Documentation</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/">Open the app</a></nav>
-    <p>Free, private link manager by Muhtasim Rahman (Turzo). Version 2.6.2. <a href="mailto:linkivo.web@gmail.com">linkivo.web@gmail.com</a></p>
+    <p>Free, private link manager by Muhtasim Rahman (Turzo). Version 2.6.3. <a href="mailto:linkivo.web@gmail.com">linkivo.web@gmail.com</a></p>
   </div></footer>
 </body>
 </html>

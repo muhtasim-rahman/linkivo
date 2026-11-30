@@ -6,7 +6,8 @@
 .chip-n { color: var(--sub); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 
 /* ---- Library ---- */
-.lib-add { color: var(--accent-text); }   /* v2.5.4: phone icon button for New folder */
+.lib-add { background: var(--accent-strong); color: var(--accent-fg); }   /* v2.5.4: phone icon button for New folder; v2.6.3 (owner): primary background */
+@media (hover: hover) { .lib-add:hover { background: color-mix(in srgb, var(--accent-strong) 88%, #000); } }
 @media (min-width: 900px) { .lib-add.is-phone { display: none; } }
 .lib-headrow { display: flex; align-items: center; gap: var(--s3); } .lib-headrow .page-title { flex: 1; }
 .lib-sub { margin: 0; min-height: 1.2em; }
@@ -14,22 +15,48 @@
 .fp-search { position: relative; flex: 1 1 200px; min-width: 0; }
 .fp-search > svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--sub); pointer-events: none; }
 .fp-search .input { padding-left: 38px; }
-.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-auto-rows: 1fr; gap: var(--s2); }   /* v2.4.1 (owner): every folder card has the same height, whatever its title length */
-.lib-grid.is-list { grid-template-columns: 1fr; grid-auto-rows: 64px; gap: var(--s1); }
-/* v2.2.1 flat folder cards: a 1px outline, one solid tile, no gradient or color bar. Hover only tints the surface. */
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s3); }   /* v2.6.3: folder-shaped cards (see .fd below) */
+/* ---- v2.6.3 (owner): folders that look like folders. --fc is the folder color (the accent when the folder has none). Grid = .fd, list = .fd-row. ---- */
 .fcard-wrap { position: relative; }
-.fcard { display: grid; gap: var(--s3); align-content: start; min-height: 112px; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); color: var(--text); text-decoration: none; position: relative; transition: background var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease); }
-@media (hover: hover) { .fcard:hover { background: var(--surface-2); border-color: var(--line-strong); text-decoration: none; } }
-.fcard:active { background: var(--accent-soft); }
+.fcard { color: var(--text); text-decoration: none; position: relative; display: block; }
+@media (hover: hover) { .fcard:hover { text-decoration: none; } }
+.fd { height: 132px; --tab: 22px; }
+.fd-back { position: absolute; left: 0; right: 0; top: 8px; bottom: 0; border-radius: 4px 14px 14px 14px; background: var(--fc); }
+.fd-back::before { content: ''; position: absolute; left: 0; top: -8px; width: 44%; max-width: 92px; height: 16px; border-radius: 8px 12px 0 0; background: var(--fc); }
+.fd-sheets { position: absolute; inset: 0; pointer-events: none; }
+.fd-sheet { position: absolute; left: 12px; right: 12px; top: 14px; height: 56px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--fc) 30%, var(--line)); background: color-mix(in srgb, var(--fc) 12%, var(--surface)); transform-origin: 50% 100%; transition: transform var(--t-std) var(--ease); }
+.fd-sheet.s1 { transform: rotate(-1.6deg); } .fd-sheet.s2 { left: 18px; right: 8px; top: 12px; background: color-mix(in srgb, var(--fc) 22%, var(--surface)); transform: rotate(1.4deg); }
+.fd-front { position: absolute; left: 0; right: 0; top: var(--tab); bottom: 0; display: grid; align-content: space-between; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--fc) 7%, var(--surface)), var(--surface) 62%); transition: border-color var(--t-micro) var(--ease), background-color var(--t-micro) var(--ease); }
+.fd-top { display: flex; align-items: center; gap: var(--s2); padding-right: 36px; }   /* the three-dot button sits in the right 36px */
+.fd-ic, .fd-mini { display: grid; place-items: center; flex: none; color: var(--fc); }
+.fd-ic { width: 28px; height: 28px; border-radius: 9px; background: color-mix(in srgb, var(--fc) 16%, var(--surface)); }
+.fd-flags { display: inline-flex; align-items: center; gap: var(--s2); color: var(--sub); } .fd-flags:empty { display: none; }
 .fcard-text { display: grid; gap: 1px; min-width: 0; }
-.fcard-name { font-weight: 620; overflow-wrap: anywhere; line-height: 1.25; min-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.fcard-meta { color: var(--sub); font-size: var(--fs-xs); }
-.fcard-pin { position: absolute; right: 46px; top: 16px; color: var(--sub); display: grid; }
-.fcard-more { position: absolute; right: 6px; top: 6px; }
-.fcard-wrap.is-row .fcard-name { min-height: 0; }
-.fcard-wrap.is-row .fcard { grid-auto-flow: column; grid-template-columns: auto 1fr auto; align-items: center; height: 100%; min-height: 56px; padding: var(--s2) 52px var(--s2) var(--s3); gap: var(--s3); }
-.fcard-wrap.is-row .fcard-pin { position: static; }
+.fcard-name { font-weight: 640; overflow-wrap: anywhere; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fcard-meta { color: var(--sub); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcard-pin, .fcard-lock { display: grid; place-items: center; }
+.fcard-more { position: absolute; right: 6px; top: calc(var(--tab) + 6px); z-index: 2; }
+.fcard-wrap.is-empty .fd-back, .fcard-wrap.is-empty .fd-back::before { opacity: .55; }   /* an empty folder is paler: nothing inside yet */
+@media (hover: hover) {
+  .fd:hover .fd-front { border-color: color-mix(in srgb, var(--fc) 45%, var(--line-strong)); }
+  .fd:hover .fd-sheet.s1 { transform: translateY(-7px) rotate(-2.4deg); } .fd:hover .fd-sheet.s2 { transform: translateY(-4px) rotate(2deg); }
+}
+.fcard:active .fd-front { background: color-mix(in srgb, var(--fc) 10%, var(--surface)); }
+@media (prefers-reduced-motion: reduce) { .fd-sheet, .fd-front { transition: none; } }
+/* list: one grouped list, a small folder glyph (back, tab, lighter front and the folder icon), name and meta, flags */
+.lib-grid.is-list { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); overflow: hidden; }
+.lib-grid.is-list .fcard-wrap + .fcard-wrap { border-top: 1px solid var(--line); }
+.fd-row { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s2) 52px var(--s2) var(--s3); transition: background-color var(--t-micro) var(--ease); }
+@media (hover: hover) { .fd-row:hover { background: var(--surface-2); } }
+.fd-row:active { background: var(--accent-soft); }
+.fd-mini { position: relative; width: 40px; height: 32px; border-radius: 4px 7px 7px 7px; background: color-mix(in srgb, var(--fc) 78%, #000); color: #fff; }
+.fd-mini::before { content: ''; position: absolute; left: 0; top: -4px; width: 17px; height: 8px; border-radius: 4px 6px 0 0; background: color-mix(in srgb, var(--fc) 78%, #000); }
+.fd-mini::after { content: ''; position: absolute; left: 0; right: 0; top: 5px; bottom: 0; border-radius: 5px 7px 7px 7px; background: var(--fc); }
+.fd-mini > svg { position: relative; z-index: 1; margin-top: 4px; }
+.fd-row .fd-flags { margin-left: auto; }
 .fcard-wrap.is-row .fcard-more { right: 8px; top: 50%; translate: 0 -50%; }
+.fcard-wrap.is-row.is-empty .fd-mini { opacity: .6; }
+.ftile.is-accent { background: var(--accent-strong); color: var(--accent-fg); }   /* v2.6.3: a folder with no color of its own follows the accent */
 
 /* ---- Folder page ---- */
 .fp { --fc: var(--accent); }
@@ -73,8 +100,16 @@
 .vlist.is-grid .lrow.is-card .lmore { margin-top: -6px; align-self: flex-start; }
 .vlist.is-grid .lrow.is-card .lcheck { left: calc(var(--s3) + 1px); top: calc(var(--s3) + 1px); translate: 0 0; }
 .vlist.is-grid .lrow.is-card .lflags { margin-top: 2px; }
-.lopen { display: none; opacity: 0; transition: opacity var(--t-micro) var(--ease); }
-@media (hover: hover) and (pointer: fine) { .lopen { display: inline-grid; } .lrow:hover .lopen, .lopen:focus-visible { opacity: 1; } }
+/* v2.6.3 (owner): the "open in new tab" button no longer owns a column (it pushed the favourite / read-later flags away from the edge for every row). It floats beside the three-dot
+   button and shows only for the hovered row; the row's flags slide left to make room for it, and slide back when the pointer leaves. */
+.lopen { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .lopen { display: inline-grid; position: absolute; right: 44px; top: 50%; translate: 8px -50%; opacity: 0; pointer-events: none; transition: opacity var(--t-micro) var(--ease), translate var(--t-std) var(--ease); }
+  .lrow:hover .lopen, .lopen:focus-visible { opacity: 1; translate: 0 -50%; pointer-events: auto; }
+  .lrow:not(.is-card) .lflags { transition: transform var(--t-std) var(--ease); }
+  .lrow:not(.is-card):hover .lflags, .lrow:not(.is-card):focus-within .lflags { transform: translateX(-36px); }
+  .lrow.is-selecting .lopen { display: none; }   /* selecting: a click on the row ticks it, so no second way out of the page */
+}
 .lmore, .lopen { color: var(--sub); } @media (hover: hover) { .lmore:hover, .lopen:hover { color: var(--text); } }
 .ltags { display: flex; gap: 4px; margin-top: 2px; } .ltag { font-size: var(--fs-xs); padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--sub); }
 .selbar { position: relative; display: flex; align-items: center; gap: 2px; padding: var(--s1) var(--s2); border: 1px solid var(--line-strong); border-radius: var(--r-group); background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--shadow-float); } /* v2.2.2: no sideways scroll: icons only, count is a corner pill */
@@ -131,7 +166,7 @@
 /* cards: mid size, picture on top */
 .vlist.is-grid .lrow.is-card { display: block; padding: 0; gap: 0; }
 .vlist.is-grid .lrow.is-card .lmain { display: flex; flex-direction: column; align-items: stretch; gap: 0; height: 100%; padding: 0; }
-.lcover { display: block; height: 104px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.lcover { display: block; height: var(--cover-h, 104px);   /* v2.6.3: set by folder-page.js (cardLayout) */ background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .vlist.is-grid .lrow.is-card .ltext { padding: var(--s2) var(--s3) var(--s3); }
 .vlist.is-grid .lrow.is-card .lmore { position: absolute; top: 6px; right: 6px; margin: 0; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .vlist.is-grid .lrow.is-card .lcheck { left: 8px; top: 8px; }

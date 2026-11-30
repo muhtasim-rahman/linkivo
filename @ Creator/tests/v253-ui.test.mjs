@@ -124,7 +124,7 @@ test('unlock card (v2.5.4): only while the locked folders are unlocked (a Lock c
 });
 
 test('lock and logout empty the vault memory; the app lock resets the 30 second gate', () => {
-  assert.match(read('js/features/lock/lock-controller.js'), /closeVaultLocal\(\)/); assert.match(read('js/core/app-data.js'), /closeVaultLocal\(\);/);
+  assert.match(read('js/features/lock/lock-controller.js'), /closeVault\(\{ remote: true \}\)/); assert.match(read('js/core/app-data.js'), /closeVaultLocal\(\);/);
 });
 
 test('jobs panel: percent, hand-over to the Worker (500 per job, 4 jobs, locked and deleted links never go, the local job ends only when everything moved)', async () => {

@@ -9,12 +9,15 @@
  * API: none (runs on load). Works without any of it too: every link in the pages is a normal link.
  */
 import { prefs } from './core/local-prefs.js';
+import { startAutoMotion } from './ui/auto-motion.js';   // v2.6.3: the documentation index opens with a height animation
+import { startFloatScroll } from './ui/float-scroll.js';   // v2.6.3: the same thin floating scrollbar as the app (mouse screens only)
 
 const root = document.documentElement;
 
 function setTheme(theme) {
   root.dataset.theme = theme; root.style.colorScheme = theme;
-  const bar = theme === 'dark' ? '#060d1a' : '#eef2f8';
+  const blue = prefs.get('ui.accent', 'blue') === 'blue';   // v2.6.3: other accents use the neutral surfaces (css/core/tokens.css)
+  const bar = theme === 'dark' ? (blue ? '#060d1a' : '#09090b') : (blue ? '#eef2f8' : '#f5f5f6');
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.setAttribute('content', bar); m.removeAttribute('media'); });
   prefs.set('ui.theme', theme);   // shared with the app
 }
@@ -61,3 +64,5 @@ if (links.length && 'IntersectionObserver' in window) {
 // the current step of the tutorial rail is brought into view on a phone
 const now = document.querySelector('.pub-rail .is-now');
 if (now && now.scrollIntoView) now.scrollIntoView({ inline: 'center', block: 'nearest' });
+startFloatScroll();
+startAutoMotion();

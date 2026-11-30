@@ -19,7 +19,8 @@ import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.
 import { thumAllowed } from './preview-ctx.js';
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { contributeMeta } from '../../core/worker-client.js';   // v2.6.1
-import { flagsOf, reportNotSensitive } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
+import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
+import { sensitiveSection } from './sens-section.js';   // v2.6.3
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 const note = (text, ...kids) => h('div', { class: 'pv-note' }, h('span', { text }), ...kids);
@@ -111,14 +112,9 @@ function detailsTab(ctx) {
       log.length ? h('ul', { class: 'pv-log' }, log.map((x) => h('li', { class: x.ok ? 'is-ok' : 'is-bad' }, icon(x.ok ? 'check-circle' : 'x-circle', { size: 16 }), h('span', { class: 'pv-log-e', text: x.engine }), h('span', { class: 'pv-log-m', text: x.ok ? `${x.ms} ms` : (x.error || 'failed') })))) : h('p', { class: 'muted', text: meta && meta.checkedAt ? 'No log was kept for this link.' : 'The details have not been fetched yet.' })
       ] : []),
       h('div', { class: 'pv-det-actions' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => ctx.refetch() } }, icon('refresh', { size: 16 }), 'Refresh details'), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')),
-      // v2.6.2 (owner): a link the lists marked as sensitive offers a small "Not a sensitive URL". It is applied for this person at once; an account also counts it as a report (one vote
-      // per person). Only when several people report the same address does it join the shared whitelist (see core/sensitive-lists.js).
-      flagsOf(link) ? h('button', { type: 'button', class: 'pv-notsens', on: { click: async (e) => {
-        e.currentTarget.disabled = true;
-        const r = await reportNotSensitive({ link, adapter: ctx.engine.adapter || null, uid: ctx.engine.uid || '' });
-        toast(r.sent ? 'Thank you. This link is no longer treated as sensitive for you, and your report was counted.' : 'This link is no longer treated as sensitive for you.');
-        if (ctx.onSafe) ctx.onSafe(); paint();
-      } } }, 'Not a sensitive URL') : null);
+      // v2.6.3 (owner): Sensitive content block: a personal blur choice for this link (kept in the account) and the two reports with the same steps (report-flow.js).
+      // ! Replaces the v2.6.2 single \"Not a sensitive URL\" button, which only existed for links the lists had flagged.
+      sensitiveSection({ link, engine: ctx.engine, onChange: () => { if (ctx.onSafe) ctx.onSafe(); } }));
   };
   paint();
   return { el: body, update: paint };

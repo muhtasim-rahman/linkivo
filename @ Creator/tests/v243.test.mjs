@@ -89,7 +89,7 @@ test('pager: pages of 100, grows near the bottom or by the button, hides when ev
 
 test('Folder three-dot menu: Refresh and Folder settings moved in, Random first on phones; Import page has the settings icon', () => {
   const f = read('js/features/library/folder-page.js');
-  assert.match(f, /label: 'Folder settings'/); assert.match(f, /const refreshItem = \{ label: 'Refresh'/); assert.match(f, /\[\.\.\.rnd, refreshItem/);
+  assert.match(f, /label: 'Folder settings'/); assert.match(f, /const refreshItem = phone \? \[\{ label: 'Refresh'/); assert.match(f, /\[\.\.\.rnd, \.\.\.refreshItem/);   // v2.6.3: wide screens have the icon in the header
   assert.ok(!/refreshButton\(\(\) => refresh\(\)\)/.test(f.replace(/\/\/.*$/gm, ''))); assert.match(read('js/features/import/import-page.js'), /settingsShortcut\('data'/);
 });
 

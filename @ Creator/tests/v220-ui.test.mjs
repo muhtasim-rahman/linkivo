@@ -42,8 +42,9 @@ test('library: folders, Favourites tile, pinned first, search, new folder form',
   typeIn($('.fp-search input'), ''); await tick(200);
   click(btn(container, 'New folder')); await waitFor(() => $('.sheet'));
   typeIn($('.sheet input.input'), 'Reading'); click(btn($('.sheet'), 'Create folder')); await tick(30); assert.ok($('.sheet'), 'duplicate name keeps the sheet open'); assert.match(document.body.textContent, /already exists/);
-  typeIn($('.sheet input.input'), 'Music'); click($$('.swatch')[3]); click(btn($('.sheet'), 'Create folder')); await waitFor(() => !$('.sheet'));
+  typeIn($('.sheet input.input'), 'Music'); click($$('.swatch')[4]); click(btn($('.sheet'), 'Create folder')); await waitFor(() => !$('.sheet'));   // v2.6.3: swatch 0 is the accent, so Green is the fifth
   assert.ok(engine.listFolders().find((f) => f.name === 'Music' && f.color === '#16a34a'));
+  await waitFor(() => /^\/folder\//.test(location.pathname)); await waitFor(() => $('.fp-name')); await tick(50); await router.navigate('/library'); await waitFor(() => $('.lib-grid'));   // v2.6.3 (owner): a new folder opens at once
   click($('.fcard-more')); await waitFor(() => $('.pop')); assert.ok($$('.pop-item').some((b) => b.textContent === 'Merge into...')); document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick(50);
 });
 
@@ -54,7 +55,7 @@ test('folder page: 1200 links render windowed, select all, delete with Undo, fil
   typeIn($('.fp-search input'), 'number 77'); await tick(200); assert.match($('.fp-info').textContent, /of 1,?200 links/);
   assert.ok($$('.lrow').some((r) => r.textContent.includes('Link number 77')));
   typeIn($('.fp-search input'), ''); await tick(200);
-  click($('[aria-label="Select links"]')); await tick(20); assert.ok(!$('.selbar').hidden); click(btn($('.selbar'), 'Select all')); await tick(20);
+  click($('[aria-label="More actions"]')); await waitFor(() => $('.pop')); click($$('.pop-item').find((b) => b.textContent === 'Select multiple')); await tick(20); assert.ok(!$('.selbar').hidden); /* v2.6.3: Select multiple moved into the three-dot menu */ click(btn($('.selbar'), 'Select all')); await tick(20);
   assert.match($('.selcount').textContent, /1,?200 selected/);
   click($$('.selbtn').find((b) => b.getAttribute('aria-label') === 'Delete')); await waitFor(() => engine.counts().links === 1);
   assert.equal(engine.counts().deletedLinks, 1200); await waitFor(() => /This folder is empty/.test(container.textContent)); assert.match(container.textContent, /This folder is empty/);
@@ -65,7 +66,7 @@ test('folder page: 1200 links render windowed, select all, delete with Undo, fil
 test('folder page: link menu, favourite toggles points, not found and Favourites folder', async () => {
   await router.navigate(`/folder/${A.id}`); await waitFor(() => $('.lrow'));
   click($('.lmore')); await waitFor(() => $('.pop')); const labels = $$('.pop-item').map((b) => b.textContent); assert.ok(['Copy URL', 'Edit link', 'Add tags', 'Move to folder', 'Copy to folder', 'Delete'].every((l) => labels.includes(l)), labels.join('|'));
-  assert.ok(!labels.includes('Open in new tab') && !labels.includes('Select') && !labels.includes('Edit title'), 'v2.2.1: those left the menu'); assert.equal($$('.pop-head').length, 0, 'v2.2.2: no group names'); assert.equal($$('.pop-sep').length, 3, 'groups are separated by plain rules'); assert.ok($('.lopen'), 'open in new tab is an icon beside the three dots');
+  assert.ok(!labels.includes('Open in new tab') && !labels.includes('Select') && !labels.includes('Edit title'), 'v2.2.1: those left the menu'); assert.equal($$('.pop-head').length, 0, 'v2.2.2: no group names'); assert.equal($$('.pop-sep').length, 4, 'groups are separated by plain rules (v2.6.3: the Points row is a group of its own, first)'); assert.ok($('.lopen'), 'open in new tab is an icon beside the three dots');
   const id = $('.lrow').dataset.id; click($$('.pop-item').find((b) => b.textContent === 'Add to favourites')); await waitFor(() => engine.getLink(id).fv);
   assert.equal(engine.getLink(id).pt, 200); await waitFor(() => $$('.toast button').some((b) => b.textContent === 'Undo')); assert.ok($$('.toast button').some((b) => b.textContent === 'Undo'));
   await router.navigate('/folder/favourites'); await waitFor(() => $('.fp-name')); assert.equal($('.fp-name').textContent, 'Favourites'); assert.ok($$('.lrow').length >= 2);

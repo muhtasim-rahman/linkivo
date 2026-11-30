@@ -1,0 +1,20 @@
+feat(v2.6.3): owner round on v2.6.2: folder cards, neutral surfaces, reports, floating scrollbar, lock and vault fixes
+
+- Look: neutral black/grey surfaces for every accent except blue (one switch to extend it), no hard cuts (hidden elements fade in, details animate), thin floating scrollbar on mouse screens, no glow on the install card
+- Library: folder-shaped cards (grid and list), accent as the first and default folder colour, a new folder opens at once, add-folder icon with primary background
+- Folder page: refresh icon outside the menu and Select multiple inside, hover checkbox, in-place selection (no flicker, also History and Recycle Bin), End of list, open-in-new-tab slides in without a column, scroll-to-top after 320px, cards per row on small screens (setting), no tags in lists, Show in folder scrolls and marks the link for 5 s
+- Add a link and Import: locked folders are valid targets, Add multiple links at once, details always fetched, saved links are not suggested again from the clipboard
+- Link menu: Points first, Unpin / Remove from read later / Unblock icons, copy shows a tick instead of a toast
+- Preview: Sensitive content block in Details (Automatic, Blur, Do not blur per link, saved in the account), Report as sensitive and Report not sensitive with the same steps and Undo report, fullscreen rules (none in the phone app, real fullscreen in a phone browser)
+- Random: no open-in-new-tab in the floating group, countdown strip built once (no glitch)
+- Jobs: live progress in the panel, Clear all, chip with hide icon and phase labels, hidden in the Preview, Check links counts Done (5)
+- Lock and vault: reason shown on the lock screen, full-width keypad on phones, no blink after unlock, vault closed on the server at every lock, symbol chosen with arrow keys and Enter, Include locked folders permission popup after every setup, keep-sharing recommendation before turning anonymous sharing off
+- Profile: two more Explore cards, long titles end with an ellipsis
+- Docs, Privacy, Terms: updated for the app as it is now; REVIEWED_FOR and build date checks in check.mjs
+- Rules: sensitiveFeedback, users/<uid>/sens, withdraw a vote; tests v263-a, v263-c, v263-ui; rules evaluator gives newData to .write
+
+Removed files:
+- none
+
+Owner actions:
+- firebase deploy (hosting and database rules); SETUP-GUIDE section M; hard reload. The Worker did not change.

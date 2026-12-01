@@ -38,7 +38,11 @@ export function keepMs(value, isAdmin = false) {
 }
 /** A person never needs more than this many entries on screen; admins have no cap other than a sane ceiling for the free database. */
 export const MAX_ENTRIES = { user: 2000, admin: 20000 };
-const REPEAT_MS = 8000;      // opening the same link the same way again within this time is one entry (double taps, quick re-opens)
+// v2.6.4 (owner): opening the same link again (from the folder, the address bar, the preview, Random ...) used to add a row every time, which wrote to the database again and again and
+// filled the list with copies. Now ONE link gives ONE entry per window: a repeat inside the window only moves that entry to the top (new time, newest source), and the database is
+// written for it at most once a minute. After the window passes, a new open is a new entry.
+const REPEAT_MS = 10 * 60 * 1000;
+const REWRITE_MS = 60 * 1000;
 const CLOUD_READ = 1000;     // newest entries read from the account at once
 
 const clip = (v, n) => String(v == null ? '' : v).slice(0, n);
@@ -47,6 +51,7 @@ export function createHistory({ db, adapter = null, uid = null, now = () => Date
   const subs = new Set();
   let items = [];     // newest first, the ACTIVE store only
   let vitems = [];    // v2.5.4 (owner): opens of LOCKED links, kept in MEMORY only while the locked folders are unlocked (never written anywhere, wiped when they lock), so History shows them after an unlock
+  const lastWrite = new Map();   // v2.6.4: entry id -> time it was last written, so a repeat open rewrites it at most once a minute
   let loaded = false, watchOff = null, disposed = false, vloaded = false;   // vloaded: the vault's stored entries were read for this opening
   const vpath = (id) => `vault/${uid}/history/${id}`;
   const canVault = () => !!(adapter && uid);   // accounts only (a guest has no vault)
@@ -121,19 +126,24 @@ export function createHistory({ db, adapter = null, uid = null, now = () => Date
     try {
       if (!link || !link.id || keepMs(getKeep(), isAdmin()) === 0) return null;   // history is off
       if (link.lk) {   // v2.5.4/2.5.7: a locked link is listed only while the vault is open; it is stored in the vault part of the account, never in the normal list, so a locked vault shows no trace
-        const tv = now(), lastV = vitems.find((e) => e.lid === link.id && e.src === src);
-        if (lastV && tv - lastV.ts < REPEAT_MS) return null;
+        const tv = now(), lastV = vitems.find((e) => e.lid === link.id);
+        if (lastV && tv - lastV.ts < REPEAT_MS) { const wrote = lastWrite.get(lastV.id) ?? lastV.ts; lastV.ts = tv; lastV.src = clip(src, 10); vitems.sort((a, b) => b.ts - a.ts); emit(); if (canVault() && tv - wrote >= REWRITE_MS) { lastWrite.set(lastV.id, tv); try { await adapter.update({ [vpath(lastV.id)]: stripLk(lastV) }); } catch { /* memory copy stays */ } } return lastV; }
         const ev = { id: newId(tv), lid: clip(link.id, HISTORY.fields.lid.max), url: clip(link.url, 2048), title: clip(link.title, 300), host: clip(link.host, 253), fid: clip(link.fid, 40), src: clip(src, 10), ts: tv, lk: true };
-        vitems.unshift(ev); emit();
+        vitems.unshift(ev); lastWrite.set(ev.id, tv); emit();
         if (canVault()) { try { await adapter.update({ [vpath(ev.id)]: stripLk(ev) }); } catch (e) { log.warn('history', 'locked entry kept in memory only', e); } }   // v2.5.7: stored with the link (vault gate); a failure leaves the memory copy
         return ev;
       }
       if (!loaded) await load();
       const t = now();
-      const last = items.find((e) => e.lid === link.id && e.src === src);
-      if (last && t - last.ts < REPEAT_MS) return null;
+      const last = items.find((e) => e.lid === link.id);
+      if (last && t - last.ts < REPEAT_MS) {
+        const wrote = lastWrite.get(last.id) ?? last.ts;
+        last.ts = t; last.src = clip(src, 10); sortNew(); emit();
+        if (t - wrote >= REWRITE_MS) { lastWrite.set(last.id, t); await persist({ add: [last] }); }
+        return last;
+      }
       const entry = { id: newId(t), lid: clip(link.id, HISTORY.fields.lid.max), url: clip(link.url, 2048), title: clip(link.title, 300), host: clip(link.host, 253), fid: clip(link.fid, 40), src: clip(src, 10), ts: t };
-      items.unshift(entry); emit();
+      items.unshift(entry); lastWrite.set(entry.id, t); emit();
       await persist({ add: [entry] });
       prune().catch(() => {});
       return entry;

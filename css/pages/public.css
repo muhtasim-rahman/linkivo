@@ -34,7 +34,8 @@ body.pub { height: auto; min-height: 100%; overflow: visible; overscroll-behavio
 .pub-h1-ic { display: inline-grid; place-items: center; margin-right: var(--s3); vertical-align: middle; color: var(--accent); }   /* v2.5.5 (owner): only the icon, accent colour, no box behind it */
 .pub-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s5); border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 700 var(--fs) var(--font-brand); transition: transform var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
 @media (hover: hover) { .pub-btn:hover { text-decoration: none; transform: translateY(-1px); } }
-.pub-btn.is-primary { border-color: transparent; background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); color: #fff; }
+/* v2.6.4 (owner, screenshot): white text on the yellow (amber) gradient could not be read. The button now uses the accent's strong colour and its own readable text colour (--accent-fg: dark on amber, white elsewhere). */
+.pub-btn.is-primary { border-color: transparent; background: linear-gradient(135deg, var(--accent-strong), color-mix(in srgb, var(--accent-strong) 72%, var(--brand-b))); color: var(--accent-fg); }
 
 /* ---- docs home ---- */
 .pub-home { padding-top: var(--s6); padding-bottom: calc(var(--s8) * 2); flex: 1; }

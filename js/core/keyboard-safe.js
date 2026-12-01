@@ -30,7 +30,16 @@ export function initKeyboardSafe() {
   document.addEventListener('focusin', (e) => {
     if (!isTextField(e.target)) return;
     // wait for the keyboard animation, then bring the field to the middle of what is left
-    setTimeout(() => { update(); try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* old browsers */ } }, 320);
+    setTimeout(() => {
+      update();
+      // v2.6.4 (owner): inside a popup the page is NOT recentred any more (it moved the popup a little every time the keyboard opened). A field in the upper part of the popup
+      // keeps the popup scrolled to the very top; only a field that is really hidden is brought into view, by the smallest move.
+      const body = e.target.closest && e.target.closest('.sheet-body');
+      try {
+        if (body) { if (e.target.offsetTop < body.clientHeight * 0.6) body.scrollTop = 0; else e.target.scrollIntoView({ block: 'nearest' }); }
+        else e.target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch { /* old browsers */ }
+    }, 320);
   });
   document.addEventListener('focusout', () => setTimeout(update, 120));
 }

@@ -79,9 +79,9 @@ export function appInfoCard() {
     h('ul', { class: 'infocard-feats' }, FEATURES.map(([ic, text]) => h('li', null, h('span', { class: 'hl-ic' }, icon(ic, { size: 16 })), h('span', { text })))),
     h('div', { class: 'infocard-dev' }, developerBadge(),
       h('div', { class: 'dev-info' }, h('strong', { text: app.developer }), h('span', { class: 'muted', text: 'Developer of Linkivo' }),
-        h('div', { class: 'dev-rounds' }, roundLink(app.site, 'Website', 'globe', { target: '_blank', rel: 'noopener', 'data-native': '' }), roundLink(app.github, 'GitHub', 'code', { target: '_blank', rel: 'noopener', 'data-native': '' }), roundLink(mailto(), 'Email the developer', 'mail'))),
-      // wide screens (v2.2.3): Website and GitHub as icon + text buttons, Email as an icon only
-      h('div', { class: 'dev-btns' }, ext(app.site, 'Website', 'globe'), ext(app.github, 'GitHub', 'code'), roundLink(mailto(), 'Email the developer', 'mail'))));
+        h('div', { class: 'dev-rounds' }, roundLink(app.site, 'Website', 'globe', { target: '_blank', rel: 'noopener', 'data-native': '' }), roundLink(app.github, 'GitHub', 'github', { target: '_blank', rel: 'noopener', 'data-native': '' }), roundLink(mailto(), 'Email the developer', 'mail'))),
+      // v2.6.4 (owner): wide screens: the globe button says "Portfolio"; GitHub (its own logo) and Email are icons only
+      h('div', { class: 'dev-btns' }, ext(app.site, 'Portfolio', 'globe'), roundLink(app.github, 'GitHub', 'github', { target: '_blank', rel: 'noopener', 'data-native': '' }), roundLink(mailto(), 'Email the developer', 'mail'))));
 }
 
 export function appLinkButtons() {

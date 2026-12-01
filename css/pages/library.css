@@ -134,7 +134,10 @@
 .ff-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: var(--s1); max-height: 168px; overflow: auto; padding: 2px; }
 .ff-icon { height: 44px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--sub); } @media (hover: hover) { .ff-icon:hover { background: var(--surface-2); } }
 .ff-icon[aria-checked='true'] { background: var(--fc, var(--accent)); color: #fff; }
-.picker-list { display: grid; gap: 2px; max-height: 320px; overflow: auto; }
+.picker-list { display: grid; gap: 2px; max-height: min(320px, calc(100dvh - var(--kb, 0px) - 250px)); min-height: 96px; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.picker-list::-webkit-scrollbar { display: none; width: 0; }
+/* v2.6.4 (owner): the folder picker had TWO scroll areas (the popup and the list), which made it hard to scroll with the keyboard open. Now only the list scrolls, with no bar, and the search box stays put. */
+.sheet-body:has(> .form > .picker-list) { overflow: hidden; }
 .picker-row { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3); border-radius: var(--r-control); text-align: left; } @media (hover: hover) { .picker-row:hover { background: var(--accent-soft); } }
 .picker-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .picker-sub { color: var(--sub); font-size: var(--fs-sm); }
 .qa-row { display: flex; gap: var(--s2); } .qa-row .input { flex: 1; min-width: 0; } .qa-folder { justify-content: flex-start; gap: var(--s2); } .qa-folder span { flex: 1; text-align: left; }
@@ -190,3 +193,10 @@
 .fp-top.is-on { translate: 0 0; opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .fp-top:hover { background: var(--surface-2); } }
 @media (prefers-reduced-motion: reduce) { .fp-top { transition: none; } }
+
+/* v2.6.4 (owner, screenshot): the three-dot button of a folder card sat BELOW the card and the lock icon floated in the middle. Cause: --tab was only defined on the card face, so the sibling
+   button could not use it; and the lock was positioned absolutely. The variable now lives on the wrapper, and the lock sits in the flags row next to the pin, small and in line. */
+.fcard-wrap { --tab: 22px; }
+.fcard-more { top: calc(var(--tab) + 4px); right: 4px; }
+.fcard-lock { position: static; right: auto; top: auto; color: var(--accent); }
+.fcard-wrap.is-row .fcard-more { top: 50%; }

@@ -15,6 +15,7 @@ export const TIP_SELECTOR = '[data-tip], .btn-icon[aria-label], .bar-item[aria-l
 /** The text to show for an element: data-tip first, then the aria-label of icon-only controls. */
 export function tipTextOf(el) {
   if (!el || !el.getAttribute) return '';
+  if (el.hasAttribute('data-no-tip')) return '';   // v2.6.4: an element can opt out of the tooltip completely
   const t = el.getAttribute('data-tip');
   if (t) return t.trim();
   return (el.getAttribute('aria-label') || '').trim();
@@ -62,6 +63,14 @@ export function initTooltips() {
   // ---- mouse and keyboard
   function onOver(e) {
     if (e.pointerType && e.pointerType !== 'mouse') return;
+    // v2.6.4 (owner): an element with a native `title` showed the browser's own box on top of ours. The title moves into data-tip the moment the
+    // pointer reaches it (before the browser's delay), so only the one app tooltip exists. Frames keep their title (accessibility, no tooltip over a page).
+    const named = e.target && e.target.closest ? e.target.closest('[title]') : null;
+    if (named && named.tagName !== 'IFRAME' && !named.hasAttribute('data-native-title')) {
+      const txt = (named.getAttribute('title') || '').trim();
+      if (txt && !named.hasAttribute('data-tip')) named.setAttribute('data-tip', txt);
+      named.removeAttribute('title');
+    }
     const el = find(e.target);
     if (!el || el === target) return;
     hide();
@@ -87,12 +96,12 @@ export function initTooltips() {
   function onClickCapture(e) { if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; } else if (target) hide(); }
 
   const on = (t, ev, fn, o) => t.addEventListener(ev, fn, o);
-  on(document, 'pointerover', onOver); on(document, 'pointerout', onOut); on(document, 'focusin', onFocusIn); on(document, 'focusout', hide);
+  on(document, 'pointerover', onOver, true); on(document, 'pointerout', onOut); on(document, 'focusin', onFocusIn); on(document, 'focusout', hide);
   on(document, 'pointerdown', onDown, { passive: true }); on(document, 'pointermove', onMove, { passive: true });
   on(document, 'pointerup', onUp); on(document, 'pointercancel', () => { clearTimeout(press?.timer); press = null; });
   on(document, 'click', onClickCapture, true);
   on(document, 'keydown', (e) => { if (e.key === 'Escape') hide(); });
   on(document, 'scroll', hide, true); on(window, 'resize', hide);
 
-  return () => { hide(); tip.remove(); document.removeEventListener('pointerover', onOver); document.removeEventListener('pointerout', onOut); document.removeEventListener('click', onClickCapture, true); };
+  return () => { hide(); tip.remove(); document.removeEventListener('pointerover', onOver, true); document.removeEventListener('pointerout', onOut); document.removeEventListener('click', onClickCapture, true); };
 }

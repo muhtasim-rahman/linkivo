@@ -28,3 +28,6 @@
 .hs-src { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2); color: var(--sub); }
 .hs-more { flex: none; margin-right: 4px; }
 .hs-more-btn { display: block; margin: 0 auto var(--s6); }
+
+/* v2.6.4 (owner): the whole row, including the area of the three dots and the source icon, takes the hover colour */
+@media (hover: hover) { .hs-item:hover { background: var(--surface-2); } .hs-item.is-on:hover { background: var(--accent-soft); } .hs-item:hover .hs-main { background: transparent; } }

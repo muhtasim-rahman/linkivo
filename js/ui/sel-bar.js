@@ -19,7 +19,7 @@ export function selBarContent({ count, hidden = 0, allOn, onAll, onClose, closeL
   const nodes = [
     h('span', { class: 'selcount', role: 'status', text: none ? 'Select links' : `${count} selected${hidden > 0 ? ` (${hidden} hidden)` : ''}` }),
     btn('close', closeLabel, onClose),
-    btn('check-square', allOn ? 'Select none' : 'Select all', onAll, { on: allOn }),
+    btn('check-all', allOn ? 'Select none' : 'Select all', onAll, { on: allOn }),   // v2.6.4 (owner): the double tick means "all"
     h('span', { class: 'selgap', 'aria-hidden': 'true' }),
     ...actions.map((a) => btn(a.icon, a.label, a.onClick, { danger: a.danger, disabled: none || a.disabled }))
   ];

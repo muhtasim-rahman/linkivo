@@ -63,14 +63,17 @@ export function openProfileEdit({ session, adapter, profile = {}, now = () => Da
   const cover = h('div', { class: 'pe-prev-cover', 'aria-hidden': 'true' });
   const avSlot = h('span', { class: 'pe-av-slot' });
   const nameEl = h('strong', { class: 'pe-prev-name' }), headEl = h('span', { class: 'pe-prev-head' });
-  const camBadge = h('span', { class: 'pe-av-cam' }, icon('image', { size: 18 }), h('span', { class: 'pe-av-cam-t', text: 'Change photo' }));
-  const avBtn = h('button', { type: 'button', class: 'pe-av', 'aria-haspopup': 'menu', 'aria-label': 'Change photo', 'data-tip': 'Change photo', on: { click: () => openPhotoMenu() } }, avSlot, camBadge);
+  // v2.6.4 (owner): on hover only an add-photo icon shows: no word under it and no tooltip (the button keeps its aria-label for screen readers)
+  const camBadge = h('span', { class: 'pe-av-cam' }, icon('image', { size: 20 }));
+  const avBtn = h('button', { type: 'button', class: 'pe-av', 'aria-haspopup': 'menu', 'aria-label': 'Change photo', 'data-no-tip': '', on: { click: () => openPhotoMenu() } }, avSlot, camBadge);
   const prev = h('div', { class: 'pe-prev', role: 'img', 'aria-label': 'Preview of your profile card' }, cover, h('div', { class: 'pe-prev-id' }, avBtn, h('div', { class: 'pe-prev-who' }, nameEl, headEl)),
     isAdmin ? h('span', { class: 'pe-prev-chip admin-chip', text: 'Admin' }) : null);
   function paintPreview() {
     cover.style.backgroundImage = `url(${bannerUrl(draft.banner)})`;
-    if (isColor(draft.ring)) prev.style.setProperty('--avatar-ring', draft.ring); else prev.style.removeProperty('--avatar-ring');
-    if (isColor(draft.adminColor)) { prev.style.setProperty('--admin-badge-bg', draft.adminColor); prev.style.setProperty('--admin-badge-fg', readableOn(draft.adminColor)); } else { prev.style.removeProperty('--admin-badge-bg'); prev.style.removeProperty('--admin-badge-fg'); }
+    // v2.6.4 (owner): "Default" must show at once. Removing the variable here let the SAVED colour (set on <html> by applyProfileLook) shine through, so the preview only
+    // changed after Save. Default now sets the app's own look explicitly: the brand gradient ring and the accent-coloured admin shield.
+    prev.style.setProperty('--avatar-ring', isColor(draft.ring) ? draft.ring : 'linear-gradient(135deg, var(--brand-a), var(--brand-b))');
+    if (isColor(draft.adminColor)) { prev.style.setProperty('--admin-badge-bg', draft.adminColor); prev.style.setProperty('--admin-badge-fg', readableOn(draft.adminColor)); } else { prev.style.setProperty('--admin-badge-bg', 'var(--accent)'); prev.style.setProperty('--admin-badge-fg', 'var(--accent-fg)'); }
     const nm = draft.name || u.name || 'Your name';
     avSlot.replaceChildren(avatar(nm, true, photoNow(), isAdmin));
     nameEl.textContent = nm; headEl.textContent = draft.headline || 'Your headline';

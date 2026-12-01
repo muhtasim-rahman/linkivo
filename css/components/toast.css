@@ -27,7 +27,7 @@
 .toast-action { min-height: 28px; padding: 0 2px; }
 .toast-pts { padding: 1px 6px 1px 4px; font-size: 12px; }
 .toast-x { width: 22px; height: 22px; }
-@media (hover: none) and (pointer: coarse) { .toast-x { display: none; } }   /* touch: swipe it away; the close button only takes room */
+/* v2.6.4: the close button stays on touch screens too (it carries the timer ring) */
 @media (max-width: 899px) {
   /* v2.6.2 (owner): back at the BOTTOM: just above the Preview's action bar (its height is measured into --pv-bar-h), and above Random's floating buttons (--pv-float-h) in Random */
   html[data-pv] .toast-host { top: auto; bottom: calc(var(--pv-bar-h, 60px) + 8px); }
@@ -45,3 +45,16 @@
 .pts.is-compact .pts-b { width: 32px; height: 32px; } .pts.is-compact .pts-mid { min-width: 44px; }
 .pop-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 48px; padding: 2px var(--s3); }
 .pop-row-l { font-weight: 500; }
+/* v2.6.4 (owner): the Points row of the link menu is a little lower (the buttons stay easy to hit through the ::after area) */
+.pop-row:has(.pts) { min-height: 40px; padding-block: 0; }
+.pop-row .pts-b { width: 28px; height: 28px; } .pop-row .pts-b::after { inset: -8px; } .pop-row .pts-mid { min-width: 48px; }
+
+/* ---- v2.6.4 (owner): close button with a timer ring ---- */
+.toast-x { position: relative; width: 26px; height: 26px; margin-right: -6px; opacity: 0.9; }
+.toast-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.toast-ring circle { fill: none; stroke: currentColor; stroke-width: 2; }
+.toast-ring-track { opacity: 0.2; }
+.toast-ring-run { stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: lk-toast-ring var(--life, 2s) linear forwards; }
+@keyframes lk-toast-ring { to { stroke-dashoffset: 1; } }
+.toast.is-drag .toast-ring-run { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .toast-ring-run { animation-duration: 0.001s; } }

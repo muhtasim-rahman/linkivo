@@ -156,3 +156,14 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 /* ---- v2.6.3: list footer (js/ui/paged.js). "Showing 100 of 840" with a button, or, once everything is shown, a muted "End of list" line (owner). ---- */
 .pg { display: flex; justify-content: center; align-items: center; gap: var(--s3); padding: var(--s4) 0 var(--s2); color: var(--sub); font-size: var(--fs-sm); }
 .pg.is-end { font-size: var(--fs-xs); letter-spacing: .02em; padding-bottom: var(--s5); opacity: .8; }
+
+/* ---- v2.6.4 (owner, screenshots) ---- */
+/* Add a link: the "Add multiple links at once" button had no style (icon and text broke into two lines) */
+.qa-multi { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); width: 100%; min-height: 44px; border-radius: 10px; color: var(--accent-text); font-weight: 600; }
+@media (hover: hover) { .qa-multi:hover { background: var(--accent-soft); } }
+/* Import popup: "Advanced options" as a button; the closed block takes no extra room */
+.imp-opts summary.imp-adv { list-style: none; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 600; cursor: pointer; }
+.imp-opts summary.imp-adv::-webkit-details-marker { display: none; }
+.imp-opts summary.imp-adv > span { flex: 1; }
+.imp-opts[open] summary.imp-adv > svg:last-child { rotate: 180deg; }
+.impf.is-compact .imp-opts { padding-top: var(--s2); }

@@ -82,10 +82,9 @@ export function mountShell({ router }) {
 
   // profile badge: avatar + name + masked email + three-dot menu (collapsed: only the round avatar)
   const pfAvatar = h('span', { class: 'pf-avatar' }); const pfName = h('span', { class: 'pf-name' }); const pfMail = h('span', { class: 'pf-mail' });
-  const pfLink = h('a', { class: 'pf-link', href: '/profile', 'data-tip-c': 'Profile', 'aria-label': 'Profile' }, pfAvatar, h('span', { class: 'pf-text' }, pfName, pfMail));
+  const pfLink = h('a', { class: 'pf-link', href: '/profile', 'aria-label': 'Profile' }, pfAvatar, h('span', { class: 'pf-text' }, pfName, pfMail));
   let menuHandle = null;
-  // v2.5.2 (owner 5): one function opens the account menu from either anchor. While the sidebar is collapsed the three-dot button is hidden, so a click on the
-  // round avatar opens THIS menu (Profile is its first row) instead of going straight to /profile.
+  // v2.5.2 (owner 5): one function opens the account menu from either anchor (the three-dot button, or since v2.6.4 the hover on the collapsed photo).
   const toggleAccountMenu = (anchor) => {
     // second press closes the menu (it used to close and re-open at once)
     if (menuHandle && menuHandle.isOpen()) { menuHandle.close(); menuHandle = null; return; }
@@ -98,10 +97,21 @@ export function mountShell({ router }) {
     ], { align: 'start' });
   };
   const more = h('button', { type: 'button', class: 'pf-more', 'aria-label': 'Account menu', 'data-tip': 'Account menu', 'data-tip-pos': 'top', 'aria-haspopup': 'menu', on: { click: () => toggleAccountMenu(more) } }, icon('more', { size: 18 }));
-  pfLink.addEventListener('click', (e) => {
-    if (app.dataset.collapsed !== 'true' || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;   // expanded, or "open in a new tab": the link works as before
-    e.preventDefault(); toggleAccountMenu(pfLink);
+  // v2.6.4 (owner): while the sidebar is collapsed, pointing at the round photo opens the account menu (after a short pause, and it stays open while the
+  // pointer is on the photo or the menu); CLICKING the photo goes to the Profile page like any link. (v2.5.2 had the click open the menu instead.) Mouse only.
+  let hoverT = 0, leaveT = 0;
+  const inside = () => pfLink.matches(':hover') || !!(menuHandle && menuHandle.isOpen() && menuHandle.el.matches(':hover'));
+  const leaveSoon = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { if (menuHandle && menuHandle.isOpen() && !inside()) { menuHandle.close(); menuHandle = null; } }, 260); };
+  pfLink.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'mouse' || app.dataset.collapsed !== 'true') return;
+    clearTimeout(leaveT); clearTimeout(hoverT);
+    hoverT = setTimeout(() => {
+      if (app.dataset.collapsed !== 'true' || !pfLink.matches(':hover') || (menuHandle && menuHandle.isOpen())) return;
+      toggleAccountMenu(pfLink);
+      if (menuHandle && menuHandle.el) menuHandle.el.addEventListener('pointerleave', leaveSoon);
+    }, 140);
   });
+  pfLink.addEventListener('pointerleave', () => { clearTimeout(hoverT); leaveSoon(); });
   const badge = h('div', { class: 'pf-badge' }, pfLink, more);
 
   sidebar.replaceChildren(

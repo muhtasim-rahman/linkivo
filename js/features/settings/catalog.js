@@ -61,9 +61,10 @@ export const CATALOG = [
   { id: 'folderView', section: 'library', type: 'seg', key: 'folder.view', label: 'Link layout', desc: 'Links inside a folder as rows or as cards.', default: 'list', options: opt(['list', 'List'], ['grid', 'Grid']), keywords: ['links', 'view', 'cards', 'rows'], since: '2.2.0' },
   // v2.2.2 (owner): "Link order" was removed. Pinned links always stay on top; the order below them is the Sort control of the folder page.
   { id: 'openIn', section: 'library', type: 'seg', key: 'lib.openIn', label: 'Open links in', desc: 'Preview shows the page, video, photo and details inside Linkivo. New tab opens the site itself.', default: 'preview', options: opt(['preview', 'Preview'], ['tab', 'New tab']), keywords: ['preview', 'open', 'new tab', 'click'], since: '2.3.0' },
-  { id: 'gridCols', section: 'library', type: 'seg', key: 'lib.gridCols', label: 'Cards per row on small screens', desc: 'Only for phones with a narrow screen, when links are shown as cards: one wide card or two small ones side by side. Larger screens fit as many cards as they can.', default: '1', options: opt(['1', 'One'], ['2', 'Two']), keywords: ['cards', 'grid', 'columns', 'phone', 'small screen', 'per row'], since: '2.6.3' },
+  { id: 'gridCols', section: 'library', type: 'seg', key: 'lib.gridCols', label: 'Cards per row on small screens', desc: 'Phones with a narrow screen, when links are shown as cards: two small cards side by side (default) or one wide card. Larger screens fit as many cards as they can.', default: '2', options: opt(['1', 'One'], ['2', 'Two']), keywords: ['cards', 'grid', 'columns', 'phone', 'small screen', 'per row'], since: '2.6.3' },
   { id: 'showUrl', section: 'library', type: 'switch', key: 'lib.showUrl', label: 'Show the domain on links', desc: 'The site name under each link title.', default: true, keywords: ['domain', 'host', 'url'], since: '2.2.0' },
-  { id: 'showPoints', section: 'library', type: 'switch', key: 'lib.showPoints', label: 'Show points on links', desc: 'The weight Random Discover uses. Useful while you tune it.', default: false, keywords: ['points', 'score', 'random'], admin: true, since: '2.2.0' },
+  { id: 'showPoints', section: 'library', type: 'switch', key: 'lib.showPoints', label: 'Show points on links', desc: 'The weight Random Discover uses. Useful while you tune it.', default: false, keywords: ['points', 'score', 'random'], since: '2.2.0' }   // v2.6.4 (owner): public, no longer an admin setting
+,
   { id: 'confirmDelete', section: 'library', type: 'switch', key: 'lib.confirmDelete', label: 'Type the name to delete a folder with links', desc: 'Off asks a simple yes or no. Deleted folders stay in the Recycle Bin for 15 days either way.', default: true, keywords: ['delete', 'confirm', 'safety'], since: '2.2.0' },
   { id: 'clipboard', section: 'library', type: 'switch', key: 'lib.clipboard', onOn: 'clipboard', label: 'Look in the clipboard for links', desc: 'Once your browser allows clipboard access, links you copied are suggested for import when the app opens, and fill the Add link field. Works in Chrome and Edge; other browsers cannot read the clipboard quietly.', default: true, keywords: ['paste', 'clipboard', 'quick add', 'import', 'suggestion'], since: '2.2.0' },
 
@@ -73,7 +74,8 @@ export const CATALOG = [
   { id: 'searchRecent', section: 'search', type: 'switch', key: 'search.recent', label: 'Remember recent searches', desc: 'The last 50 searches are listed when the field is empty. Off keeps no list.', default: true, keywords: ['history', 'recent', 'privacy'], since: '2.3.1' },
   { id: 'searchPages', section: 'search', type: 'switch', key: 'search.pages', label: 'Find app pages and settings', desc: 'Search also lists pages such as Library or Recycle Bin and single settings.', default: true, keywords: ['pages', 'settings', 'menu'], since: '2.3.1' },
   { id: 'pvTab', section: 'preview', type: 'seg', key: 'preview.defaultTab', label: 'Tab that opens first', desc: 'Last used remembers your choice per device. A tab that does not exist for a link is skipped.', default: 'last', options: opt(['last', 'Last used'], ['page', 'Page'], ['photo', 'Thumbnail'], ['shot', 'Screenshot'], ['video', 'Video'], ['pdf', 'PDF'], ['details', 'Details']), keywords: ['preview', 'default', 'tab', 'page', 'screenshot'], since: '2.3.1' },
-  { id: 'pvRelated', section: 'preview', type: 'switch', key: 'preview.related', label: 'Show related links', desc: 'Wide screens only. Up to 20 links from the same folder, site or with the same tags.', default: true, keywords: ['preview', 'related', 'side', 'list'], since: '2.3.1' },
+  { id: 'pvFab', section: 'preview', type: 'switch', key: 'preview.fab', label: 'Floating Open in new tab button', desc: 'A round button in the corner of the preview that opens the page in a new tab. Off by default.', default: false, keywords: ['preview', 'open', 'new tab', 'button', 'floating'], since: '2.6.4' },
+  { id: 'pvRelated', section: 'preview', type: 'switch', key: 'preview.related', label: 'Show related links', desc: 'Wide screens only. Suggestions beside the preview, 20 at a time, with thumbnails when they are on.', default: true, keywords: ['preview', 'related', 'side', 'list'], since: '2.3.1' },
   { id: 'pvMicrolink', section: 'preview', type: 'switch', key: 'meta.microlink', label: 'Use Microlink first', suffix: 'mlLeft', info: 'Microlink reads the widest range of pages, plus video and audio. The free use is about 25 lookups a day. The number is a reminder: Microlink is still asked when it reads 0, and when it gives nothing the next service takes over. A link is looked up once and the answer is stored, so opening it again costs nothing.', desc: 'Reads the widest range of pages, plus video and audio. When it gives nothing the normal services take over.', default: true, keywords: ['microlink', 'metadata', 'api', 'limit', 'video', 'audio'], since: '2.3.1' },
   { id: 'pvThum', section: 'preview', type: 'switch', key: 'preview.thum', label: 'Use thum.io for screenshots', suffix: 'thumLeft', info: 'thum.io makes the Screenshot tab picture. Normal accounts get 10 a day; after that WordPress mShots is used.', desc: 'When it is off or used up, WordPress mShots makes the screenshot.', default: true, keywords: ['screenshot', 'thum', 'thumbnail', 'image'], since: '2.3.1' },
 
@@ -138,13 +140,13 @@ export const CATALOG = [
 
 /** v2.5.2: the ONE place that says which category a setting lives in and in which order. A setting missing here (or listed twice) is caught by the tests, so none can get lost. */
 export const LAYOUT = {
-  appearance: ['theme', 'accent', 'fontSize', 'density', 'reduceMotion', 'splash'],   // v2.6.2 (owner): Show thumbnails and Blur sensitive content moved to Library and links
-  behavior: ['sidebarCollapsed', 'pullReload', 'hideBar', 'toastTime', 'clipboard'],
-  library: ['libView', 'libSort', 'folderView', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'confirmDelete'],
+  appearance: ['theme', 'accent', 'fontSize', 'density', 'splash'],   // v2.6.4 (owner): Motion left the page (its entry and code stay; it follows the device setting)   // v2.6.2 (owner): Show thumbnails and Blur sensitive content moved to Library and links
+  behavior: ['pullReload', 'hideBar', 'toastTime', 'clipboard'],
+  library: ['libView', 'folderView', 'libSort', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'confirmDelete'],
   search: ['searchRecent', 'searchPages'],
-  random: ['rndMode', 'rndAvoid', 'rndSkipDead', 'rndRemember', 'rndMicrolink', 'rndThum'],
-  preview: ['pvTab', 'pvRelated', 'pvMicrolink', 'pvThum', 'metaBrowser'],
-  history: ['histWhere', 'histKeep', 'profileThumbs'],
+  random: ['rndRemember', 'rndMicrolink', 'rndThum'],   // v2.6.4 (owner): pick mode, avoid recent and skip dead live in the Random page itself, so they are not repeated here
+  preview: ['pvTab', 'pvFab', 'pvRelated', 'pvMicrolink', 'pvThum', 'metaBrowser'],
+  history: ['histWhere', 'histKeep'],   // v2.6.4 (owner): Show thumbnails in Profile left the page
   account: ['accountInfo', 'syncPick', 'sync'],
   security: ['appLock', 'gateMode', 'shareMeta', 'shareVault'],
   data: ['importData', 'impSpeed', 'impIcons', 'keepAwake', 'impBare', 'impClean', 'impEnrich', 'impAutoClear', 'exportData', 'backupRemind', 'recycleBin'],
@@ -156,13 +158,13 @@ export const LAYOUT = {
 (function applyLayout() {
   const pos = new Map(); let n = 0;
   for (const [section, ids] of Object.entries(LAYOUT)) for (const id of ids) pos.set(id, { section, n: n++ });
-  for (const e of CATALOG) { const p = pos.get(e.id); if (p) e.section = p.section; }
+  for (const e of CATALOG) { const p = pos.get(e.id); if (p) e.section = p.section; else e.hidden = true; }   // v2.6.4 (owner): an entry that is in no category of LAYOUT stays in the code (its key still works) but is not shown, searched or offered for sync
   CATALOG.sort((a, b) => (pos.has(a.id) ? pos.get(a.id).n : 1e6) - (pos.has(b.id) ? pos.get(b.id).n : 1e6));
   const admins = new Set(SECTIONS.filter((s) => s.admin).map((s) => s.id));
   for (const e of CATALOG) if (admins.has(e.section)) e.admin = true;
 })();
 
-const shown = (e) => !e.admin || isAdminAccount();
+const shown = (e) => !e.hidden && (!e.admin || isAdminAccount());
 export const entriesFor = (sectionId) => CATALOG.filter((e) => e.section === sectionId && shown(e));
 /** What a normal user sees: no admin section and no admin entry (owner 6: hidden completely, not just styled). */
 export const visibleSections = () => SECTIONS.filter((s) => !s.admin || isAdminAccount());

@@ -22,12 +22,13 @@ const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 
 export async function loadAdmin(adapter, uid) {
   // v2.4.4 (owner): "Normal user" is a DEVICE flag (admin.off). While it is set the account is simply treated as not an admin: the admin list is not even read,
-  // no admin feature and no badge shows, a page switch or a reload changes nothing. Only visiting /admin-reset clears it.
+  // no admin feature and no badge shows, a page switch or a reload changes nothing. Only logging out clears it.
   if (prefs.get(K_OFF, false) === true) { state.set({ listed: false, view: 'admin', uid, off: true }); return false; }
   try { const v = await adapter.get(`admins/${uid}`); state.set({ listed: v === true, view: 'admin', uid, off: false }); return v === true; }
   catch (e) { log.debug?.('admin', 'admin list not readable', e); state.set({ listed: false, view: 'admin', uid, off: false }); return false; }
 }
-export const clearAdmin = () => state.set({ listed: false, view: 'admin', uid: null, off: prefs.get(K_OFF, false) === true });   // log out; the device flag stays (only /admin-reset clears it)
+// v2.6.4 (owner): Normal user is left ONLY by logging out and signing in again. Logging out clears the device flag; there is no /admin-reset page any more.
+export const clearAdmin = () => { prefs.remove(K_OFF); state.set({ listed: false, view: 'admin', uid: null, off: false }); };
 export const isAdminAccount = () => state.get().listed;
 /** Admin features are on only while the account is listed AND this device has not chosen Normal user. */
 export const isAdminView = () => state.get().listed;
@@ -35,9 +36,7 @@ export const getAdminViewMode = () => (state.get().off ? 'normal' : 'admin');
 export const isAdminHidden = () => prefs.get(K_OFF, false) === true;
 /** Settings > Account "Normal user": the flag is stored on this device and the admin features go away at once. */
 export const hideAdmin = () => { prefs.set(K_OFF, true); state.set({ listed: false, off: true }); };
-/** /admin-reset: clears the flag and reads the admin list again. Resolves true when the account is an admin. */
-export async function resetAdmin(adapter, uid) { prefs.remove(K_OFF); state.set({ off: false }); return adapter && uid ? loadAdmin(adapter, uid) : false; }
-export const setAdminView = (v) => { if (v === 'normal' && state.get().listed) hideAdmin(); };   // (going back is /admin-reset: the switch itself is gone in Normal user)
+export const setAdminView = (v) => { if (v === 'normal' && state.get().listed) hideAdmin(); };   // (going back: log out and sign in again; the switch itself is gone in Normal user)
 export const subscribeAdmin = (fn) => state.subscribe(fn);
 
 export function shotQuota(now = Date.now()) {

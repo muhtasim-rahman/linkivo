@@ -120,8 +120,8 @@ html[data-admin='true'] .admin-chip.is-shield { display: inline-grid; place-item
 @media (hover: hover) { .nf-chip:hover { color: var(--text); background: var(--surface-2); text-decoration: none; } }
 
 /* v2.4.4 (owner): the All settings card, calmer: a light blue tinted surface, a compact header and ONE scrollable line of category chips */
-.sc-card { --sc-blue: #3b82f6; display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--r-group); border: 1px solid color-mix(in srgb, var(--sc-blue) 22%, var(--line)); background: color-mix(in srgb, var(--sc-blue) 8%, var(--surface)); color: var(--text); overflow: hidden; }
-html[data-theme='dark'] .sc-card { --sc-blue: #60a5fa; background: color-mix(in srgb, var(--sc-blue) 11%, var(--surface)); border-color: color-mix(in srgb, var(--sc-blue) 26%, var(--line)); }
+.sc-card { --sc-blue: var(--accent);   /* v2.6.4 (owner): follows the accent (it stayed blue with other accents) */  display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--r-group); border: 1px solid color-mix(in srgb, var(--sc-blue) 22%, var(--line)); background: color-mix(in srgb, var(--sc-blue) 8%, var(--surface)); color: var(--text); overflow: hidden; }
+html[data-theme='dark'] .sc-card { --sc-blue: var(--accent-text); background: color-mix(in srgb, var(--sc-blue) 11%, var(--surface)); border-color: color-mix(in srgb, var(--sc-blue) 26%, var(--line)); }
 .sc-top { display: flex; align-items: center; gap: var(--s3); min-height: 44px; color: inherit; text-decoration: none; }
 .sc-ic { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--sc-blue) 16%, var(--surface)); color: color-mix(in srgb, var(--sc-blue) 85%, var(--text)); }
 .sc-tx { flex: 1; min-width: 0; display: grid; } .sc-tx strong { font: 650 var(--fs-md) / 1.2 var(--font-brand); } .sc-tx span { font-size: var(--fs-xs); color: var(--sub); }

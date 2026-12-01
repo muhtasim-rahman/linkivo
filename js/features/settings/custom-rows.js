@@ -190,8 +190,8 @@ function adminViewRow() {
     if (!isAdminAccount()) { box.replaceChildren(); box.hidden = true; return; }
     box.hidden = false;
     const cur = getAdminViewMode();
-    const sel = createSelect({ options: [{ value: 'admin', label: 'Admin' }, { value: 'normal', label: 'Normal user' }], value: cur, label: 'View the app as', align: 'end', onChange: (v) => { if (v === 'normal') { hideAdmin(); toast('Now a normal user on this device. Open /admin-reset to get the admin features back.', { duration: 6000 }); } render(); } });
-    box.replaceChildren(row('View the app as', 'For testing. Normal user hides every admin feature and badge on this device, at once and after any reload. This row goes away too. To get the admin features back, open /admin-reset in the browser.', sel, { admin: true }));
+    const sel = createSelect({ options: [{ value: 'admin', label: 'Admin' }, { value: 'normal', label: 'Normal user' }], value: cur, label: 'View the app as', align: 'end', onChange: (v) => { if (v === 'normal') { hideAdmin(); toast('Now a normal user. Log out and sign in again to get the admin features back.', { duration: 6000 }); } render(); } });
+    box.replaceChildren(row('View the app as', 'For testing. Normal user hides every admin feature and badge on this device, at once and after any reload. This row goes away too. To get the admin features back, log out and sign in again.', sel, { admin: true }));
   };
   subscribeAdmin(render); render(); return box;
 }

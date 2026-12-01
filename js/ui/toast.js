@@ -32,7 +32,10 @@ export function toast(message, { type = 'info', action = null, duration = null, 
   const actionBtn = h('button', { class: 'toast-action', type: 'button', hidden: !action, text: action ? action.label : '' });
   let act = action;
   actionBtn.addEventListener('click', () => { dismiss(); act && act.onClick && act.onClick(); });
-  const close = h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Close', on: { click: () => dismiss() } }, icon('close', { size: 14 }));
+  // v2.6.4 (owner): the close button is always on the right (touch screens too) and a ring around it empties while the toast waits; when the ring is done the toast closes.
+  const ringC = h('circle', { class: 'toast-ring-run', cx: '12', cy: '12', r: '10.5', pathLength: '1' });
+  const ring = h('svg', { class: 'toast-ring', viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' }, h('circle', { class: 'toast-ring-track', cx: '12', cy: '12', r: '10.5' }), ringC);
+  const close = h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Close', on: { click: () => dismiss() } }, ring, icon('close', { size: 13 }));
   const el = h('div', { class: ['toast', type === 'error' && 'is-error'], role: type === 'error' ? 'alert' : 'status' }, text, pts, actionBtn, close);
   function dismiss(dir = 'down') {
     clearTimeout(timer);
@@ -41,7 +44,10 @@ export function toast(message, { type = 'info', action = null, duration = null, 
     el.classList.add('is-leaving');
     setTimeout(() => el.remove(), 180);
   }
-  const arm = (ms) => { clearTimeout(timer); timer = setTimeout(dismiss, ms); };
+  const arm = (ms) => {
+    clearTimeout(timer); timer = setTimeout(dismiss, ms);
+    el.style.setProperty('--life', `${ms}ms`); ringC.style.animation = 'none'; void ringC.getBoundingClientRect(); ringC.style.animation = '';   // restart the ring with the new time
+  };
   el._key = key; el._dismiss = dismiss;
   el._bump = (p, a, ms) => {
     count++; text.textContent = `${message} (${count})`;

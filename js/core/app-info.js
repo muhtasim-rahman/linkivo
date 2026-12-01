@@ -5,7 +5,7 @@
  * API: default export { name, tagline, version, developer, site, github, repo, hosting, contact, photo }
  */
 export default Object.freeze({
-  name: 'Linkivo', tagline: 'Manage your links', version: '2.6.3', buildDate: '2026-11-29',
+  name: 'Linkivo', tagline: 'Manage your links', version: '2.6.4', buildDate: '2026-12-01',
   developer: 'Muhtasim Rahman', site: 'https://mdturzo.web.app', github: 'https://github.com/muhtasim-rahman',
   repo: 'https://github.com/muhtasim-rahman/linkivo', hosting: 'https://linkivo.web.app', contact: 'linkivo.web@gmail.com',
   photo: 'https://i.ibb.co.com/Jwt7DRN9/167641690.png'

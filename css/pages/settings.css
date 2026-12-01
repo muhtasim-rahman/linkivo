@@ -219,3 +219,9 @@
 
 /* v2.6.2: a switch whose parent switch is off */
 .row.is-disabled { opacity: 0.55; } .row.is-disabled, .row.is-disabled .switch-hit { cursor: default; }
+
+/* v2.6.4: "Use accent-based theme" checkbox under the accent swatches */
+.set-tint { display: flex; align-items: flex-start; gap: var(--s3); margin-top: var(--s3); cursor: pointer; }
+.set-tint[hidden] { display: none; }
+.set-tint-cb { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.set-tint-t { display: grid; gap: 2px; } .set-tint-t b { font-weight: 600; } .set-tint-t small { color: var(--sub); font-size: var(--fs-sm); line-height: 1.35; }

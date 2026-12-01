@@ -9,6 +9,7 @@
  *          v2.2.3: the install suggestion (a floating card above the bottom bar) lives on this page only.
  * Page module: mount(container, ctx) -> unmount;  refresh()
  */
+import { attachLongPress } from '../../ui/long-press.js';   // v2.6.4
 import { lockButton } from '../../ui/lock-button.js';
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
 import { h } from '../../core/dom.js';
@@ -96,6 +97,9 @@ export async function mount(container, ctx) {
     return h('div', { class: ['fcard-wrap', wide && 'is-row', virtual && 'is-virtual', n === 0 && 'is-empty'], style: { '--fc': colorOf(f) } }, face, more);
   }
 
+  // v2.6.4 (owner): press and hold a folder card on a phone to open its menu (the same menu as the three dots)
+  const stopHold = attachLongPress(body, { selector: '.fcard-wrap', onPress: (el) => el.querySelector('.fcard-more')?.click() });
+
   function update() {
     const folders = engine.listFolders(), counts = engine.counts(), favCount = engine.listLinks().filter((l) => l.fv).length;
     sub.textContent = folders.length ? `${plural(counts.folders, 'folder')}  \u00b7  ${plural(counts.links, 'link')}` : '';
@@ -134,7 +138,7 @@ export async function mount(container, ctx) {
   update();
   // v2.2.3 (owner): the install suggestion shows HERE only (not on other pages), as a dock that follows the bottom bar
   const suggest = mountInstallSuggest({ mountDock, page });
-  return () => { off(); offPrefs.forEach((o) => o()); offKeys(); cancelAnimationFrame(raf); clearTimeout(t); suggest.remove(); };
+  return () => { stopHold(); off(); offPrefs.forEach((o) => o()); offKeys(); cancelAnimationFrame(raf); clearTimeout(t); suggest.remove(); };
 }
 
 export async function refresh() { /* v2.5.3: the router rebuilds the page after the app-wide refresh (core/refresh.js); nothing page-specific is left to do */ }

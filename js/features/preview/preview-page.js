@@ -94,6 +94,7 @@ export async function mount(container, ctx) {
   function paintFab() {
     const l = link(); if (!l || emb) return;
     const href = safeHref(l.url);
+    if (prefs.get('preview.fab', false) !== true) { if (fab) { fab.remove(); fab = null; } return; }   // v2.6.4 (owner): the floating button is OFF by default; Settings > Preview and metadata has a switch
     if (!fab) { fab = h('a', { class: 'pv-fab', target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 })); stage.appendChild(fab); }
     fab.setAttribute('href', href);
   }

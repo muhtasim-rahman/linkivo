@@ -7,7 +7,7 @@ The owner's private folders `@ Extra files` and `@ Versions` exist next to these
 ```
 Linkivo/
 ├── @ Creator/                  AI workspace (shipped in every zip, pushed to GitHub: no secrets)
-│   ├── MASTER-PROMPT-v2.0_to_v2.5.md  PLAN-v2.0_to_v2.5.md  RULES.md  CONTEXT-v2.0_to_v2.5.md  STRUCTURE.md  README.md
+│   ├── MASTER-PROMPT-v2.0_to_v2.5.md  PLAN-v2.0_to_v2.5.md  RULES.md  CONTEXT-v2.x.md  STRUCTURE.md  README.md
 │   ├── docs/                   FEATURES, ARCHITECTURE (section 13 = as built), DESIGN, SETUP-GUIDE, TESTING, V1-AUDIT
 │   ├── commits/                one commit message per version (v2.0.0-commit.txt, v2.1.0-commit.txt, ...)
 │   ├── rules/                  database.rules.json (GENERATED) + history/ snapshots

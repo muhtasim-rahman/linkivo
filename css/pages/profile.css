@@ -30,8 +30,10 @@ html[data-theme='dark'] .pf2-badge.is-verified { background: #cbd5e1; color: #11
 .pf2-bio { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
 .pf2-bio.is-empty { justify-self: start; padding: 0; color: var(--accent-text); font-weight: 600; background: none; border: 0; cursor: pointer; }
 .pf2-site { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; color: var(--accent-text); font-size: var(--fs-sm); font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf2-uid { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; min-height: 32px; margin-top: var(--s1); padding: 0 10px; border-radius: 8px; background: var(--surface-2); color: var(--sub); cursor: pointer; position: relative; }
-.pf2-uid::after { content: ''; position: absolute; inset: -6px 0; }
+.pf2-uid { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; min-height: 32px; margin-top: var(--s1); padding: 0 10px; border-radius: 8px; background: var(--surface-2); color: var(--sub); position: relative; }
+.pf2-uid-b { position: relative; display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 6px; color: inherit; }
+.pf2-uid-b::after { content: ''; position: absolute; inset: -8px -2px; }   /* 44px touch target without a taller row */
+@media (hover: hover) { .pf2-uid-b:hover { background: var(--accent-soft); color: var(--text); } }
 .pf2-uid-k { font: 700 10px var(--font-brand); letter-spacing: 0.06em; }
 .pf2-uid code { font: 400 11px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 @media (hover: hover) { .pf2-uid:hover { color: var(--text); } }
@@ -47,7 +49,7 @@ html[data-theme='dark'] .pf2-badge.is-verified { background: #cbd5e1; color: #11
 .pf2-arrow::after { content: ''; position: absolute; inset: -5px; }
 .pf2-arrow:disabled { opacity: 0.35; cursor: default; }
 @media (hover: hover) { .pf2-arrow:not(:disabled):hover { background: var(--surface-2); } }
-.pf2-slider { display: flex; gap: var(--s3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 2px var(--s2); margin-inline: -2px; }
+.pf2-slider { display: flex; gap: var(--s3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 2px; scrollbar-width: none; padding: 2px 2px var(--s2); margin-inline: -2px; }
 .pf2-slider::-webkit-scrollbar { display: none; }
 .pf2-card { flex: none; display: grid; gap: 2px; align-content: start; width: 168px; color: inherit; text-decoration: none; scroll-snap-align: start; }
 @media (min-width: 600px) { .pf2-card { width: 200px; } }

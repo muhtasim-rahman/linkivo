@@ -39,7 +39,7 @@ test('floating scrollbar: native bar hidden only while the script runs, touch ke
 
 test('neutral tone: every accent except blue gets neutral surfaces, blue keeps the blue ones, the bar color follows', () => {
   const t = read('css/core/tokens.css');
-  assert.match(t, /:root\[data-accent\]:not\(\[data-accent='blue'\]\) \{/); assert.match(t, /:root\[data-theme='dark'\]\[data-accent\]:not\(\[data-accent='blue'\]\) \{/);
+  assert.match(t, /:root\[data-neutral\]\[data-accent\] \{/); assert.match(t, /:root\[data-theme='dark'\]\[data-neutral\]\[data-accent\] \{/);   // v2.6.4: data-neutral selects them
   assert.match(t, /--bg: #09090b; --surface: #111114/);
   assert.match(t, /:root\[data-theme='dark'\] \{\s*color-scheme: dark;\s*--bg: #060d1a/);   // the primary (blue) dark surfaces are unchanged
   const a = read('js/core/appearance.js'); assert.match(a, /PRIMARY_ACCENT = 'blue'/); assert.match(a, /barFor\('dark'\)/);

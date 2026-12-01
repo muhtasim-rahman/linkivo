@@ -1,4 +1,4 @@
-# Linkivo (v2.5.3)
+# Linkivo (v2.6.4)
 # Public and indexable: the home page, /docs and each documentation topic, /privacy and /terms (listed in sitemap.xml).
 # The sign-in page (/login) is public but marked noindex inside the page, so crawlers must be allowed to read it.
 # Every page that shows a person's own data is private: blocked here and marked noindex inside the app as well.
@@ -16,7 +16,6 @@ Disallow: /settings
 Disallow: /menu
 Disallow: /share
 Disallow: /reactivate
-Disallow: /admin-reset
 Disallow: /auth/
 Disallow: /404
 

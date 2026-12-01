@@ -10,9 +10,11 @@
  *          becomes a checkbox on hover (css) and a click on it starts selecting.
  * Page module: mount(container, ctx) -> unmount;  refresh(ctx)
  */
+import { attachLongPress } from '../../ui/long-press.js';   // v2.6.4
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
 import { h, clear } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
+// v2.6.4: unused now (the points display is public); kept so nothing else changes. ! Delete this import when nothing else needs it.
 import { isAdminView } from '../../core/admin.js';
 import { openMenu } from '../../ui/popover.js';
 import { createSelect } from '../../ui/select.js';
@@ -37,7 +39,7 @@ import { FAV_ID, favouritesFolder, colorOf, folderTile } from './folder-style.js
 import { createLinkRow, patchRowSelection, cardLayout, ROW_HEIGHT } from './link-row.js';
 import { linkMenuItems, bulk, openInPreview } from './link-actions.js';
 import { runCheck } from '../check/check-sheet.js';
-import { runFetchMissing, runRefreshDetails } from './fetch-missing.js';   // v2.6.0; v2.6.1: + runRefreshDetails
+import { runFetchDetails, runFetchMissing, runRefreshDetails } from './fetch-missing.js';   // v2.6.0; v2.6.1: + runRefreshDetails
 import { setPreviewQueue } from '../preview/preview-queue.js';   // v2.6.0
 import { folderMenuItems } from './folder-actions.js';
 import { openQuickAdd } from './quick-add.js';
@@ -136,7 +138,7 @@ export async function mount(container, ctx) {
       ...top.map(([d, n]) => h('button', { type: 'button', class: ['chip', st.domain === d && 'is-on'], 'aria-pressed': String(st.domain === d), on: { click: () => { st.domain = st.domain === d ? null : d; update(); } } }, d, h('span', { class: 'chip-n', text: String(n) }))));
   }
 
-  const show = () => ({ url: pref(LIB.showUrl), points: pref(LIB.showPoints) && isAdminView(),   // v2.5.3: the points display is a testing aid: admins only
+  const show = () => ({ url: pref(LIB.showUrl), points: pref(LIB.showPoints),   // v2.5.3: the points display is a testing aid: admins only
      added: pref(LIB.showAdded) });
   const renderRow = (l) => createLinkRow(l, { card: st.view === 'grid', selecting: st.selecting, selected: st.selected.has(l.id), show: show(), engine });
 
@@ -166,9 +168,7 @@ export async function mount(container, ctx) {
         // v2.6.1 (owner: "export from a multi-select does not work"): Export is now the FIRST item of the menu (it was the last, below the fold of a long menu),
         // and a failure to open the popup is shown instead of being swallowed by an unhandled promise.
         { label: 'Export selection', icon: 'download', onSelect: () => exportSelection(ids()) },
-        { label: 'Check links', icon: 'refresh', onSelect: () => { runCheck({ engine, queue, router, ids: ids() }); } },
-        { label: 'Fetch missing details', icon: 'download', onSelect: () => { runFetchMissing({ engine, queue, ids: ids() }); } },   // v2.6.0
-        { label: 'Refresh details', icon: 'refresh', onSelect: () => { runRefreshDetails({ engine, queue, ids: ids() }); } },   // v2.6.1 (owner): read the pages again, update this account AND the shared list
+        { label: 'Fetch details', icon: 'download', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
         { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
         { label: 'Copy to folder', icon: 'copy', onSelect: () => done(bulk.copy(engine, ids())) }, { label: 'Read later', icon: 'clock', onSelect: () => done(bulk.readLater(engine, ids())) }, { label: 'Pin', icon: 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
         { label: 'Block from Random', icon: 'block', onSelect: () => done(bulk.block(engine, ids())) }]
@@ -216,10 +216,17 @@ export async function mount(container, ctx) {
     const pick = phone ? [{ label: st.view === 'grid' ? 'List view' : 'Grid view', icon: st.view === 'grid' ? 'list' : 'grid', onSelect: toggleView }, { label: st.selecting ? 'Done selecting' : 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(!st.selecting) }, { separator: true }] : [{ label: st.selecting ? 'Done selecting' : 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(!st.selecting) }, { separator: true }];   // v2.6.3: wide screens get it too
     const rnd = !isFav && phone && isEnabled('randomFromFolder') ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) }] : [];   // phones: Random is the FIRST item
     const refreshItem = phone ? [{ label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } }] : [] /* v2.6.3: on wide screens the refresh icon is in the header */, settingsItem = [{ separator: true }, { label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }];
-    const items = isFav ? [...rnd, ...refreshItem, ...pick, { label: 'Check links', icon: 'refresh', onSelect: () => runCheck({ engine, queue, router, ids: sourceLinks().map((l) => l.id), title: 'Checking favourites' }) }, { label: 'Fetch missing details', icon: 'download', onSelect: () => runFetchMissing({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Reading favourites' }) }, { label: 'Refresh details', icon: 'refresh', onSelect: () => runRefreshDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Refreshing favourites' }) }, { label: 'Export favourites', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'favourites' }, title: 'Export favourites' })) }, ...settingsItem]
-      : [...rnd, ...refreshItem, ...pick, ...(isEnabled('randomFromFolder') && !phone ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${fid}`) }] : []), { label: 'Add link', icon: 'plus', onSelect: () => openQuickAdd({ engine, queue, fid, router }) }, { label: 'Check links', icon: 'refresh', onSelect: () => runCheck({ engine, queue, router, ids: sourceLinks().map((l) => l.id), title: 'Checking folder' }) }, { label: 'Fetch missing details', icon: 'download', onSelect: () => runFetchMissing({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Reading folder' }) }, { label: 'Refresh details', icon: 'refresh', onSelect: () => runRefreshDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Refreshing folder' }) }, { separator: true }, ...folderMenuItems({ engine, router, folder: f }), ...settingsItem];
+    const items = isFav ? [...rnd, ...refreshItem, ...pick, { label: 'Fetch details', icon: 'download', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) }, { label: 'Export favourites', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'favourites' }, title: 'Export favourites' })) }, ...settingsItem]
+      : [...rnd, ...refreshItem, ...pick, ...(isEnabled('randomFromFolder') && !phone ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${fid}`) }] : []), { label: 'Add link', icon: 'plus', onSelect: () => openQuickAdd({ engine, queue, fid, router }) }, { label: 'Fetch details', icon: 'download', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) }, { separator: true }, ...folderMenuItems({ engine, router, folder: f }), ...settingsItem];
     moreBtn._m = openMenu(moreBtn, items);
   });
+  // v2.6.4 (owner): press and hold a link row on a phone to start selecting it (holding another one adds or removes it)
+  const stopHold = attachLongPress(body, { selector: '.lrow', onPress: (row) => {
+    const id = row.dataset.id; if (!id || !engine.getLink(id)) return;
+    if (!st.selecting) setSelecting(true);
+    if (st.selected.has(id)) st.selected.delete(id); else st.selected.add(id);
+    st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel();
+  } });
   body.addEventListener('click', (e) => {
     const row = e.target.closest('.lrow'); if (!row) return;
     const id = row.dataset.id, act = e.target.closest('[data-act]')?.dataset.act, l = engine.getLink(id); if (!l) return;
@@ -274,7 +281,7 @@ export async function mount(container, ctx) {
   const showId = ctx.query.show;
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
-  return () => { offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  return () => { stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let reshuffle = null;   // set by the mounted page: a Refresh gives the Random sort a new order (owner)

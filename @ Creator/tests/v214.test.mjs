@@ -102,7 +102,7 @@ test('pull to refresh: ignored when the page is not enabled, scrolled, or inside
 });
 
 test('pull curve: threshold is reachable with a normal swipe, never passes MAX; the indicator is hidden at 0 and below the status bar at the threshold', () => {
-  assert.ok(pullDistance(130) >= THRESHOLD, 'about 130px of finger travel reaches the threshold'); assert.ok(pullDistance(40) < THRESHOLD); assert.ok(REST < THRESHOLD + 10);
+  assert.ok(pullDistance(200) >= THRESHOLD, 'about 200px of finger travel reaches the threshold (v2.6.4: a longer pull is needed)'); assert.ok(pullDistance(40) < THRESHOLD); assert.ok(REST < THRESHOLD + 10);
   assert.ok(indicatorY(0) < -40, 'fully above the screen'); assert.ok(indicatorY(THRESHOLD) > 0 && indicatorY(THRESHOLD) < 40); assert.equal(indicatorY(0, 20), indicatorY(0) + 20, 'follows the safe-area inset');
 });
 

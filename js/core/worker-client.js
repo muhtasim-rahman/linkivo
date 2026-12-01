@@ -59,6 +59,7 @@ async function call(path, { method = 'POST', body, timeout = 15000, skipLimit = 
     let data = null;
     try { data = await res.json(); } catch { /* non-JSON error page */ }
     const ms = Math.round(performance.now() - t0);
+    log.info('worker', `${method} ${path} ${res.status} in ${ms} ms`);   // v2.6.4 (owner): the Debug log was nearly empty; the path and timing are safe to log (no body, no token)
     if (!res.ok) { const err = new Error((data && data.error) || `HTTP ${res.status}`); err.status = res.status; err.retryAfter = Number(res.headers.get('Retry-After')) || (data && data.retryAfter) || 0; err.code = (data && data.error) || ''; err.attemptsLeft = data && data.attemptsLeft; err.until = Number(data && data.until) || 0; throw err; }
     return { data, ms };
   } catch (e) {

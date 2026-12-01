@@ -10,13 +10,14 @@
  */
 import { prefs } from './core/local-prefs.js';
 import { startAutoMotion } from './ui/auto-motion.js';   // v2.6.3: the documentation index opens with a height animation
+import { installInputMode } from './core/input-mode.js';   // v2.6.4: keyboard focus ring only while the keyboard is used
 import { startFloatScroll } from './ui/float-scroll.js';   // v2.6.3: the same thin floating scrollbar as the app (mouse screens only)
 
 const root = document.documentElement;
 
 function setTheme(theme) {
   root.dataset.theme = theme; root.style.colorScheme = theme;
-  const blue = prefs.get('ui.accent', 'blue') === 'blue';   // v2.6.3: other accents use the neutral surfaces (css/core/tokens.css)
+  const blue = prefs.get('ui.accent', 'blue') === 'blue' && prefs.get('ui.accentTheme', true) !== false;   // v2.6.3/v2.6.4: neutral surfaces for other accents, and for blue when "Use accent-based theme" is off (css/core/tokens.css)
   const bar = theme === 'dark' ? (blue ? '#060d1a' : '#09090b') : (blue ? '#eef2f8' : '#f5f5f6');
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.setAttribute('content', bar); m.removeAttribute('media'); });
   prefs.set('ui.theme', theme);   // shared with the app
@@ -64,5 +65,6 @@ if (links.length && 'IntersectionObserver' in window) {
 // the current step of the tutorial rail is brought into view on a phone
 const now = document.querySelector('.pub-rail .is-now');
 if (now && now.scrollIntoView) now.scrollIntoView({ inline: 'center', block: 'nearest' });
+installInputMode();
 startFloatScroll();
 startAutoMotion();

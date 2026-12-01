@@ -9,7 +9,7 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.6.3';
+export const REVIEWED_FOR = '2.6.4';   // v2.6.4: re-read; nothing about stored data, sharing or deletion changed (History now writes less often)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
 export const LEGAL_UPDATED = fmtDate(APP.buildDate) || '29 November 2026';

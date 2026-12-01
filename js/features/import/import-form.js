@@ -97,7 +97,8 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const folderBtn = h('button', { type: 'button', class: 'btn imp-folder', on: { click: async () => { const f = await openFolderPicker({ engine, title: 'Import into' }); if (f) { st.target = f; paintOpts(); } } } });
   const sw = (key, label, hint) => h('label', { class: 'imp-sw' }, h('input', { type: 'checkbox', checked: st.opts[key], on: { change: (e) => { st.opts[key] = e.target.checked; if (key === 'bare') reparse(); else rebuild(); } } }), h('span', { class: 'imp-sw-t' }, h('span', { text: label }), hint && h('span', { class: 'help', text: hint })));
   const optsBody = h('div', { class: 'imp-opts-body' });
-  const optsBox = compact ? h('details', { class: 'imp-card imp-opts' }, h('summary', { text: 'Options' }), optsBody) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
+  // v2.6.4 (owner): the closed block is a real "Advanced options" button, not a bare word
+  const optsBox = compact ? h('details', { class: 'imp-card imp-opts' }, h('summary', { class: 'imp-adv' }, icon('settings', { size: 16 }), h('span', { text: 'Advanced options' }), icon('chevron-down', { size: 16 })), optsBody) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
   function paintOpts() {
     folderBtn.replaceChildren(icon('folder', { size: 18 }), h('span', { text: targetName() }), icon('chevron-down', { size: 16 }));
     optsBody.replaceChildren(h('div', { class: 'imp-target' }, h('span', { class: 'label', text: 'Import into' }), folderBtn),

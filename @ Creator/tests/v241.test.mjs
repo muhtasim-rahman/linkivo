@@ -89,10 +89,10 @@ const svc = (o = {}) => { let t = 1e12; const clock = { now: () => t, set: (v) =
 test('history: records one entry per open, repeats within seconds count once, newest first', async () => {
   const { s, clock } = svc();
   const a = await s.record({ link: link('a'), src: 'click' }); assert.ok(a && a.src === 'click' && a.title === 'Ta');
-  assert.equal(await s.record({ link: link('a'), src: 'click' }), null, 'same link, same way, within 8 s');
-  clock.set(1e12 + 1000); assert.ok(await s.record({ link: link('a'), src: 'random' }), 'another way is another entry');
-  clock.set(1e12 + 20000); assert.ok(await s.record({ link: link('a'), src: 'click' }), 'later again');
-  assert.deepEqual(s.list().map((e) => e.src), ['click', 'random', 'click']);
+  const a2 = await s.record({ link: link('a'), src: 'click' }); assert.equal(a2 && a2.id, a.id, 'same link again inside the window is the SAME entry (v2.6.4)'); assert.equal(s.list().length, 1);
+  clock.set(1e12 + 1000); const a3 = await s.record({ link: link('a'), src: 'random' }); assert.equal(a3.id, a.id, 'another way inside the window only moves it up'); assert.equal(s.list()[0].src, 'random'); assert.equal(s.list().length, 1);
+  clock.set(1e12 + 11 * 60 * 1000); const a4 = await s.record({ link: link('a'), src: 'click' }); assert.ok(a4 && a4.id !== a.id, 'after the 10 minute window it is a new entry');
+  assert.deepEqual(s.list().map((e) => e.src), ['click', 'random']);
   assert.equal((await s.record({ link: null, src: 'click' })), null);
 });
 
@@ -150,7 +150,7 @@ test('cloud engine: Sync now stamps Last synced even when nothing was waiting, a
   e.dispose();
 });
 
-test('admin: Normal user is a device flag (v2.4.4): hides every admin feature, survives reload and log out, only resetAdmin clears it', async () => {
+test('admin: Normal user is a device flag (v2.4.4): hides every admin feature, survives reload and log out, log out clears it (v2.6.4, no /admin-reset any more)', async () => {
   const fake = createFakeRtdb(); fake.tree['admins/u9'] = true;
   prefs.remove('admin.off'); AD.clearAdmin(); assert.equal(await AD.loadAdmin(fake.adapter, 'u9'), true);
   assert.equal(AD.isAdminView(), true); assert.equal(document.documentElement.dataset.admin, 'true'); assert.equal(AD.getAdminViewMode(), 'admin');
@@ -158,9 +158,8 @@ test('admin: Normal user is a device flag (v2.4.4): hides every admin feature, s
   assert.equal(prefs.get('admin.off', false), true); assert.equal(AD.getAdminViewMode(), 'normal');
   let reads = 0; const spy = { get: async (p) => { reads++; return fake.adapter.get(p); } };
   assert.equal(await AD.loadAdmin(spy, 'u9'), false, 'a reload keeps Normal user'); assert.equal(reads, 0, 'the admin list is not even read');
-  AD.clearAdmin(); assert.equal(await AD.loadAdmin(spy, 'u9'), false, 'log out and in again: still Normal user'); assert.equal(AD.shotQuota().limit, 10);
-  assert.equal(await AD.resetAdmin(spy, 'u9'), true, '/admin-reset brings the admin features back'); assert.equal(prefs.get('admin.off', false), false); assert.equal(AD.isAdminView(), true);
-  assert.equal(await AD.resetAdmin(spy, 'nobody'), false, 'an ordinary account stays ordinary');
+  AD.clearAdmin(); assert.equal(prefs.get('admin.off', false), false, 'logging out clears Normal user'); assert.equal(await AD.loadAdmin(spy, 'u9'), true, 'log out and in again: the admin features are back'); AD.setAdminView('normal'); assert.equal(AD.shotQuota().limit, 10);
+  assert.equal(typeof AD.resetAdmin, 'undefined', 'resetAdmin is gone with /admin-reset');
   AD.clearAdmin(); AD.setAdminView('normal'); assert.equal(prefs.get('admin.off', false), false, 'a non admin can not set it');
 });
 

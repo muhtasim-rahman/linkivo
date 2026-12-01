@@ -75,7 +75,7 @@ test('menu settings card: one scrollable line of chips built from the sections, 
   const { settingsCard } = await import('../../js/features/shell/settings-card.js'); const { visibleSections } = await import('../../js/features/settings/catalog.js'); const SECTIONS = visibleSections();
   const el = settingsCard(); const chips = [...el.querySelectorAll('.sc-chip')];
   assert.equal(chips.length, SECTIONS.length); assert.deepEqual(chips.map((c) => c.getAttribute('href')), SECTIONS.map((s) => `/settings/${s.id}`)); assert.ok(el.querySelector('.sc-chips.fade-x'));
-  assert.match(read('css/pages/pages.css'), /--sc-blue: #3b82f6/); assert.match(read('css/pages/pages.css'), /html\[data-theme='dark'\] \.sc-card/);
+  assert.match(read('css/pages/pages.css'), /--sc-blue: var\(--accent\)/); assert.match(read('css/pages/pages.css'), /html\[data-theme='dark'\] \.sc-card/);
 });
 
 test('profile page: explore heading, ring, share card is one button, switch icon in the header, wide layout, library icon hidden on phones', () => {
@@ -90,8 +90,8 @@ test('random page: continuous graph, swap transitions, strip', () => {
   assert.match(src, /box\.replaceChildren = /); assert.match(src, /autoSig/); assert.match(css, /@keyframes rnd-swap/); assert.match(css, /\.rg-tip/);
 });
 
-test('admin: /admin-reset exists as an open route and the settings row explains it', () => {
-  assert.match(read('js/features/shell/routes.js'), /pattern: '\/admin-reset'.*guard: 'open'/); assert.match(read('js/features/settings/custom-rows.js'), /admin-reset/);
+test('admin: /admin-reset is gone (v2.6.4); the settings row says log out and sign in again', () => {
+  assert.ok(!/admin-reset/.test(read('js/features/shell/routes.js'))); assert.throws(() => read('js/features/shell/pages/admin-reset-page.js')); assert.match(read('js/features/settings/custom-rows.js'), /log out and sign in again/i);
 });
 
 test('rules and settings: new profile fields, the thumbnail switch, versions', async () => {

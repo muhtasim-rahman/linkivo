@@ -40,7 +40,7 @@ function pageTab({ link, meta }) {
   const state = frameState(meta);
   const { wrap, frame: f } = frame(safeHref(link.url), `Page: ${link.title || link.host}`);
   const el = h('div', { class: 'pv-tabbody' },
-    state !== true && note('Some sites do not allow being shown inside other pages. If this stays blank, use Open in new tab above.'), wrap);   // v2.3.1: the button moved to the tab row
+    wrap);   // v2.6.4 (owner): the "Some sites do not allow being shown..." badge is gone (it took room); ! `state` and note() are kept for now, unused here
   return { el, dispose: () => { f.src = 'about:blank'; } };
 }
 
@@ -101,7 +101,7 @@ function detailsTab(ctx) {
   const body = h('div', { class: 'pv-tabbody pv-details' });
   const paint = ({ link, meta, error } = ctx) => {
     const f = ctx.engine.getFolder(link.fid);
-    const rows = detailsRows(link, meta, { folder: f ? f.name : '' });
+    const rows = detailsRows(link, meta, { folder: f ? f.name : '' }).filter((r) => r.value != null && !['', 'null', 'undefined'].includes(String(r.value).trim()));   // v2.6.4 (owner): a row with no real value (it showed the word null) is left out
     const log = parseLog(meta && meta.log);
     body.replaceChildren(
       error && h('p', { class: 'help is-error', role: 'alert', text: error }),

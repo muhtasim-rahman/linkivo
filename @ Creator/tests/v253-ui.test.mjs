@@ -62,11 +62,11 @@ test('Testing: the section is admin only (title "Testing"), points display is ad
   const sec = C.SECTIONS.find((s) => s.id === 'advanced'); assert.equal(sec.label, 'Testing'); assert.equal(sec.admin, true);
   assert.equal(A.isAdminAccount(), false);
   assert.ok(!C.visibleSections().some((s) => s.id === 'advanced')); assert.equal(C.entriesFor('advanced').length, 0);
-  assert.ok(!C.visibleCatalog().some((e) => ['worker', 'tester', 'debugLog', 'showPoints'].includes(e.id)));
+  assert.ok(!C.visibleCatalog().some((e) => ['worker', 'tester', 'debugLog'].includes(e.id)));
   await A.loadAdmin({ get: async () => true }, 'uA');
   assert.ok(C.visibleSections().some((s) => s.id === 'advanced')); assert.deepEqual(C.entriesFor('advanced').map((e) => e.id), ['worker', 'tester', 'debugLog']); assert.ok(C.visibleCatalog().some((e) => e.id === 'showPoints'));
   A.clearAdmin();
-  assert.match(read('js/features/preview/preview-tabs.js'), /isAdminView\(\) \? \[/); assert.match(read('js/features/library/folder-page.js'), /pref\(LIB\.showPoints\) && isAdminView\(\)/);
+  assert.match(read('js/features/preview/preview-tabs.js'), /isAdminView\(\) \? \[/); assert.match(read('js/features/library/folder-page.js'), /points: pref\(LIB\.showPoints\),/);   // v2.6.4: public, not admin only
 });
 
 test('admin badge: small and in the accent colour (no solid disc)', () => {
@@ -212,7 +212,7 @@ test('SEO: static pages match the browser meta; sizes, images, structured data, 
   assert.match(read('login.html'), /content="noindex,follow"/);
   const t = TOPICS[2]; const m = pageMeta(topicMeta(t)); assert.equal(m.title, pages.find((p) => p.path === `/docs/${t.id}`).title); assert.equal(m.description, pages.find((p) => p.path === `/docs/${t.id}`).description);
   const sm = read('sitemap.xml'); for (const p of pages.filter((x) => x.canonical)) assert.ok(sm.includes(`<loc>${p.canonical}</loc>`)); assert.ok(!sm.includes('/login'));
-  const robots = read('robots.txt'); assert.match(robots, /Sitemap: https:\/\/linkivo\.web\.app\/sitemap\.xml/); for (const d of ['/library', '/folder/', '/link/', '/settings', '/profile', '/menu', '/admin-reset']) assert.ok(robots.includes(`Disallow: ${d}`), d);
+  const robots = read('robots.txt'); assert.match(robots, /Sitemap: https:\/\/linkivo\.web\.app\/sitemap\.xml/); for (const d of ['/library', '/folder/', '/link/', '/settings', '/profile', '/menu']) assert.ok(robots.includes(`Disallow: ${d}`), d);
   const fb = JSON.parse(read('firebase.json')).hosting; assert.equal(fb.cleanUrls, true); assert.equal(fb.trailingSlash, false);
   const doc = document.implementation.createHTMLDocument('x'); applyPageMeta(pageMeta(topicMeta(t)), doc); assert.equal(doc.title, m.title); assert.equal(doc.querySelector('meta[property="og:image"]').content, m.image); assert.equal(doc.querySelector('link[rel=canonical]').href, `https://linkivo.web.app/docs/${t.id}`);
   const mf = JSON.parse(read('manifest.webmanifest')); assert.ok(mf.description && mf.screenshots.length >= 2); for (const s of mf.screenshots) assert.ok(fs.existsSync(new URL('../..' + s.src, import.meta.url)));

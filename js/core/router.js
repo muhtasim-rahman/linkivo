@@ -114,6 +114,7 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
   async function go(raw, { from = null, force = false, depth = 0, pop = false, replace = false, initial = false } = {}) {
     const url = new URL(raw, location.origin);
     const path = url.pathname.replace(/\/+$/, '') || '/';
+    log.info('route', `open ${path}`);   // v2.6.4: the page path only (never the query or hash)
     // v2.5.4 (owner): Documentation, Privacy and Terms are separate static pages (no lock, no splash, no sidebar). Opened from the app they get a new tab; a start ON one of them goes to the real page.
     if (isPublicPath(path)) { if (initial) location.replace(url.pathname + url.search + url.hash); else if (!pop) openPublic(url.pathname + url.search + url.hash); return; }
     const match = compiled.match(path);

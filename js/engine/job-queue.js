@@ -38,6 +38,8 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
   async function run(job) {
     active++;
     job.status = 'running'; job.error = null;
+    log.info('jobs', `job ${job.type} started`, { total: job.total });   // v2.6.4: visible in Settings > Advanced > Debug log
+    log.info('jobs', `job ${job.type} ${job.status}`, { done: job.done, total: job.total, failed: job.failed });
     wants.delete(job.id);
     await save(job);
     let lastSave = 0;

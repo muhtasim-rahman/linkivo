@@ -94,9 +94,13 @@ if (fs.existsSync(swPath)) {
   else if (m[1] !== app.version) err(`VERSION mismatch: sw.js=${m[1]} app.json=${app.version}`);
 } else err('sw.js missing');
 if (app.version) {
-  if (!fs.existsSync(path.join(root, `@ Creator/commits/v${app.version}-commit.txt`))) err(`Missing @ Creator/commits/v${app.version}-commit.txt`);
-  const ctx = path.join(root, '@ Creator/CONTEXT-v2.0_to_v2.5.md');
-  if (!fs.existsSync(ctx) || !read(ctx).includes(`v${app.version}`)) err(`@ Creator/CONTEXT-v2.0_to_v2.5.md has no entry for v${app.version}`);
+  // v2.6.4: commit messages live in commits/v2.<minor>/, entries in CONTEXT-v2.<minor>.md (the common file is CONTEXT-v2.x.md)
+  const [maj, min] = app.version.split('.');
+  const commitRel = `@ Creator/commits/v${maj}.${min}/v${app.version}-commit.txt`;
+  if (!fs.existsSync(path.join(root, commitRel))) err(`Missing ${commitRel}`);
+  const ctxRel = `@ Creator/CONTEXT-v${maj}.${min}.md`;
+  const ctx = path.join(root, ctxRel);
+  if (!fs.existsSync(ctx) || !read(ctx).includes(`v${app.version}`)) err(`${ctxRel} has no entry for v${app.version}`);
 }
 
 // ---- 5b. Generated files must be current (v2.1.0): sw.js precache list, database rules, app-info version --------------
@@ -172,7 +176,7 @@ for (const need of ['@ Extra files', 'serviceAccount*.json', '.dev.vars']) if (!
 if (gi.split('\n').some((l) => l.trim().replace(/\/$/, '') === '@ Creator')) err('.gitignore must NOT ignore "@ Creator" (it is pushed to GitHub)');
 for (const need of ['@ Versions', '@ Extra files']) if (!gi.split('\n').some((l) => l.trim().replace(/\/$/, '') === need)) err(`.gitignore must ignore "${need}" (private, never pushed)`);
 if (fs.existsSync(path.join(root, '.creator'))) err('Old folder ".creator" still exists: the folder is now named "@ Creator"');
-for (const need of ['PLAN-v2.0_to_v2.5.md', 'MASTER-PROMPT-v2.0_to_v2.5.md', 'RULES.md', 'CONTEXT-v2.0_to_v2.5.md']) if (!fs.existsSync(path.join(root, '@ Creator', need))) err(`Missing @ Creator/${need}`);
+for (const need of ['PLAN-v2.0_to_v2.5.md', 'MASTER-PROMPT-v2.0_to_v2.5.md', 'RULES.md', 'CONTEXT-v2.x.md']) if (!fs.existsSync(path.join(root, '@ Creator', need))) err(`Missing @ Creator/${need}`);
 
 // ---- report -------------------------------------------------------------------------------------------
 fs.rmSync(tmp, { recursive: true, force: true });

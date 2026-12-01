@@ -45,7 +45,8 @@ for (const p of pages) {
 }
 const day = (app.buildDate || new Date().toISOString()).slice(0, 10);
 const prio = (p) => (p.path === '/' ? '1.0' : p.path === '/docs' ? '0.8' : p.path.startsWith('/docs/') ? '0.6' : '0.4');
-out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${pages.filter((p) => p.canonical).map((p) => `  <url>\n    <loc>${p.canonical}</loc>\n    <lastmod>${day}</lastmod>\n    <changefreq>${p.path === '/' ? 'weekly' : 'monthly'}</changefreq>\n    <priority>${prio(p)}</priority>\n    <image:image><image:loc>${SITE.origin + p.image}</image:loc></image:image>\n  </url>`).join('\n')}\n</urlset>\n`);
+// v2.6.4: the plain sitemap (no image extension): the simplest valid file, because Search Console said "Sitemap could not be read". The share images are still declared by og:image on every page.
+out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter((p) => p.canonical).map((p) => `  <url>\n    <loc>${p.canonical}</loc>\n    <lastmod>${day}</lastmod>\n    <changefreq>${p.path === '/' ? 'weekly' : 'monthly'}</changefreq>\n    <priority>${prio(p)}</priority>\n  </url>`).join('\n')}\n</urlset>\n`);
 let bad = 0;
 for (const [file, text] of out) {
   const target = path.join(root, file);

@@ -65,14 +65,14 @@
 
 /* ---- v2.6.3 (owner): NEUTRAL TONE. The default look has blue-tinted surfaces; with any other accent they clashed with the accent color.
    Every accent except the primary one (blue) now sits on neutral black/gray (dark) and neutral white/gray (light) surfaces. The primary accent keeps the
-   blue surfaces for now. TO USE THE NEUTRAL SURFACES FOR THE PRIMARY ACCENT TOO: delete the two  :not([data-accent='blue'])  parts below (nothing else changes).
+   blue surfaces. v2.6.4: the attribute `data-neutral` (set by js/core/appearance.js `isNeutral()`) selects them; the primary accent gets them too when Settings > Appearance > Accent color > "Use accent-based theme" is turned off. To make another accent keep its own tint in the future, change `isNeutral()` there.
    Only surface, line, text and shadow tokens are touched here; accents, status colors, sizes and timings are shared. ---- */
-:root[data-accent]:not([data-accent='blue']) {
+:root[data-neutral][data-accent] {
   --bg: #f5f5f6; --surface: #ffffff; --surface-2: #f0f0f2; --line: #e3e3e7; --line-strong: #cfcfd6;
   --text: #0f0f12; --sub: #62626b; --scrim: rgba(8, 8, 10, 0.46); --bg-tint: #e9e9ec;
   --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.07);
 }
-:root[data-theme='dark'][data-accent]:not([data-accent='blue']) {
+:root[data-theme='dark'][data-neutral][data-accent] {
   --bg: #09090b; --surface: #111114; --surface-2: #18181c; --line: #26262b; --line-strong: #3a3a42;
   --text: #e6e6ea; --sub: #9a9aa4; --scrim: rgba(0, 0, 0, 0.7); --bg-tint: #151518;
   --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);

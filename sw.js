@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.3';
+const VERSION = '2.6.4';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -109,6 +109,7 @@ const PRECACHE = [
   '/js/core/device-info.js',
   '/js/core/devices.js',
   '/js/core/dom.js',
+  '/js/core/enter-next.js',
   '/js/core/events.js',
   '/js/core/extract.js',
   '/js/core/firebase-loader.js',
@@ -117,9 +118,11 @@ const PRECACHE = [
   '/js/core/history.js',
   '/js/core/import-log.js',
   '/js/core/input-guards.js',
+  '/js/core/input-mode.js',
   '/js/core/install.js',
   '/js/core/keyboard-safe.js',
   '/js/core/known-accounts.js',
+  '/js/core/leave-guard.js',
   '/js/core/local-prefs.js',
   '/js/core/lock-resume.js',
   '/js/core/lock.js',
@@ -288,7 +291,6 @@ const PRECACHE = [
   '/js/features/shell/install-banner.js',
   '/js/features/shell/install-card.js',
   '/js/features/shell/offline-notice.js',
-  '/js/features/shell/pages/admin-reset-page.js',
   '/js/features/shell/pages/menu-page.js',
   '/js/features/shell/pages/not-found-page.js',
   '/js/features/shell/pages/profile-page.js',
@@ -322,6 +324,7 @@ const PRECACHE = [
   '/js/ui/icons.js',
   '/js/ui/image-menu.js',
   '/js/ui/lock-button.js',
+  '/js/ui/long-press.js',
   '/js/ui/motion.js',
   '/js/ui/paged.js',
   '/js/ui/pick-tile.js',

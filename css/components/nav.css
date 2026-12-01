@@ -80,7 +80,7 @@
 .pf-badge { display: flex; align-items: center; gap: 2px; margin-top: 6px; padding: 3px; border: 1px solid var(--line); border-radius: 14px; height: 46px; overflow: hidden; transition: border-color var(--t-std) var(--ease); }
 .pf-link { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; border-radius: 11px; color: inherit; }
 @media (hover: hover) { .pf-link:hover { text-decoration: none; } }
-.pf-avatar { display: block; flex: none; }
+.pf-avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; line-height: 0; }   /* v2.6.4 (owner): a block holding an inline-grid avatar kept a text-baseline gap, so the ring sat a pixel or two off-centre (uneven look) */
 .pf-more { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--sub); transition: background var(--t-micro) var(--ease), color var(--t-micro) var(--ease), opacity 140ms var(--ease); }
 .pf-more[aria-expanded='true'] { background: var(--accent-soft); color: var(--text); }
 @media (hover: hover) { .pf-more:hover { background: var(--accent-soft); color: var(--text); } }

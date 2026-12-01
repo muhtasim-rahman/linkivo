@@ -36,6 +36,8 @@ export function startFloatScroll() {
   const canScroll = (el) => {
     if (!el || el.nodeType !== 1) return false;
     if (el.scrollHeight - el.clientHeight < 2) return false;
+    // v2.6.4 (owner): menus (.pop) and the side columns of the docs pages scroll without any bar. Anything can opt out with data-no-fsb.
+    if (el.closest && el.closest('.pop, .pub-side, .pub-right, [data-no-fsb]')) return false;
     const oy = getComputedStyle(el).overflowY;
     return oy === 'auto' || oy === 'scroll' || oy === 'overlay';
   };

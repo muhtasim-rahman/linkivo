@@ -120,3 +120,8 @@ export async function mount(container, ctx) {
   if (target) requestAnimationFrame(() => { if (!(ctx.query && ctx.query.focus && focusSetting(ctx.query.focus))) scrollTo(target.id, false); spy(); });
   return () => { offAdmin && offAdmin(); container.removeEventListener('scroll', onScroll); detachFade(); if (frame) cancelAnimationFrame(frame); };
 }
+
+/** v2.6.4 (owner): pressing refresh on /settings/<category> drops the category from the address and goes to the top of the plain Settings page. */
+export async function refresh(ctx) {
+  if (ctx && ctx.params && ctx.params.section && ctx.router) ctx.router.navigate('/settings', { replace: true });
+}

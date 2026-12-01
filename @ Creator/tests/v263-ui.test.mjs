@@ -30,7 +30,7 @@ test('B: card layout for small screens, with the one-or-two setting', async () =
   const one = cardLayout('1', true), two = cardLayout('2', true);
   assert.ok(one.height > CARD_HEIGHT && one.cover > 104, 'one wide card: taller picture'); assert.ok(one.minW >= 480, 'one column');
   assert.ok(two.minW <= 160, 'two columns fit a 360px phone: 2 x 140 + gaps'); assert.equal(two.height, CARD_HEIGHT);
-  const { CATALOG } = await imp('js/features/settings/catalog.js'); const e = CATALOG.find((x) => x.id === 'gridCols'); assert.ok(e && e.default === '1' && e.options.length === 2);
+  const { CATALOG } = await imp('js/features/settings/catalog.js'); const e = CATALOG.find((x) => x.id === 'gridCols'); assert.ok(e && e.default === '2' && e.options.length === 2   /* v2.6.4: two per row by default */);
   const { LIB, LIB_DEFAULTS } = await imp('js/features/library/lib-prefs.js').catch(() => ({})); if (LIB) assert.equal(LIB.gridCols, 'lib.gridCols');
 });
 

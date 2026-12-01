@@ -94,7 +94,7 @@ export function openMenu(anchor, items, { align = 'end', onClose, minWidth = 0 }
     if (onClose) onClose();
   }
   let untrack = () => {};
-  const handle = { close, isOpen: () => menu.isConnected };
+  const handle = { close, isOpen: () => menu.isConnected, el: menu };   // v2.6.4: `el` lets a caller (the sidebar's hover menu) see whether the pointer is over the menu
   OPEN.set(anchor, handle);
   if (backdrop) document.body.appendChild(backdrop);
   document.body.appendChild(menu);

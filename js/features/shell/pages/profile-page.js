@@ -57,7 +57,19 @@ export async function mount(container, ctx) {
     if (!guest && me.user.emailVerified) badges.push(h('span', { class: 'pf2-badge is-verified' }, icon('check-circle', { size: 14 }), 'Verified'));
     badges.push(adminChip('Admin'));
     if (guest) badges.push(h('span', { class: 'pf2-badge' }, 'Guest mode'));
-    const uidBtn = guest ? null : h('button', { type: 'button', class: 'pf2-uid', 'aria-label': 'Copy your account id', 'data-tip': 'Tap to copy', on: { click: copyUid } }, h('span', { class: 'pf2-uid-k', text: 'ID' }), h('code', { text: uid }), icon('copy', { size: 14 }));
+    // v2.6.4 (owner): the id is HIDDEN by default; an eye button on the left of Copy shows or hides it. Copy works either way.
+    let uidShown = false;
+    const uidCode = h('code', { text: '\u2022'.repeat(14), 'aria-label': 'Account id (hidden)' });
+    const eyeBtn = h('button', { type: 'button', class: 'pf2-uid-b', 'aria-label': 'Show account id', 'aria-pressed': 'false', 'data-tip': 'Show id' }, icon('eye', { size: 15 }));
+    eyeBtn.addEventListener('click', () => {
+      uidShown = !uidShown;
+      uidCode.textContent = uidShown ? uid : '\u2022'.repeat(14);
+      uidCode.setAttribute('aria-label', uidShown ? 'Account id' : 'Account id (hidden)');
+      eyeBtn.setAttribute('aria-pressed', String(uidShown)); eyeBtn.setAttribute('aria-label', uidShown ? 'Hide account id' : 'Show account id'); eyeBtn.setAttribute('data-tip', uidShown ? 'Hide id' : 'Show id');
+      eyeBtn.replaceChildren(icon(uidShown ? 'eye-off' : 'eye', { size: 15 }));
+    });
+    const copyBtn = h('button', { type: 'button', class: 'pf2-uid-b', 'aria-label': 'Copy your account id', 'data-tip': 'Copy id', on: { click: copyUid } }, icon('copy', { size: 14 }));
+    const uidBtn = guest ? null : h('div', { class: 'pf2-uid', role: 'group', 'aria-label': 'Account id' }, h('span', { class: 'pf2-uid-k', text: 'ID' }), uidCode, eyeBtn, copyBtn);
     hero.replaceChildren(...[banner, edit, h('div', { class: 'pf2-id' }, avatar(name, true, photo, !guest),
       h('div', { class: 'pf2-who' }, h('h1', { class: 'pf2-name' + ([...String(name)].length > 16 ? ' is-long' : ''), title: name, text: name }), h('p', { class: 'pf2-mail', text: guest ? 'Stored only on this device' : maskEmail(me.user.email) }))),
       profile.headline ? h('p', { class: 'pf2-headline', text: profile.headline }) : null,
@@ -142,7 +154,7 @@ export async function mount(container, ctx) {
   const favBox = h('div'), recentBox = h('div');
   function paintSliders() {
     token++;
-    const favs = engine ? topFavourites(engine.listLinks()) : [], recent = distinctRecent(hist ? hist.list() : []);
+    const favs = engine ? topFavourites(engine.listLinks()) : [], recent = distinctRecent((hist ? hist.list() : []).filter((e) => { const l = engine && e.lid ? engine.getLink(e.lid) : null; return !engine || (l && !l.del); }));   // v2.6.4 (owner): a link that was deleted stays in the History page but is not shown under Recently opened
     favBox.replaceChildren(sliderSection({ id: 'pf2-fav-h', title: 'Top favourites', href: '/folder/favourites', empty: 'Favourite a link and it appears here, highest points first.',
       items: favs.map((l) => ({ entry: { lid: l.id, title: l.title, host: l.host, url: l.url }, sub: `${pointsOf(l)} points \u00b7 ${l.host || ''}` })) }));
     recentBox.replaceChildren(sliderSection({ id: 'pf2-recent-h', title: 'Recently opened', href: '/profile/history', empty: 'Links you open will show up here.',

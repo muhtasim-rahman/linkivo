@@ -80,7 +80,7 @@ test('Forgot password: a send that is too soon is refused without calling the se
 // ---- Owner 5: collapsed sidebar profile click opens the account menu ---------------------------------------------------------------------
 test('shell: a click on the avatar while collapsed opens the account menu, expanded it keeps the link (source contract)', () => {
   const src = read('js/features/shell/shell.js');
-  assert.match(src, /toggleAccountMenu\(pfLink\)/); assert.match(src, /app\.dataset\.collapsed !== 'true'/); assert.match(src, /e\.preventDefault\(\); toggleAccountMenu\(pfLink\)/);
+  assert.match(src, /toggleAccountMenu\(pfLink\)/); assert.match(src, /app\.dataset\.collapsed !== 'true'/); assert.match(src, /pointerenter/); assert.match(src, /pointerleave/);   // v2.6.4: hover opens the menu, a click is the plain link to /profile
   assert.match(src, /label: 'Profile', icon: 'user'/, 'Profile stays reachable from the menu');
 });
 
@@ -119,7 +119,7 @@ test('settings: every v2.5.1 setting still exists with the SAME key (sync keys u
   for (const id of V251_IDS.filter((x) => x !== 'impDedupe')) assert.ok(ids.includes(id), 'kept: ' + id);   // v2.6.2 (owner): impDedupe (skip links already saved) was removed on purpose
   for (const [id, key] of Object.entries(V251_KEYS)) { if (id === 'impDedupe') continue; assert.equal(CATALOG.find((e) => e.id === id).key, key, 'key of ' + id); }
   const laid = Object.values(LAYOUT).flat(); assert.equal(new Set(laid).size, laid.length, 'a setting is listed in one category only');
-  for (const id of ids) assert.ok(laid.includes(id), 'has a category: ' + id);
+  for (const id of ids) assert.ok(laid.includes(id) || CATALOG.find((e) => e.id === id).hidden, 'has a category (or is hidden since v2.6.4): ' + id);
   const secIds = SECTIONS.map((s) => s.id); for (const e of CATALOG) assert.ok(secIds.includes(e.section), e.id + ' section exists');
   for (const [sec, list] of Object.entries(LAYOUT)) for (const id of list) assert.equal(CATALOG.find((e) => e.id === id).section, sec);
 });

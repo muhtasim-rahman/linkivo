@@ -45,14 +45,15 @@
   <script>
     (function () {
       var d = document.documentElement, KEY = 'lk:', v = {};
-      try { ['ui.theme', 'ui.accent', 'ui.fontSize', 'ui.density', 'ui.reduceMotion'].forEach(function (k) { var raw = localStorage.getItem(KEY + k); if (raw !== null) v[k] = JSON.parse(raw); }); } catch (e) { /* storage blocked: defaults */ } // prefs-ok: read-only, same 'lk:' keys as js/core/local-prefs.js; a module is too late for the first paint
+      try { ['ui.theme', 'ui.accent', 'ui.accentTheme', 'ui.fontSize', 'ui.density', 'ui.reduceMotion'].forEach(function (k) { var raw = localStorage.getItem(KEY + k); if (raw !== null) v[k] = JSON.parse(raw); }); } catch (e) { /* storage blocked: defaults */ } // prefs-ok: read-only, same 'lk:' keys as js/core/local-prefs.js; a module is too late for the first paint
       var t = v['ui.theme'];
       if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       d.dataset.theme = t; d.style.colorScheme = t;
       d.dataset.accent = ['blue', 'emerald', 'violet', 'rose', 'amber', 'slate'].indexOf(v['ui.accent']) > -1 ? v['ui.accent'] : 'blue';
+      if (d.dataset.accent !== 'blue' || v['ui.accentTheme'] === false) d.dataset.neutral = ''; // v2.6.4: neutral surfaces (css/core/tokens.css)
       d.dataset.font = v['ui.fontSize'] || 'medium'; d.dataset.density = v['ui.density'] || 'compact'; d.dataset.motion = v['ui.reduceMotion'] || 'system';
       if (v['ui.theme'] === 'light' || v['ui.theme'] === 'dark') {
-        var bar = { light: '#eef2f8', dark: '#060d1a' }[t];
+        var nb = d.dataset.neutral !== undefined, bar = (nb ? { light: '#f5f5f6', dark: '#09090b' } : { light: '#eef2f8', dark: '#060d1a' })[t];
         Array.prototype.forEach.call(document.querySelectorAll('meta[name="theme-color"]'), function (m) { m.setAttribute('content', bar); m.removeAttribute('media'); });
       }
     })();
@@ -63,14 +64,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@600;700;800&display=swap">
   <script type="module" src="/js/public.js"></script>
 </head>
-<body class="pub" data-page="legal" data-built="2026-11-29">
+<body class="pub" data-page="legal" data-built="2026-12-01">
   <a class="pub-skip" href="#main">Skip to the content</a>
 <header class="pub-head">
     <div class="pub-head-in">
       <a class="pub-icon" href="/docs" aria-label="Back to the documentation" title="Back to the documentation"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic" focusable="false" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg></a>
       <a class="pub-brand" href="/" aria-label="Linkivo: open the app" title="Open the app"><span class="logo-mark" style="--w:30px" aria-hidden="true"></span><span class="wordmark">l<i>i</i>nk<i>i</i>vo</span></a>
       <div class="pub-crumb" aria-hidden="true"><span class="pub-crumb-t">Privacy</span></div>
-      <span class="pub-chip" title="This page is separate from the app: no sign-in needed">Version 2.6.3</span>
+      <span class="pub-chip" title="This page is separate from the app: no sign-in needed">Version 2.6.4</span>
       <button type="button" class="pub-icon" data-pub="theme" aria-label="Switch light or dark theme" title="Light or dark"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic pub-sun" focusable="false" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2"/><path d="M12 19v2"/><path d="M3 12h2"/><path d="M19 12h2"/><path d="M5.600 5.600L7 7"/><path d="M17 17l1.400 1.400"/><path d="M5.600 18.400L7 17"/><path d="M17 7l1.400-1.400"/></svg><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic pub-moon" focusable="false" aria-hidden="true"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/></svg></button>
     </div>
   </header>
@@ -81,7 +82,7 @@
     <main id="main" class="pub-main">
       <details class="pub-toc-top"><summary><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic" focusable="false" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg><span>On this page</span><span class="pub-toc-count">13 sections</span></summary><ol><li><a href="#who">Who runs Linkivo</a></li><li><a href="#modes">Guest and account: two ways to use Linkivo</a></li><li><a href="#collected">What Linkivo stores</a></li><li><a href="#pin">PIN, locked folders and what protects your data</a></li><li><a href="#shared-details">Sharing page details anonymously</a></li><li><a href="#services">Other services Linkivo talks to</a></li><li><a href="#storage">Cookies and storage on your device</a></li><li><a href="#browser-history">Your browser's own history</a></li><li><a href="#google-activity">Google account activity and syncing</a></li><li><a href="#keep">How long things are kept</a></li><li><a href="#rights">Your choices and your control</a></li><li><a href="#children">Younger users</a></li><li><a href="#changes">Changes to this page</a></li></ol></details>
       <article class="pub-article is-legal">
-      <p class="pub-eyebrow">Last updated 29 November 2026</p>
+      <p class="pub-eyebrow">Last updated 1 December 2026</p>
       <h1>Privacy</h1><p class="pub-lead">What Linkivo stores, where it goes, who can see it, how long it stays and how you take it back. Written from how the app actually works.</p>
       <aside class="pub-summary" aria-label="In short"><p class="pub-summary-h"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic" focusable="false" aria-hidden="true"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></svg> In short</p><ul><li>Your links are yours. They are stored in your own account, or only on your own device if you use Linkivo as a guest.</li><li>Linkivo has no ads, no analytics and no tracking cookies. Nothing is sold or shared for marketing.</li><li>Your app PIN and your locked-folder code are never stored as text. They are checked on a server, and the database refuses to open your data without a valid session.</li><li>To show titles, pictures and previews, Linkivo asks other services about the address of a link. The list is below, service by service.</li><li>You can export everything, delete things, and delete your whole account at any time.</li></ul></aside>
       <section id="who" class="pub-part is-plain"><h2>Who runs Linkivo</h2><p>Linkivo is made and run by Muhtasim Rahman (Turzo), a student developer in Bangladesh. It is a free project; there is no company behind it and nothing is sold.</p>
@@ -104,14 +105,14 @@
 <section id="keep" class="pub-part is-plain"><h2>How long things are kept</h2><div class="pub-table-wrap"><table class="pub-table"><thead><tr><th scope="col">Thing</th><th scope="col">How long</th></tr></thead><tbody><tr><th scope="row" data-label="Thing">Deleted folders and links</th><td data-label="How long">In the Recycle Bin for 15 days, then removed for good. You can restore or empty it earlier.</td></tr><tr><th scope="row" data-label="Thing">A deleted account</th><td data-label="How long">Marked as deleted and kept for 15 days so you can reactivate it. After that the sign-in and all of its data are removed for good.</td></tr><tr><th scope="row" data-label="Thing">History</th><td data-label="How long">For the time you chose (off to 30 days). Older entries are removed when the app starts and when you open History.</td></tr><tr><th scope="row" data-label="Thing">Finished background jobs</th><td data-label="How long">Removed on the server two days after they finish; the list in the app hides them after 24 hours.</td></tr><tr><th scope="row" data-label="Thing">Signed-in devices</th><td data-label="How long">Until you remove them from the list or delete the account.</td></tr><tr><th scope="row" data-label="Thing">A guest's library</th><td data-label="How long">Until the browser data is cleared or the guest data is moved into an account.</td></tr></tbody></table></div></section>
 <section id="rights" class="pub-part is-plain"><h2>Your choices and your control</h2><ul class="pub-bullets"><li>Export: every folder and link, in the Linkivo backup format (which can be protected with a passphrase) or in PDF, Excel, CSV, JSON, text, Markdown, bookmarks HTML, printable HTML and OPML. Locked folders are never written into an export.</li><li>Delete: single links and folders, the Recycle Bin, the history, and the device list entries.</li><li>Delete the whole account: Settings &gt; Account. You get a summary first, and 15 days to change your mind.</li><li>Keep it local: leave History on this device, switch pictures and screenshots off, switch off remembered searches.</li><li>Anything else, such as a copy of your data or a deletion you cannot do yourself: write to linkivo.web@gmail.com.</li></ul></section>
 <section id="children" class="pub-part is-plain"><h2>Younger users</h2><p>Linkivo is a general tool and does not ask for a date of birth to sign in. If you are young, ask a parent or guardian before you create an account. The profile birthday is optional and only shown on your own profile.</p></section>
-<section id="changes" class="pub-part is-plain"><h2>Changes to this page</h2><p>This page describes the app as of 29 November 2026. When Linkivo changes in a way that affects your data, this page is changed in the same release and the date above is updated.</p></section>
+<section id="changes" class="pub-part is-plain"><h2>Changes to this page</h2><p>This page describes the app as of 1 December 2026. When Linkivo changes in a way that affects your data, this page is changed in the same release and the date above is updated.</p></section>
       <p class="pub-done"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ic" focusable="false" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7.500l8 6 8-6"/></svg> Questions? <a href="mailto:linkivo.web@gmail.com">linkivo.web@gmail.com</a>. See also <a href="/terms">Terms of use</a>.</p>
     </article></main>
   </div>
 <footer class="pub-foot"><div class="pub-wrap pub-foot-in">
     <a class="pub-brand" href="/" aria-label="Open the app"><span class="logo-mark" style="--w:24px" aria-hidden="true"></span><span class="wordmark">l<i>i</i>nk<i>i</i>vo</span></a>
     <nav aria-label="Linkivo pages"><a href="/docs">Documentation</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/">Open the app</a></nav>
-    <p>Free, private link manager by Muhtasim Rahman (Turzo). Version 2.6.3. <a href="mailto:linkivo.web@gmail.com">linkivo.web@gmail.com</a></p>
+    <p>Free, private link manager by Muhtasim Rahman (Turzo). Version 2.6.4. <a href="mailto:linkivo.web@gmail.com">linkivo.web@gmail.com</a></p>
   </div></footer>
 </body>
 </html>

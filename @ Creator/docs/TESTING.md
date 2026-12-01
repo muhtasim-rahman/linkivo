@@ -9,7 +9,7 @@ node "@ Creator/tools/check.mjs"          # must end with: PASSED: 0 errors
 node --test "@ Creator/tests/*.test.mjs"            # unit tests (node:test, no dependencies)
 bash "@ Creator/tools/pack.sh"            # runs the gate again and builds the zip
 ```
-`check.mjs` verifies: JS syntax of every module, JSON validity, forbidden patterns in shipped code (emoji, `eval`, unsafe `innerHTML`, direct `localStorage`, inline handlers), file size caps, secret scan, version consistency (`app.json`, `sw.js`, commit file, `CONTEXT-v2.0_to_v2.5.md`), deploy safety (`firebase.json`, `.gitignore`).
+`check.mjs` verifies: JS syntax of every module, JSON validity, forbidden patterns in shipped code (emoji, `eval`, unsafe `innerHTML`, direct `localStorage`, inline handlers), file size caps, secret scan, version consistency (`app.json`, `sw.js`, commit file, `CONTEXT-v2.x.md`), deploy safety (`firebase.json`, `.gitignore`).
 
 ## 2. Unit tests (write them in the version that introduces the logic)
 

@@ -1,0 +1,22 @@
+feat(v2.6.4): owner round part 1: screenshot fixes, small and important items, context split
+
+- Context: CONTEXT-v2.x.md (common) + CONTEXT-v2.0.md to CONTEXT-v2.6.md (entries); CONTEXT-v2.0_to_v2.5.md is a frozen archive; commit messages move to commits/v2.N/; check.mjs, MASTER-PROMPT, RULES updated; TODO-v2.6.5.md holds the rest of the owner list
+- Screenshots: folder card three-dot and lock layout, Add a link multiple-links button, Import "Advanced options" button, docs primary button contrast, History row hover and blur, folder picker double scroll bar, popup scroll with the keyboard, focus ring cropped (now inset and keyboard only), Menu settings card follows the accent, Edit profile hover icon, three-dot Points row
+- One "Fetch details" action (refresh details + dead-link check) replaces Check links / Fetch missing details / Refresh details in selection and folder menus
+- Inputs: Enter goes to the next field or presses the main button (js/core/enter-next.js); keyboard focus ring only while the keyboard is used (js/core/input-mode.js)
+- Phone: long press a folder card opens its menu, long press a link starts selection (js/ui/long-press.js); ordinary text can be selected and copied
+- Profile and sidebar: collapsed sidebar hover opens the account menu, click opens Profile; ring alignment; ID hidden with eye button; Edit profile default ring and badge preview; deleted links hidden from Recently opened; edge fade only after 8 px
+- History: one entry per link per 10 minutes, at most one database write per minute per entry
+- Settings: Motion, Sidebar collapse, Show thumbnails in profile and Random pick settings removed from the page (code kept, entries hidden, not synced); Link layout above Folder order; Show points public; cards per row default 2; Use accent-based theme checkbox; floating Open in new tab is an OFF switch; pull to refresh twice as long; /settings/<section> returns to /settings on refresh
+- Toast close button with a timer ring (also on touch); tooltips: native title moved into the app tooltip; menus and docs side column have no scroll bar; static pages hide the native page bar from first paint
+- Admin: /admin-reset removed; Normal user ends at log out; developer buttons (Portfolio text, GitHub icon); Debug log writes route, Worker and job lines; reload or tab close asks while a job runs
+- SEO: plain sitemap (no image extension), headers for sitemap.xml and robots.txt, long home page text linking every guide
+- Tests: v264.test.mjs; older tests updated for the changed rules
+
+Removed files:
+- js/features/shell/pages/admin-reset-page.js
+- @ Creator/commits/v2.0.0-commit.txt ... @ Creator/commits/v2.6.3-commit.txt (moved into @ Creator/commits/v2.0/ ... v2.6/; delete the old copies in the commits root)
+
+Owner actions:
+- Extract the zip, delete the removed files above, run firebase deploy (hosting headers changed)
+- After deploy: open /sitemap.xml and resubmit it in Search Console (see TODO-v2.6.5.md section F)

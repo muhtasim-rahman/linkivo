@@ -15,7 +15,7 @@ import { syncGroups, setSynced } from '../../core/sync-choice.js';
 import { CATALOG, SECTIONS } from './catalog.js';
 
 export function openSyncPicker() {
-  const groups = syncGroups(CATALOG, SECTIONS, prefs), want = new Map();   // id -> boolean chosen in this popup
+  const groups = syncGroups(CATALOG.filter((e) => !e.hidden), SECTIONS, prefs), want = new Map();   // id -> boolean chosen in this popup
   const body = h('div', { class: 'syp' }, h('p', { class: 'help', text: 'Ticked settings are saved to your account and follow you to your other devices. Unticked ones stay on this device.' }),
     ...groups.map((g) => h('section', { class: 'syp-g' }, h('h3', { class: 'syp-h' }, icon(g.section.icon, { size: 16 }), h('span', { text: g.section.label })),
       h('ul', { class: 'syp-l' }, g.entries.map(({ entry, on }) => {

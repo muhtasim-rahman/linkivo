@@ -7,7 +7,7 @@ The AI workspace of the Linkivo v2 project. It is pushed to GitHub, so it never 
 | `MASTER-PROMPT-v2.0_to_v2.5.md` | How an AI agent builds one version per chat (read first) |
 | `PLAN-v2.0_to_v2.5.md` | Versions v2.1.0 to v2.5.4 (v2.5.3 was the last planned version; v2.5.4 and later are owner patches): scope, slices, acceptance criteria |
 | `RULES.md` | Strict rules: code, security, data, UX, workflow |
-| `CONTEXT-v2.0_to_v2.5.md` | Living state: identity, owner workflow, decision log, assumptions, version history |
+| `CONTEXT-v2.x.md` | Living state: identity, owner workflow, decision log, assumptions, version history |
 | `docs/FEATURES.md` | What the app does (full spec) |
 | `docs/ARCHITECTURE.md` | How it is built: data model, rules, engines, router, Worker, security |
 | `docs/DESIGN.md` | Design system and anti-template checklist |

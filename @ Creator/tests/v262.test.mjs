@@ -103,7 +103,7 @@ test('settings: a switch with `needs` shows OFF and disabled while its parent is
   assert.equal(CATALOG.find((x) => x.id === 'impDedupe'), undefined, 'skip links already saved: removed');
   const L = await imp('js/features/library/lib-prefs.js'); assert.equal(L.LIB_DEFAULTS ? L.LIB_DEFAULTS[L.LIB.impDedupe] : false, false); assert.equal(L.LIB.impIcons && true, true);
   assert.match(read('js/features/import/import-form.js'), /dedupe: false,/);
-  const lay = read('js/features/settings/catalog.js'); assert.match(lay, /library: \['libView', 'libSort', 'folderView', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive'/);
+  const lay = read('js/features/settings/catalog.js'); assert.match(lay, /library: \['libView', 'folderView', 'libSort', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive'/);
 });
 
 test('sensitive lists: whole-word matching, domains with sub-domains, safe overrides, report counting, refresh', async () => {

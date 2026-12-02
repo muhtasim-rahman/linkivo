@@ -7,7 +7,7 @@
  *          when it opens; the router asks handlePop() first, which closes the top layer when that entry is popped. When a layer is closed another way
  *          (a tap, Escape, a button) its entry is removed again in the next tick, but only while it is still the top entry: a navigation that happened
  *          in between (a menu item that opens a page) must not be undone. A leftover entry is skipped automatically the next time Back reaches it.
- * API: pushLayer(close) -> { remove() }   closeTopLayer() -> boolean   layerCount()   resetLayers()   handlePop() -> boolean (true = the popstate was consumed)
+ * API: pushLayer(close, { soft? }) -> { remove() }   closeTopLayer() -> boolean   layerCount()   hardLayerCount() (v2.6.5)   resetLayers()   handlePop() -> boolean (true = the popstate was consumed)
  *   `close` must dismiss the overlay (it normally calls handle.remove() itself).
  */
 const layers = [];
@@ -17,8 +17,8 @@ const hist = () => (typeof history !== 'undefined' && typeof history.pushState =
 const marker = (id) => ({ lk: 'layer', id });
 const isMarker = (s) => !!s && s.lk === 'layer';
 
-export function pushLayer(close) {
-  const layer = { close, id: nextId++, entry: false };
+export function pushLayer(close, { soft = false } = {}) {   // v2.6.5: `soft` = a layer that only owns the Back button (the select mode of a list); keyboard shortcuts and pull-to-refresh still work
+  const layer = { close, id: nextId++, entry: false, soft };
   layers.push(layer);
   const H = hist();
   if (H) { try { H.pushState(marker(layer.id), '', location.href); layer.entry = true; } catch { /* no history: Back just leaves the page, as before */ } }
@@ -56,4 +56,6 @@ export function handlePop() {
 }
 
 export const layerCount = () => layers.length;
+/** v2.6.5: layers that really cover the page (sheets, menus, dialogs). Shortcuts and pull-to-refresh look at this one, not at soft layers. */
+export const hardLayerCount = () => layers.reduce((c, l) => c + (l.soft ? 0 : 1), 0);
 export const resetLayers = () => { layers.length = 0; };

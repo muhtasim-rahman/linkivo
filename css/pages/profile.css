@@ -166,7 +166,8 @@ html[data-theme='dark'] .pf2-badge.is-verified { background: #cbd5e1; color: #11
 .pe-dot.is-custom { background: conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #8b5cf6, #ef4444); color: #fff; overflow: hidden; } .pe-dot.is-custom svg { position: relative; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.6)); }
 .pe-color-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .pe-count { margin-left: auto; font-weight: 500; letter-spacing: 0; color: var(--sub); } .pe-l { display: flex; align-items: center; gap: var(--s2); }
-.pe-actions { display: flex; justify-content: flex-end; gap: var(--s2); position: sticky; bottom: 0; padding: var(--s2) 0; background: linear-gradient(to top, var(--surface) 70%, transparent); }
+/* ! removed in v2.6.5 (owner): the sticky bar with a fade (position: sticky; bottom: 0) floated over the field being typed in while the phone keyboard was open. Save and Cancel are now the last row of the form. */
+.pe-actions { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s2) 0; }
 .pe-country-box { position: relative; } .pe-country { display: flex; align-items: center; gap: var(--s2); width: 100%; text-align: left; cursor: pointer; } .pe-country-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pe-country-n.is-empty { color: var(--sub); }
 .pe-flag { width: 1.6em; text-align: center; font-size: 1.1em; flex: none; }
 .pe-country-panel { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); display: grid; gap: var(--s2); padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--shadow-float); animation: rf-in var(--t-std) var(--ease) both; } .pe-country-panel[hidden] { display: none; }

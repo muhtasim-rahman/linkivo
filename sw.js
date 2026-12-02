@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.4';
+const VERSION = '2.6.5';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -224,6 +224,7 @@ const PRECACHE = [
   '/js/features/insights/stats-page.js',
   '/js/features/jobs/jobs-panel.js',
   '/js/features/legal/legal-page.js',
+  '/js/features/library/domain-picker.js',
   '/js/features/library/fetch-missing.js',
   '/js/features/library/folder-actions.js',
   '/js/features/library/folder-page.js',
@@ -231,9 +232,9 @@ const PRECACHE = [
   '/js/features/library/lib-prefs.js',
   '/js/features/library/library-page.js',
   '/js/features/library/link-actions.js',
+  '/js/features/library/link-clip.js',
   '/js/features/library/link-row.js',
   '/js/features/library/pickers.js',
-  '/js/features/library/quick-add.js',
   '/js/features/library/recycle-bin-page.js',
   '/js/features/lock/forgot-pin.js',
   '/js/features/lock/lock-actions.js',
@@ -334,11 +335,13 @@ const PRECACHE = [
   '/js/ui/scroll-fade.js',
   '/js/ui/scroll-row.js',
   '/js/ui/sel-bar.js',
+  '/js/ui/sel-guard.js',
   '/js/ui/select.js',
   '/js/ui/settings-shortcut.js',
   '/js/ui/sheet.js',
   '/js/ui/shortcut-help.js',
   '/js/ui/skeleton.js',
+  '/js/ui/smooth-details.js',
   '/js/ui/task-chip.js',
   '/js/ui/thumb.js',
   '/js/ui/toast.js',

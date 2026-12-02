@@ -49,7 +49,7 @@ export function createLinkRow(l, { card = false, selecting = false, selected = f
   // ! Removed in v2.6.3 (owner): tags are NOT shown in lists or grids any more, only in the Preview Details tab (the old tag chips under the address are gone).
   return h('div', { class: `lrow${card ? ' is-card' : ''}${selected ? ' is-selected' : ''}${selecting ? ' is-selecting' : ''}`, role: 'listitem', 'data-id': l.id },
     h('button', { type: 'button', class: 'lcheck', 'data-act': 'toggle', role: 'checkbox', tabindex: selecting ? '0' : '-1', 'aria-checked': String(selected), 'aria-label': `Select ${linkTitle(l)}` }, icon('check', { size: 16 })),
-    h('a', { class: 'lmain', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', title: l.url },
+    h('a', { class: 'lmain', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', title: l.url, 'data-native-title': '' },   /* v2.6.5: the HTML tooltip, not the CSS one */
       card ? h('span', { class: 'lcover' }, thumb) : thumb,
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: linkTitle(l) }), h('span', { class: 'lsub', text: meta }), card && hasFlags && flags),
       !card && hasFlags && flags),

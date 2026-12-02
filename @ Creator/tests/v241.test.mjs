@@ -281,5 +281,5 @@ test('Sidebar header and phone folder menu follow the owner layout (source check
   const shell = read('js/features/shell/shell.js'), css = read('css/components/nav.css'), fp = read('js/features/library/folder-page.js');
   assert.match(shell, /h\('div', \{ class: 'sb-head' \}, slotBtn, sep, brand\)/); assert.match(css, /\.sb-sep \{/);
   assert.match(css, /#app\[data-collapsed='true'\] \.sidebar \.pf-more \{ display: none; \}/);
-  assert.match(fp, /label: st\.view === 'grid' \? 'List view' : 'Grid view'/); assert.match(read('css/pages/library.css'), /\.fp-sel, \.fp-view \{ display: none; \}/);
+  assert.match(fp, /fp-view/);   /* v2.6.5: list/grid is an icon outside the menu on every screen, so the menu has no List view / Grid view item */ assert.match(read('css/pages/library.css'), /\.fp-sel \{ display: none; \}/);   /* v2.6.5: list/grid stays outside the menu on phones */
 });

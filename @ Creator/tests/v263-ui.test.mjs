@@ -48,11 +48,11 @@ test('B: selecting patches rows in place (no rebuild, no flicker): link rows, pi
 
 test('B: folder page: refresh outside the menu on wide screens, Select multiple inside, end of list, hover slide, no tags, locked folders usable', () => {
   const fp = read('js/features/library/folder-page.js');
-  assert.match(fp, /refreshBtn, viewBtn, moreBtn/); assert.match(fp, /label: st\.selecting \? 'Done selecting' : 'Select multiple'/); assert.match(fp, /endText: 'End of list'/);
+  assert.match(fp, /refreshBtn, viewBtn, moreBtn/); assert.match(fp, /label: 'Select multiple', icon: 'check-square'/);   // v2.6.5: the menu was rebuilt (see v265.test.mjs) assert.match(fp, /endText: 'End of list'/);
   assert.match(read('js/ui/paged.js'), /endText/); assert.match(read('css/components/kit.css'), /\.pg\.is-end/);
   const css = read('css/pages/library.css'); assert.match(css, /\.lopen \{ display: inline-grid; position: absolute;/); assert.match(css, /\.lrow:not\(\.is-card\):hover \.lflags, [^{]*\{ transform: translateX\(-36px\)/);
-  const emptyActions = fp.slice(fp.indexOf("actions: isFav ? []")); assert.ok(emptyActions.indexOf("label: 'Import links', primary: true") < emptyActions.indexOf("label: 'Add link'"), 'Import is the primary button, Add link secondary');
-  const qa = read('js/features/library/quick-add.js'); assert.doesNotMatch(qa, /noLocked: true/); assert.match(qa, /Add multiple links at once/); assert.match(qa, /chip: true/);
+  const emptyActions = fp.slice(fp.indexOf("actions: isFav ? []")); assert.match(emptyActions, /label: 'Import links', primary: true/); assert.doesNotMatch(emptyActions.slice(0, 400), /label: 'Add link'/, 'v2.6.5: Import is the only button, the one-link popup is gone');
+  assert.ok(!fs.existsSync(new URL('../../js/features/library/quick-add.js', import.meta.url)), 'v2.6.5: quick-add.js was deleted');
   assert.doesNotMatch(read('js/features/import/import-form.js'), /noLocked: true/); assert.match(read('js/features/import/import-job.js'), /volatile: !!\(engine\.getFolder\(fid\)/);
   assert.match(read('js/features/import/clipboard-suggest.js'), /findByUrl/);
 });
@@ -104,7 +104,7 @@ test('E: lock reasons, phone keypad, symbol keys, lock screen waits for the app,
   const { lockReasonText } = await imp('js/features/lock/lock-controller.js');
   assert.match(lockReasonText('away', 300), /5 minutes/); assert.match(lockReasonText('away', 60), /1 minute\./); assert.match(lockReasonText('away', 45), /45 seconds/);
   assert.match(lockReasonText('session'), /another device/); assert.match(lockReasonText('left'), /left the app/); assert.equal(lockReasonText('nonsense'), '');
-  const css = read('css/pages/lock.css'); assert.match(css, /\.lock \.pin-grid \{ width: 100%; grid-template-columns: repeat\(3, 1fr\)/); assert.match(css, /\.lock \.pin-key \{ width: 100%; height: clamp\(60px, 10\.5vh, 86px\)/);
+  const css = read('css/pages/lock.css'); assert.match(css, /\.lock \.pin-grid \{ width: min\(100%, 264px\); margin-inline: auto; grid-template-columns: repeat\(3, 1fr\)/);   /* v2.6.5: compact pad */ assert.match(css, /\.lock \.pin-key \{ width: 100%; height: clamp\(52px, 8\.5vh, 58px\)/);   /* v2.6.5: smaller keys, still over 44px */
   const vf = read('js/features/vault/vault-flows.js'); assert.match(vf, /ArrowLeft/); assert.match(vf, /e\.key === 'Enter'/); assert.match(vf, /removeEventListener\('keydown', onKey\)/);
   const ls = read('js/features/lock/lock-screen.js'); assert.match(ls, /await appReady\(\)/); assert.match(ls, /is-opening/);
   const lc = read('js/features/lock/lock-controller.js'); assert.match(lc, /closeVault\(\{ remote: true \}\)/); assert.match(lc, /closeStaleVaultSession\(\); await reinit\(\)/);
@@ -151,27 +151,11 @@ test('G: the Privacy, Terms and Documentation text follows the release: date fro
   const L = await imp('js/features/public/legal-content.js'); const app = JSON.parse(read('app.json'));
   assert.equal(L.REVIEWED_FOR, app.version); assert.equal(L.fmtDate('2026-11-29'), '29 November 2026'); assert.equal(L.fmtDate('x'), ''); assert.equal(L.LEGAL_UPDATED, L.fmtDate(app.buildDate));
   const ids = L.PRIVACY.sections.map((s) => s.id); assert.ok(ids.includes('shared-details'), 'the anonymous sharing section (Learn more points here)');
-  const flat = JSON.stringify(L.PRIVACY); for (const w of ['Reports about a link', 'Your blur choice for a link', 'Include locked folders', 'Undo report', 'one server session']) assert.ok(flat.includes(w), w);
+  const flat = JSON.stringify(L.PRIVACY); for (const w of ['Reports about a link', 'Your blur choice for a link', 'Include locked folders', 'Cancel report', 'one server session']) assert.ok(flat.includes(w), w);
   const D = await imp('js/features/docs/docs-content.js'); assert.equal(D.REVIEWED_FOR, app.version);
-  const docs = JSON.stringify(D.TOPICS); for (const w of ['Add multiple links at once', 'Show in its folder', 'Clear all', 'Cards per row on small screens', 'Select multiple', 'Sensitive content', 'End of list']) assert.ok(docs.includes(w), w);
+  const docs = JSON.stringify(D.TOPICS); for (const w of ['Add links here', 'Show in its folder', 'Clear all', 'Cards per row on small screens', 'Select multiple', 'Sensitive content', 'End of list']) assert.ok(docs.includes(w), w);
   assert.ok(read('docs.html').includes(L.LEGAL_UPDATED) || read('privacy.html').includes(L.LEGAL_UPDATED), 'the static page shows the new date');
   const chk = read('@ Creator/tools/check.mjs'); assert.match(chk, /REVIEWED_FOR/); assert.match(chk, /DATE mismatch/);
 });
 
-test('B: quick add always starts the details fetch (even with the Import option off), can target a locked folder, remembers only ordinary folders', async () => {
-  const { openQuickAdd } = await imp('js/features/library/quick-add.js'); const { prefs } = await imp('js/core/local-prefs.js');
-  const jobs = [], added = [];
-  const folders = [{ id: 'f1', name: 'Normal' }, { id: 'v1', name: 'Locked', lk: 1 }];
-  const engine = { listFolders: () => folders, getFolder: (id) => folders.find((f) => f.id === id), findByUrl: () => null, now: () => 1, getLink: () => null,
-    addLinks: async (rows, o) => { added.push({ rows, fid: o.fid }); return { added: rows.map((r, i) => ({ id: `l${added.length}${i}`, ...r })), duplicates: [] }; } };
-  const queue = { enqueue: async (j) => { jobs.push(j); return j; } };
-  prefs.set('import.enrich', false); prefs.remove('lib.lastFolder');
-  const done = openQuickAdd({ engine, queue, fid: 'v1' }); await tick(30);   // opened from inside a LOCKED folder: it is the target
-  assert.match(document.querySelector('.sheet').textContent, /Locked/, 'the locked folder is preselected');
-  const input = document.querySelector('.sheet input[aria-label="Link"]'); input.value = 'https://example.com/a'; input.dispatchEvent(new Event('input', { bubbles: true }));
-  [...document.querySelectorAll('.sheet button')].find((b) => b.textContent === 'Save link').click(); await tick(60);
-  assert.equal(added.length, 1); assert.equal(added[0].fid, 'v1', 'saved into the locked folder');
-  assert.equal(jobs.length, 1, 'the details fetch is queued although the Import option is off'); assert.equal(jobs[0].type, 'enrich'); assert.equal(jobs[0].chip, true);
-  assert.notEqual(prefs.get('lib.lastFolder', ''), 'v1', 'a locked folder is never remembered on the device');
-  document.querySelectorAll('.sheet, .overlay').forEach((n) => n.remove()); await Promise.race([done, tick(50)]);
-});
+// v2.6.5: test B (quick add) removed with the popup; the locked-folder import target is asserted above (import-form, import-job)

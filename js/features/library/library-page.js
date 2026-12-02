@@ -5,7 +5,7 @@
  * v2.2.1: flat minimal folder cards (css/pages/library.css), the shared dropdown for filter and sort, keyboard shortcuts (press ? to list them) and a refresh
  *          icon on wide screens.
  * v2.2.2 (owner request): the filter dropdown (all, pinned, with links, empty) is gone, Sort is an icon beside the search field on phones, and the
- *          "Add a link" button left the header (quick add stays in the folder page and on the key a).
+ *          "Add a link" button left the header. v2.6.5 (owner): the single-link popup is deleted (Import adds links), and the folder menu here has no select-mode item.
  *          v2.2.3: the install suggestion (a floating card above the bottom bar) lives on this page only.
  * Page module: mount(container, ctx) -> unmount;  refresh()
  */
@@ -33,7 +33,6 @@ import { openFolderForm } from './pickers.js';
 // v2.6.3 (owner): a folder that was just created is opened at once (the form resolves with the new record; Cancel resolves with null)
 const createAndOpen = (engine, router) => openFolderForm({ engine }).then((f) => { if (f && f.id) router.navigate(`/folder/${f.id}`); });
 
-import { openQuickAdd } from './quick-add.js';
 import { pref, setPref, LIB } from './lib-prefs.js';
 import { mountDock } from '../../ui/dock.js';
 import { mountInstallSuggest } from '../shell/install-card.js';
@@ -79,7 +78,7 @@ export async function mount(container, ctx) {
 
   function card(f, wide) {
     const virtual = f.id === FAV_ID;
-    const more = virtual ? null : h('button', { type: 'button', class: 'btn-icon fcard-more', 'aria-label': `Actions for ${f.name}`, 'aria-haspopup': 'menu', on: { click: (e) => { const b = e.currentTarget; if (b._m?.isOpen()) return; b._m = openMenu(b, folderMenuItems({ engine, router, folder: engine.getFolder(f.id) || f, onSelectMode: () => router.navigate(`/folder/${f.id}?select=1`) })); } } }, icon('more', { size: 18 }));
+    const more = virtual ? null : h('button', { type: 'button', class: 'btn-icon fcard-more', 'aria-label': `Actions for ${f.name}`, 'aria-haspopup': 'menu', on: { click: (e) => { const b = e.currentTarget; if (b._m?.isOpen()) return; b._m = openMenu(b, folderMenuItems({ engine, router, folder: engine.getFolder(f.id) || f })); } } }, icon('more', { size: 18 }));
     // v2.6.3 (owner: the flat tiles were boring): a folder that looks like a folder. A colored back panel with a tab, a neutral front panel with the name, and paper
     // sheets that peek out when the folder has links (one sheet from 1 link, two from 3) and rise a little on hover. The text sits on the neutral front panel, so
     // it is always readable, whatever the folder color. The list layout is one grouped list with a small folder glyph. Color = --fc (the accent when the folder has none).
@@ -128,7 +127,6 @@ export async function mount(container, ctx) {
     { keys: '/', desc: 'Search folders', run: () => search.focus() },
     { keys: 'mod+f', desc: 'Search folders', run: () => search.focus() },
     { keys: 'n', desc: 'New folder', run: () => createAndOpen(engine, router) },
-    { keys: 'a', desc: 'Add a link', run: () => openQuickAdd({ engine, queue, router }) },
     { keys: 'i', desc: 'Import links', run: () => router.navigate('/import') },
     { keys: 'v', desc: 'Switch grid and list', run: () => viewBtn.click() },
     { keys: '?', desc: 'Show these shortcuts', run: () => openShortcutHelp(keys) }

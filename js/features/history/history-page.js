@@ -33,6 +33,9 @@ import { copyText } from '../library/link-actions.js';
 import { keepMs } from '../../core/history.js';
 import { isAdminView } from '../../core/admin.js';
 import { plural } from '../../core/format.js';
+import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / Esc / reload ask before a selection is dropped
+import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
+import { registerShortcuts } from '../../core/shortcuts.js';
 
 const PAGE = 100;   // v2.4.3 (owner): 100 at a time, the next 100 load while scrolling (was 150 with a button)
 const SRC = { preview: { label: 'Preview', icon: 'eye' }, click: { label: 'Opened site', icon: 'external' }, random: { label: 'Random', icon: 'random' } };
@@ -64,6 +67,7 @@ export async function mount(container, ctx) {
   const st = { q: '', src: 'all', shown: PAGE, selecting: false, selected: new Set() };
   const pager = createPager({ scroller: document.getElementById('page-root'), noun: 'entries', onGrow: () => paint() });
   const list = h('div', { class: 'hs-list' });
+  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'item' });   // v2.6.5 (owner items 11, 49)
   const info = h('p', { class: 'hs-info', role: 'status' });
   const bar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selected entries', hidden: true });
   const removeDock = mountDock(bar);
@@ -105,11 +109,11 @@ export async function mount(container, ctx) {
   function item(e) {
     const l = engine.getLink(e.lid), live = l && !l.del, s = SRC[e.src] || SRC.preview;
     const on = st.selected.has(e.id);
-    const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); } patchSelection(); paintBar(); };   // v2.6.3: patched in place, no rebuild
+    const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); guard.start(); } patchSelection(); paintBar(); };   // v2.6.3: patched in place, no rebuild
     const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host), fl: flagsOf({ ...(l || {}), url: e.url, host: e.host, title: e.title || (l && l.title) || '' }) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
     const more = h('button', { type: 'button', class: 'btn-icon hs-more', 'aria-label': `Options for ${e.title || e.host || 'entry'}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
     more.addEventListener('click', (ev) => { ev.stopPropagation(); more._m = menuFor(e, more); });
-    const main = h(live ? 'a' : 'div', { class: 'hs-main', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null },
+    const main = h(live ? 'a' : 'div', { class: 'hs-main', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null, title: e.url || null, 'data-native-title': '' },
       tile,
       h('span', { class: 'hs-tx' }, h('span', { class: 'hs-t', text: e.title || e.host || e.url }),
         h('span', { class: 'hs-u' }, h('span', { class: 'hs-host', text: e.host || e.url }), h('span', { class: 'hs-dot', 'aria-hidden': 'true', text: '\u00b7' }), h('time', { class: 'hs-time', text: timeOf(e.ts), datetime: new Date(e.ts).toISOString() }), live ? null : h('em', { class: 'hs-gone', text: 'removed' }))),
@@ -129,7 +133,7 @@ export async function mount(container, ctx) {
       onAll: () => { st.selected = new Set(allOn ? [] : all.map((e) => e.id)); patchSelection(); paintBar(); },
       actions: [{ icon: 'trash', label: 'Remove', danger: true, onClick: async () => { const ids = [...st.selected]; if (!ids.length) return; try { await hist.remove(ids); st.selected.clear(); toast(`Removed ${plural(ids.length, 'entry', 'entries')}.`); } catch { toast('Could not remove them.', { type: 'error' }); } } }] }));
   }
-  function setSelecting(on) { st.selecting = on; if (!on) st.selected.clear(); selBtn.setAttribute('aria-pressed', String(on)); patchSelection(); paintBar(); }
+  function setSelecting(on) { st.selecting = on; if (!on) st.selected.clear(); if (on) guard.start(); else guard.stop(); selBtn.setAttribute('aria-pressed', String(on)); patchSelection(); paintBar(); }
   /** v2.6.3 (owner): ticking one entry made every other row blink (the whole list was rebuilt). Now the rows on screen are patched. */
   function patchSelection() {
     for (const li of list.querySelectorAll('.hs-item')) {
@@ -171,7 +175,10 @@ export async function mount(container, ctx) {
   clearBtn.addEventListener('click', clearAll);
   noteBtn.addEventListener('click', () => openSheet({ title: 'About clearing history', body: browserHistoryNote(), actions: [{ label: 'Got it', variant: 'primary' }] }));
   const off = hist.subscribe(() => paint());
+  // v2.6.5 (owner): a long press on a row selects it (touch only, like the folder page); Esc closes the selection after a question
+  const stopHold = attachLongPress(list, { selector: '.hs-item', onPress: (li) => { if (!st.selecting) setSelecting(true); st.selected.add(li.dataset.id); patchSelection(); paintBar(); } });
+  const offKeys = registerShortcuts([{ keys: 'escape', desc: 'Close the selection (asks first when items are selected)', run: () => { if (st.selecting) guard.ask(); } }]);
   hist.load().then(() => hist.prune()).catch(() => {});   // reads the chosen store again (the account list may have grown on another device) and applies the keep time
   paint();
-  return () => { off(); removeDock(); clearTimeout(t); pager.destroy(); };
+  return () => { guard.stop(); stopHold(); offKeys(); off(); removeDock(); clearTimeout(t); pager.destroy(); };
 }

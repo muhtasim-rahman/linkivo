@@ -94,11 +94,11 @@ if (fs.existsSync(swPath)) {
   else if (m[1] !== app.version) err(`VERSION mismatch: sw.js=${m[1]} app.json=${app.version}`);
 } else err('sw.js missing');
 if (app.version) {
-  // v2.6.4: commit messages live in commits/v2.<minor>/, entries in CONTEXT-v2.<minor>.md (the common file is CONTEXT-v2.x.md)
+  // v2.6.4: commit messages live in commits/v2.<minor>/, entries in Contexts/CONTEXT-v2.<minor>.md (the common file is Contexts/CONTEXT-v2.md; moved there in v2.6.5)
   const [maj, min] = app.version.split('.');
   const commitRel = `@ Creator/commits/v${maj}.${min}/v${app.version}-commit.txt`;
   if (!fs.existsSync(path.join(root, commitRel))) err(`Missing ${commitRel}`);
-  const ctxRel = `@ Creator/CONTEXT-v${maj}.${min}.md`;
+  const ctxRel = `@ Creator/Contexts/CONTEXT-v${maj}.${min}.md`;   // v2.6.5: all context files live in @ Creator/Contexts/
   const ctx = path.join(root, ctxRel);
   if (!fs.existsSync(ctx) || !read(ctx).includes(`v${app.version}`)) err(`${ctxRel} has no entry for v${app.version}`);
 }
@@ -176,7 +176,8 @@ for (const need of ['@ Extra files', 'serviceAccount*.json', '.dev.vars']) if (!
 if (gi.split('\n').some((l) => l.trim().replace(/\/$/, '') === '@ Creator')) err('.gitignore must NOT ignore "@ Creator" (it is pushed to GitHub)');
 for (const need of ['@ Versions', '@ Extra files']) if (!gi.split('\n').some((l) => l.trim().replace(/\/$/, '') === need)) err(`.gitignore must ignore "${need}" (private, never pushed)`);
 if (fs.existsSync(path.join(root, '.creator'))) err('Old folder ".creator" still exists: the folder is now named "@ Creator"');
-for (const need of ['PLAN-v2.0_to_v2.5.md', 'MASTER-PROMPT-v2.0_to_v2.5.md', 'RULES.md', 'CONTEXT-v2.x.md']) if (!fs.existsSync(path.join(root, '@ Creator', need))) err(`Missing @ Creator/${need}`);
+for (const need of ['PLAN-v2.md', 'MASTER-PROMPT-v2.md', 'RULES.md', 'Contexts/CONTEXT-v2.md'])   // v2.6.5: names without a version range, contexts in Contexts/
+  if (!fs.existsSync(path.join(root, '@ Creator', need))) err(`Missing @ Creator/${need}`);
 
 // ---- report -------------------------------------------------------------------------------------------
 fs.rmSync(tmp, { recursive: true, force: true });

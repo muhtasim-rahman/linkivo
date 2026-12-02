@@ -73,15 +73,7 @@ test('folder page: link menu, favourite toggles points, not found and Favourites
   await router.navigate('/folder/doesnotexist'); await tick(30); assert.match(container.textContent, /Folder not found|does not exist/);
 });
 
-test('quick add: valid, duplicate warning, saves into the chosen folder', async () => {
-  const { openQuickAdd } = await import('../../js/features/library/quick-add.js');
-  const p = openQuickAdd({ engine, queue, fid: B.id }); await waitFor(() => $('.sheet'));
-  typeIn($('.sheet input.input'), 'not a link'); assert.match($('.sheet .help').textContent, /does not look like/);
-  typeIn($('.sheet input.input'), 'https://fav.test/x'); assert.match($('.sheet .help').textContent, /Already saved in "Tools"/);
-  typeIn($('.sheet input.input'), 'example.org/page'); assert.equal($('.sheet .help').textContent, '');
-  click(btn($('.sheet'), 'Save link')); const saved = await p; assert.equal(saved.url, 'https://example.org/page'); assert.equal(saved.fid, B.id);
-  await queue.whenIdle(); assert.equal(engine.getLink(saved.id).title, 'Fetched page'.slice(0, 0) + engine.getLink(saved.id).title);
-});
+// v2.6.5: the quick-add popup (one link) was deleted by the owner; single links go through Import (see v265.test.mjs)
 
 test('import page: paste, found list (duplicates unticked), domain switch, icon files ignored, run, details, Undo', async () => {
   prefs.set('import.enrich', false);
@@ -151,7 +143,7 @@ test('export popup: backup tile first, icon tiles, per-format options, live page
   click($$('.ex-fmt').find((b) => b.textContent === 'Print')); await waitFor(() => $$('.ex-seg').some((s) => /A4/.test(s.textContent))); assert.ok($$('.ex-seg').some((s) => /Portrait/.test(s.textContent)));
   click($$('.ex-fmt').find((b) => b.textContent === 'CSV')); await waitFor(() => $('.ex-preview') && /Title,URL/.test($('.ex-preview').textContent));
   assert.match($('.ex-preview').textContent, /https:\/\/fav\.test\/x/);
-  click(btn($('.sheet'), 'Export 2 links')); await waitFor(() => blob); assert.ok(blob.size > 20); await tick(250);
+  click(btn($('.sheet'), 'Export 1 link')); await waitFor(() => blob); assert.ok(blob.size > 20); await tick(250);
   assert.equal(prefs.get('export.format'), 'csv');
 });
 

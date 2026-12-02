@@ -160,7 +160,7 @@ test('rules v2.6.2: sensitiveLists is read-only, reports are one vote per person
 
 test('recycle bin, folder page, jobs popup, search: the owner round is in the source', () => {
   const bin = read('js/features/library/recycle-bin-page.js'); assert.match(bin, /class: 'icon-btn is-sm bin-del'/); assert.match(bin, /purgeOne/); assert.match(bin, /selecting: false/); assert.match(bin, /bin-titles/);
-  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /class: 'fp-top'/); assert.match(fp, /TOP_AT = 320/); /* v2.6.3: one limit */ assert.match(read('css/pages/library.css'), /\.fp-head \{ position: sticky; top: 0;/);
+  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /class: 'fp-top'/); assert.match(fp, /TOP_AT = 700/); /* v2.6.5: one limit, 700px */ assert.match(read('css/pages/library.css'), /\.fp-head \{ position: sticky; top: 0;/);
   const jp = read('js/features/jobs/jobs-panel.js'); assert.doesNotMatch(jp, /Keep going in the background'/); assert.match(jp, /jobs-empty-t/); assert.match(read('css/components/feedback.css'), /\.jobs-empty \{ display: grid/); assert.doesNotMatch(read('css/pages/pages.css'), /^\.jobs-/m);
   const sp = read('js/features/search/search-page.js'); assert.match(sp, /'\/settings\/recycle-bin'/); assert.match(sp, /onSearchTab/);
   const pk = read('css/components/kit.css'); assert.doesNotMatch(pk, /\.pk\.is-selecting \.pk-box, \.pk\.is-on \.pk-box/); assert.match(pk, /\.pk\.is-corner \.pk-box \{ width: 18px/);

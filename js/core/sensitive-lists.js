@@ -12,7 +12,7 @@
  * v2.6.3 (owner): a PERSONAL choice per address comes first: "Blur for me" always blurs it (flag 'a'), "Do not blur" never does. It is kept by core/sensitive-reports.js (account, or the device
  *          for guests) in the same local key `sensitive.over`, which this file only reads.
  * API: parseEntries(raw) -> { a: string[], v: string[] }      buildMatcher({ domains, words }) -> { hostFlags(host), textFlags(text) }      sensKey(url) -> string (short hash of the cleaned address)
- *      flagsOf(link) -> '' | 'a' | 'v' | 'av'      isSensitiveLink(link) -> boolean      markSafeLocal(link)      isSafeLocal(link)      refreshLists({ fetchFn?, force? }) -> Promise<{ ok, domains, words }>
+ *      flagsOf(link) -> '' | 'a' | 'v' | 'av'      listFlagsOf(link) (v2.6.5: without the person's own choice)      announceSensChange() (v2.6.5)      isSensitiveLink(link) -> boolean      markSafeLocal(link)      isSafeLocal(link)      refreshLists({ fetchFn?, force? }) -> Promise<{ ok, domains, words }>
  *      refreshSafe({ fetchFn?, force? }) -> Promise<{ ok, count }>      reportNotSensitive({ link, adapter?, uid? }) -> Promise<{ local: true, sent: boolean, shared: boolean }>
  *      LISTS_NODE  SAFE_NODE  REPORT_NODE  REPORT_THRESHOLD
  */
@@ -93,6 +93,11 @@ const overrideOf = (link) => { const k = link && sensKey(link.url); const v = k 
 export function flagsOf(link) {
   if (!link || typeof link !== 'object') return '';
   const ov = overrideOf(link); if (ov === 's') return ''; if (ov === 'b') return 'a';   // v2.6.3: the person's own choice beats every list
+  return listFlagsOf(link);
+}
+/** v2.6.5: what the lists and the whitelist say WITHOUT the person's own choice. The report buttons use it: a link the lists treat as sensitive can only be reported "not sensitive", any other only "sensitive". */
+export function listFlagsOf(link) {
+  if (!link || typeof link !== 'object') return '';
   if (isSafeLocal(link)) return '';
   const m = get();
   let f = String(link.fl || '').replace(/[^av]/g, '');
@@ -101,6 +106,8 @@ export function flagsOf(link) {
   return [...new Set(f.split(''))].sort().join('');
 }
 export const isSensitiveLink = (link) => flagsOf(link) !== '';
+/** v2.6.5 (owner: a Blur choice did not blur the picture): thumbnails are judged when they are built, so after a choice, a report or a whitelist change this event tells every open thumbnail and the preview cover to look again. */
+export const announceSensChange = () => { try { if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('lk:sens')); } catch { /* ignore */ } };
 
 // ---- refresh from the database (a plain public GET: guests get it too) ------------------------------------------------------------------------
 async function publicGet(path, fetchFn) {

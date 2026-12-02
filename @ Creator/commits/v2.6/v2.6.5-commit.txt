@@ -1,0 +1,14 @@
+feat(v2.6.5): owner round part 2: folder menu and selection, blur and reports, small fixes, context layout
+
+- Layout: all context files in @ Creator/Contexts (CONTEXT-v2.md common + CONTEXT-v2.0 to v2.6), MASTER-PROMPT-v2.md and PLAN-v2.md without a version range; removed CONTEXT-v2.0_to_v2.5.md, TODO-v2.6.5.md, @ Creator/README.md; check.mjs, pack.sh, RULES, STRUCTURE, docs and tests follow
+- Folder page: three-dot menu in the owner order (Refresh, Random preview, Select multiple / Rename folder, Fetch details, Add links here / Export this folder, Delete / Folder settings); wide screens keep Add links, Random, Refresh and list/grid outside, phones only list/grid; Library folder menu has no Select links; phone grid gap smaller
+- The one-link "Add a link" popup (quick-add.js) is deleted; Add links opens Import with the folder chosen
+- Selection: Close-selection icon replaces the three-dot; Back, header back and Esc ask first when links are picked (soft back layer, js/ui/sel-guard.js), reload warns; same on History and Recycle Bin; long press selects a row there too; hover tick box on the thumbnail for mouse screens, unticking the last one ends selection
+- Bulk bar: Unpin / Unfavourite / Remove from read later / Unblock when every pick already has it; Move and Copy close the selection and open the target folder; Ctrl+C / Ctrl+X / Ctrl+V between folders (js/features/library/link-clip.js)
+- Folder page: scroll-to-top shows after 700 px and lives in <body>; domain filter reaches every site (All sites popup); Favourites link menu has Show in folder; the highlight lasts 3 s
+- Blur and reports: a Blur / Do not blur choice, a report or a whitelist change re-checks every thumbnail and the preview cover at once; See anyway lasts one visit; the Details block is hidden while Settings > Blur sensitive content (Beta) is off; ONE report button by what the lists say, then Cancel report; Settings title (Beta) with an info (i)
+- Accent-based theme: default OFF (also on the very first paint), synced with the Accent color choice; settings sync audit found no other setting outside the catalog
+- Small fixes: URL cards keep the browser (HTML) tooltip; Import Advanced options slides (js/ui/smooth-details.js); folder cards no longer light up on press, long press survives the browser link drag; Edit profile has no sticky Save bar over the typing field; smaller phone PIN keys; gray ring for the other accounts in the switch popup; Import folder button shows the folder colour; Suggested links can come from All folders or This folder
+- Toast: the Toast time is the ceiling for every toast; only an Undo about several items stays 5 s at least
+- Tests: tests/v265.test.mjs (17) and the old tests updated where behaviour changed on purpose
+- Moved to v2.6.6: see "Next" of the v2.6.5 entry in Contexts/CONTEXT-v2.6.md

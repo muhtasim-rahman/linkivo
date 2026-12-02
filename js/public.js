@@ -17,7 +17,7 @@ const root = document.documentElement;
 
 function setTheme(theme) {
   root.dataset.theme = theme; root.style.colorScheme = theme;
-  const blue = prefs.get('ui.accent', 'blue') === 'blue' && prefs.get('ui.accentTheme', true) !== false;   // v2.6.3/v2.6.4: neutral surfaces for other accents, and for blue when "Use accent-based theme" is off (css/core/tokens.css)
+  const blue = prefs.get('ui.accent', 'blue') === 'blue' && prefs.get('ui.accentTheme', false) === true;   // v2.6.5: default OFF   // v2.6.3/v2.6.4: neutral surfaces for other accents, and for blue when "Use accent-based theme" is off (css/core/tokens.css)
   const bar = theme === 'dark' ? (blue ? '#060d1a' : '#09090b') : (blue ? '#eef2f8' : '#f5f5f6');
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.setAttribute('content', bar); m.removeAttribute('media'); });
   prefs.set('ui.theme', theme);   // shared with the app

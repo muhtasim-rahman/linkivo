@@ -87,9 +87,11 @@ test('sitemap: plain urlset, no image extension; firebase.json sets headers for 
   const home = read('index.html'); assert.match(home, /Guides for every feature/); assert.match(home, /href="\/docs\/library"/);
 });
 
-test('context split: common file plus one file per version line; the old file is a frozen archive; commits live in per-line folders', () => {
+test('context layout (v2.6.5): every context file is in @ Creator/Contexts, the common file is CONTEXT-v2.md, the old archive and the versioned names are gone; commits live in per-line folders', () => {
   const cdir = fileURLToPath(new URL('@ Creator/', root));
-  for (const f of ['CONTEXT-v2.x.md', 'CONTEXT-v2.0.md', 'CONTEXT-v2.1.md', 'CONTEXT-v2.2.md', 'CONTEXT-v2.3.md', 'CONTEXT-v2.4.md', 'CONTEXT-v2.5.md', 'CONTEXT-v2.6.md', 'CONTEXT-v2.0_to_v2.5.md']) assert.ok(fs.existsSync(path.join(cdir, f)), f);
+  for (const f of ['CONTEXT-v2.md', 'CONTEXT-v2.0.md', 'CONTEXT-v2.1.md', 'CONTEXT-v2.2.md', 'CONTEXT-v2.3.md', 'CONTEXT-v2.4.md', 'CONTEXT-v2.5.md', 'CONTEXT-v2.6.md']) assert.ok(fs.existsSync(path.join(cdir, 'Contexts', f)), f);
+  for (const gone of ['CONTEXT-v2.x.md', 'CONTEXT-v2.0_to_v2.5.md', 'Contexts/CONTEXT-v2.0_to_v2.5.md', 'PLAN-v2.0_to_v2.5.md', 'MASTER-PROMPT-v2.0_to_v2.5.md', 'TODO-v2.6.5.md', 'README.md']) assert.ok(!fs.existsSync(path.join(cdir, gone)), `${gone} must not exist`);
+  for (const f of ['PLAN-v2.md', 'MASTER-PROMPT-v2.md', 'RULES.md']) assert.ok(fs.existsSync(path.join(cdir, f)), f);
   assert.ok(fs.existsSync(path.join(cdir, 'commits/v2.6/v2.6.3-commit.txt'))); assert.ok(!fs.existsSync(path.join(cdir, 'commits/v2.6.3-commit.txt')));
 });
 

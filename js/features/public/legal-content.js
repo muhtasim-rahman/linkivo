@@ -9,7 +9,7 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.6.4';   // v2.6.4: re-read; nothing about stored data, sharing or deletion changed (History now writes less often)
+export const REVIEWED_FOR = '2.6.5';   // v2.6.5: re-read; only the button name changed (Undo report is now Cancel report, it still removes the record); no new data is stored   // v2.6.4: re-read; nothing about stored data, sharing or deletion changed (History now writes less often)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
 export const LEGAL_UPDATED = fmtDate(APP.buildDate) || '29 November 2026';
@@ -51,7 +51,7 @@ export const PRIVACY = {
         ['Activity log', 'A short record of notable actions such as imports, exports and deletes, and of security events such as a PIN change.', 'On this device; security events are also kept in your account.'],
         ['Recent imports', 'A small record per finished import, restore or title fetch (type, counts, time).', 'Your account (up to the newest 50), and this device.'],
         ['Signed-in devices', 'For each device: its name, browser, operating system, kind, first and last time seen, and the approximate place (city, region, country) and network address (IP) that the server saw.', 'Your account. Only you can see this list.'],
-        ['Reports about a link', 'If you report a link as sensitive, or as not sensitive: the cleaned address of the link, your reason (and the short text if you chose Other), your optional message, the time and your account ID. You can withdraw a report with Undo report, which removes it.', 'Linkivo\'s database. You and the project owner (admin) can read it; other users cannot. Accounts only: a guest\'s choice stays on the device.'],
+        ['Reports about a link', 'If you report a link as sensitive, or as not sensitive: the cleaned address of the link, your reason (and the short text if you chose Other), your optional message, the time and your account ID. You can withdraw a report with Cancel report, which removes it.', 'Linkivo\'s database. You and the project owner (admin) can read it; other users cannot. Accounts only: a guest\'s choice stays on the device.'],
         ['Your blur choice for a link', 'Whether you chose to blur, or not to blur, one particular link: a one-way code made from the address, and your choice.', 'Your account, readable only by you. Guests: this device.'],
         ['Lock information', 'Whether the app lock and the locked folders are switched on, the chosen code symbol, and the auto-lock time. Never the PIN or the code.', 'Your account; a copy on the device.'],
         ['Background jobs', 'Jobs that continue on the server when the app is closed (for example fetching titles): the list of link IDs, progress, status and time.', 'Your account; finished jobs are removed automatically two days later.'],

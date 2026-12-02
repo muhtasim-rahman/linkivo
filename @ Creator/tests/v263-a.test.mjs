@@ -45,9 +45,9 @@ test('neutral tone: every accent except blue gets neutral surfaces, blue keeps t
   const a = read('js/core/appearance.js'); assert.match(a, /PRIMARY_ACCENT = 'blue'/); assert.match(a, /barFor\('dark'\)/);
 });
 
-test('scroll-to-top: one 320px limit, no hysteresis', () => {
+test('scroll-to-top: one 700px limit (v2.6.5, was 320), no hysteresis, the button lives in <body>', () => {
   const fp = read('js/features/library/folder-page.js');
-  assert.match(fp, /export const TOP_AT = 320;/); assert.match(fp, /scroller\.scrollTop > TOP_AT/);
+  assert.match(fp, /export const TOP_AT = 700;/); assert.match(fp, /document\.body\.appendChild\(topBtn\)/); assert.match(fp, /scroller\.scrollTop > TOP_AT/);
   assert.doesNotMatch(fp, /TOP_SHOW|TOP_HIDE/);
 });
 

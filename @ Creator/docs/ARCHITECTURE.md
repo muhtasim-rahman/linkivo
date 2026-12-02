@@ -1,7 +1,7 @@
 # Linkivo v2: Architecture
 
 HOW the app is built. WHAT it does is in `FEATURES.md`. Rules for the AI are in `RULES.md`.
-Items marked **[verify]** depend on third-party limits or console behavior that may have changed: check official docs before relying on them and record the result in `CONTEXT-v2.x.md`.
+Items marked **[verify]** depend on third-party limits or console behavior that may have changed: check official docs before relying on them and record the result in `Contexts/CONTEXT-v2.md`.
 
 ## 1. Stack and hard constraints
 
@@ -30,7 +30,7 @@ js/features/<feature>/     auth shell splash library import preview search rando
                            recycle settings export backup activity stats legal menu
                            (export/: export-modal, export-engine, formats/*.js ; import/: native-import.js)
 js/workers/                parse.worker.js (import parsing off the main thread)
-@ Creator/                  PLAN-v2.0_to_v2.5.md MASTER-PROMPT-v2.0_to_v2.5.md RULES.md CONTEXT-v2.x.md  docs/  commits/  rules/  worker/  tools/  tests/  reference/
+@ Creator/                  PLAN-v2.md MASTER-PROMPT-v2.md RULES.md Contexts/  docs/  commits/  rules/  worker/  tools/  tests/  reference/
 ```
 - `js/core/local-prefs.js` is the ONLY place that touches `localStorage`/`sessionStorage` (enforced by `check.mjs`).
 - `js/core/flags.js` holds feature flags so a later-version feature can ship disabled earlier (example: the random button in Folder view).
@@ -198,7 +198,7 @@ Abuse control: per-uid and per-IP counters kept small (in-memory plus the Cache 
 - `js/core/logger.js`: leveled logger with an in-memory ring buffer (last 300 entries) shown in Settings > Advanced > Debug log. No direct `console.log` in shipped code.
 - Every async boundary has try/catch; the user sees one minimal toast (what failed, what to do), the logger keeps detail. No unhandled promise rejections (global handler logs them).
 
-## 12. Items to verify when building (record results in CONTEXT-v2.x.md)
+## 12. Items to verify when building (record results in Contexts/CONTEXT-v2.md)
 
 1. Spark plan RTDB limits and Worker free limits (above).
 2. Second RTDB instance not needed: the existing default database is reset and reused.
@@ -209,7 +209,7 @@ Abuse control: per-uid and per-IP counters kept small (in-memory plus the Cache 
 7. Google sign-in popup vs redirect behavior on mobile PWA, and the `authDomain` choice.
 8. Firebase CLI accepts `database.rules` = `@ Creator/rules/database.rules.json` (space and leading `@` in the path). If a deploy rejects it, copy the rules file to a root-level `database.rules.json`, point `firebase.json` there, keep the `@ Creator` copy as the source of truth and have `pack.sh`/`check.mjs` verify both are identical.
 
-## 13. As built in v2.1.0 (differences from the design above; decisions D-033 to D-049 in CONTEXT-v2.x.md)
+## 13. As built in v2.1.0 (differences from the design above; decisions D-033 to D-049 in Contexts/CONTEXT-v2.md)
 
 - **Rules are generated.** `js/engine/schema.js` is the single description of every record. `@ Creator/tools/gen-rules.mjs` turns it into `rules/database.rules.json` (normal and vault trees share one validator). Edit the schema or the generator, never the JSON. `check.mjs` fails when they differ.
 - **`users/<uid>/profile/status` is written only by the Worker**; a missing value means active. The client may write `name`, `createdAt`, `lastLogin` only. This stops a client from un-deleting its own account.

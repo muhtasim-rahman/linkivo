@@ -23,6 +23,8 @@ import { getEngine } from '../../core/app-data.js';
 import { plural, relativeTime } from '../../core/format.js';
 import { logActivity } from '../../core/activity.js';
 import { folderTile, linkTitle, faviconUrl } from './folder-style.js';
+import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / header back / Esc / reload ask before a selection is dropped
+import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
 
 const DAY = 86400000, KEEP_DAYS = 15;
 export const daysLeft = (del, now = Date.now()) => Math.max(0, KEEP_DAYS - Math.floor((now - del) / DAY));
@@ -45,11 +47,13 @@ export async function mount(container, ctx) {
   const sub = h('p', { class: 'page-sub' }), body = h('div', { class: 'fp-body' }), bar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selected items', hidden: true });
   const emptyBtn = h('button', { type: 'button', class: 'btn btn-sm btn-danger bin-empty', 'aria-label': 'Empty bin', on: { click: emptyBin } }, icon('trash', { size: 16 }), h('span', { class: 'bin-empty-t', text: 'Empty bin' }));
   // v2.6.2 (owner): on a small screen the caption used to drop to a row of its own under the arrow; it now sits right under the title, and Empty bin shrinks to an icon
-  page.append(h('header', { class: 'page-head is-stack' }, h('div', { class: 'lib-headrow bin-headrow' }, h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back to settings', on: { click: () => ctx.router.navigate('/settings') } }, icon('arrow-left', { size: 20 })), h('div', { class: 'bin-titles' }, h('h1', { class: 'page-title', text: 'Recycle Bin' }), sub), refreshButton(), emptyBtn)),
+  page.append(h('header', { class: 'page-head is-stack' }, h('div', { class: 'lib-headrow bin-headrow' }, h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back to settings', on: { click: () => { if (st.sel.size) { guard.ask(); return; } ctx.router.navigate('/settings'); }   /* v2.6.5: back closes a selection first */ } }, icon('arrow-left', { size: 20 })), h('div', { class: 'bin-titles' }, h('h1', { class: 'page-title', text: 'Recycle Bin' }), sub), refreshButton(), emptyBtn)),
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search)), body);
   const unDock = mountDock(bar);
   let vl = null, lastQ = '';
-  const pager = createPager({ scroller, noun: 'items', onGrow: () => update() });   // v2.4.3: 100 rows at a time
+  const pager = createPager({ scroller, noun: 'items', onGrow: () => update() });
+  const guard = createSelGuard({ count: () => st.sel.size, drop: () => { st.sel.clear(); paintBar(); patchSel(); }, noun: 'item' });   // v2.6.5 (owner items 11, 49): this page is "selecting" while at least one row is ticked
+  const stopHold = attachLongPress(body, { selector: '.bin-row', onPress: (row) => { const r = st.rows.find((x) => x.id === row.dataset.id); if (r && r.kind) { st.sel.add(r.id); paintBar(); patchSel(); } } });   // v2.6.5 (owner)   // v2.4.3: 100 rows at a time
 
   const pick = () => { const folderIds = [], linkIds = []; for (const r of st.rows) if (st.sel.has(r.id) && r.kind) (r.kind === 'folder' ? folderIds : linkIds).push(r.id); return { folderIds, linkIds }; };
   async function restore() {
@@ -80,7 +84,8 @@ export async function mount(container, ctx) {
     // v2.4.2 (owner): the picture of a row becomes the check box on hover (ui/pick-tile.js), like the folder lists; a click anywhere on the row toggles it
     const toggle = () => { st.sel.has(r.id) ? st.sel.delete(r.id) : st.sel.add(r.id); paintBar(); patchSel(); };   // v2.6.3: patched in place, no blink
     const face = f ? folderTile(r.rec, 32) : faviconFace(r.rec.host, faviconUrl(r.rec.host));
-    return h('div', { class: ['bin-row', 'pk-row', on && 'is-selected'], role: 'listitem', 'data-id': r.id, on: { click: toggle } },
+    return h('div', { class: ['bin-row', 'pk-row', on && 'is-selected'], role: 'listitem', 'data-id': r.id, title: f ? null : (r.rec.url || null), 'data-native-title': '', on: { click: toggle } },   /* v2.6.5 (owner): the address shows in the browser's HTML tooltip */
+
       pickTile({ face, on, selecting: false, label: `Select ${r.name}`, onToggle: toggle }),   // v2.6.2 (owner): site icons stay icons while others are ticked; the box shows on hover and on ticked rows only
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: r.name }), h('span', { class: 'lsub', text: f ? `Folder, ${plural(r.n, 'link')}  \u00b7  ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
       h('span', { class: ['badge', daysLeft(r.del) <= 2 && 'is-warn'], text: `${daysLeft(r.del)} d left` }),
@@ -88,7 +93,7 @@ export async function mount(container, ctx) {
   };
   function patchSel() { if (!vl) return; for (const row of vl.el.querySelectorAll('.bin-row')) { const on = st.sel.has(row.dataset.id); row.classList.toggle('is-selected', on); syncPick(row.querySelector('.pk'), { on, selecting: false }); } }
   function paintBar() {
-    const n = st.sel.size; bar.hidden = n === 0; page.classList.toggle('has-dock', n > 0); if (!n) return;
+    const n = st.sel.size; bar.hidden = n === 0; page.classList.toggle('has-dock', n > 0); if (n > 0) guard.start(); else guard.stop(); if (!n) return;
     const pickable = st.rows.filter((r) => r.kind), allOn = pickable.length > 0 && pickable.length === st.sel.size;
     // v2.2.2: icon based like the folder page (ui/sel-bar.js): count pill in the corner, select all as an icon, Restore and Delete forever as icons
     bar.replaceChildren(...selBarContent({
@@ -113,7 +118,7 @@ export async function mount(container, ctx) {
   // ---- keyboard (v2.2.1) ----
   const keys = [
     { keys: 'mod+a', desc: 'Select everything', run: () => { st.sel = new Set(st.rows.filter((r) => r.kind).map((r) => r.id)); paintBar(); patchSel(); } },
-    { keys: 'escape', desc: 'Clear the selection', run: () => { st.sel.clear(); paintBar(); patchSel(); } },
+    { keys: 'escape', desc: 'Clear the selection (asks first)', run: () => { if (st.sel.size) guard.ask(); } },
     { keys: 'delete', desc: 'Delete the selected items forever', run: () => { if (st.sel.size) purge(false); } },
     { keys: 'r', desc: 'Restore the selected items', run: () => { if (st.sel.size) restore(); } },
     { keys: 'backspace', desc: 'Back to Settings', run: () => ctx.router.navigate('/settings') },
@@ -126,5 +131,5 @@ export async function mount(container, ctx) {
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; update(); }, 120); });
   let raf = 0; const off = engine.subscribe((e) => { if (e.type === 'change') { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
   update();
-  return () => { off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
+  return () => { guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
 }

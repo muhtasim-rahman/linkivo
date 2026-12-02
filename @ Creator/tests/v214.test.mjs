@@ -24,7 +24,9 @@ function runInline({ stored = {}, systemDark = false, blocked = false } = {}) {
 test('splash theme (owner report): a light-mode user on a dark phone gets the LIGHT theme on <html> before any module runs', () => {
   const r = runInline({ stored: { 'ui.theme': 'light' }, systemDark: true });
   assert.equal(r.attrs.theme, 'light'); assert.equal(r.style.colorScheme, 'light');
-  assert.equal(r.metas[0].content, '#eef2f8'); assert.equal(r.metas[1].content, '#eef2f8', 'status bar color follows the chosen theme'); assert.equal(r.metas[0].media, undefined);
+  // v2.6.5: "Use accent-based theme" is OFF by default, so a new device gets the neutral bar color on the very first paint; with the box ON it is the tinted one
+  assert.equal(r.metas[0].content, '#f5f5f6'); assert.equal(r.metas[1].content, '#f5f5f6', 'status bar color follows the chosen theme'); assert.equal(r.metas[0].media, undefined);
+  assert.equal(runInline({ stored: { 'ui.theme': 'light', 'ui.accentTheme': true }, systemDark: true }).metas[0].content, '#eef2f8', 'tinted look only when the person turned the box on');
   assert.equal(runInline({ stored: { 'ui.theme': 'dark' }, systemDark: false }).attrs.theme, 'dark');
 });
 

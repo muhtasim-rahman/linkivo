@@ -99,8 +99,8 @@ test('copy has no toast: the icon turns into a tick and goes back; menu items sh
   assert.doesNotMatch(read('js/features/history/history-page.js'), /Link copied/);
 });
 
-test('Show in folder: the folder scrolls to the link and marks it for 5 seconds; the Preview menu has it', () => {
-  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /ctx\.query\.show/); assert.match(fp, /ms: 5000/); assert.match(fp, /scrollToIndex\(idx\)/);
+test('Show in folder: the folder scrolls to the link and marks it for 3 seconds (v2.6.5); the Preview menu has it', () => {
+  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /ctx\.query\.show/); assert.match(fp, /ms: 3000/);   /* v2.6.5: 3 seconds */ assert.match(fp, /scrollToIndex\(idx\)/);
   assert.match(read('js/ui/virtual-list.js'), /scrollToIndex\(i\)/); assert.match(read('css/components/kit.css'), /animation: lk-flash var\(--flash-ms, 2600ms\)/);
   const pv = read('js/features/preview/preview-page.js'); assert.equal((pv.match(/\?show=\$\{encodeURIComponent\(l1\.id\)\}/g) || []).length, 2, 'random and normal Preview');
 });
@@ -112,7 +112,7 @@ test('tags are not shown in lists or grids, only in the Preview Details tab', ()
 
 test('Details tab: Sensitive content block with the personal choice and both reports', () => {
   const t = read('js/features/preview/preview-tabs.js'); assert.match(t, /sensitiveSection\(/); assert.doesNotMatch(t, /Not a sensitive URL'\) : null/);
-  const s = read('js/features/preview/sens-section.js'); for (const x of ['Report as sensitive', 'Report not sensitive', 'Undo report', 'Automatic', 'Do not blur']) assert.ok(s.includes(x), x);
+  const s = read('js/features/preview/sens-section.js'); for (const x of ['Report as sensitive', 'Report not sensitive', 'Cancel report', 'Automatic', 'Do not blur']) assert.ok(s.includes(x), x);   // v2.6.5: 'Undo report' became 'Cancel report', and only ONE report button shows
   const f = read('js/features/preview/report-flow.js'); for (const x of ['Continue', 'Submitted', 'Blur for me', 'Do not blur for me', 'Undo report']) assert.ok(f.includes(x), x);
 });
 

@@ -9,6 +9,8 @@
  *      collectWarnings({ files, found, pasteSize }) -> string[]      fileSig(file) -> string      stashFiles(files) / takeFiles()  (files handed to the Import page from another page)      stashText(text) / takeText()  (v2.2.2: clipboard suggestion)
  */
 import { h } from '../../core/dom.js';
+import { folderTile } from '../library/folder-style.js';   // v2.6.5
+import { smoothDetails } from '../../ui/smooth-details.js';   // v2.6.5
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { createSelect } from '../../ui/select.js';
@@ -99,8 +101,10 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const optsBody = h('div', { class: 'imp-opts-body' });
   // v2.6.4 (owner): the closed block is a real "Advanced options" button, not a bare word
   const optsBox = compact ? h('details', { class: 'imp-card imp-opts' }, h('summary', { class: 'imp-adv' }, icon('settings', { size: 16 }), h('span', { text: 'Advanced options' }), icon('chevron-down', { size: 16 })), optsBody) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
+  if (compact) smoothDetails(optsBox, optsBody);   // v2.6.5 (owner): Advanced options slides open and closed instead of a hard cut
   function paintOpts() {
-    folderBtn.replaceChildren(icon('folder', { size: 18 }), h('span', { text: targetName() }), icon('chevron-down', { size: 16 }));
+    const tf = st.target && engine.getFolder(st.target);   // v2.6.5 (owner): the picker button shows the folder's own colour and icon, like the picker rows
+    folderBtn.replaceChildren(tf ? folderTile(tf, 24) : icon('folder', { size: 18 }), h('span', { text: targetName() }), icon('chevron-down', { size: 16 }));
     optsBody.replaceChildren(h('div', { class: 'imp-target' }, h('span', { class: 'label', text: 'Import into' }), folderBtn),
       ...(st.backup ? [] : [sw('icons', 'Ignore favicons and icon files', 'favicon.ico, apple-touch-icon and similar files are not saved as links'), sw('clean', 'Remove tracking parameters', 'utm, fbclid and similar'), sw('enrich', 'Fetch titles after importing'), sw('bare', 'Also find domains without https', 'example.com/page')]));
   }

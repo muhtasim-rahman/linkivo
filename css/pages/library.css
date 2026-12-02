@@ -15,7 +15,8 @@
 .fp-search { position: relative; flex: 1 1 200px; min-width: 0; }
 .fp-search > svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--sub); pointer-events: none; }
 .fp-search .input { padding-left: 38px; }
-.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s3); }   /* v2.6.3: folder-shaped cards (see .fd below) */
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s3); }
+@media (max-width: 599px) { .lib-head { margin-bottom: var(--s2); } .lib-grid:not(.is-list) { gap: 8px 10px; } }   /* v2.6.5 (owner item 1): phone grid view: a SMALL gap above and between folders */   /* v2.6.3: folder-shaped cards (see .fd below) */
 /* ---- v2.6.3 (owner): folders that look like folders. --fc is the folder color (the accent when the folder has none). Grid = .fd, list = .fd-row. ---- */
 .fcard-wrap { position: relative; }
 .fcard { color: var(--text); text-decoration: none; position: relative; display: block; }
@@ -41,7 +42,9 @@
   .fd:hover .fd-front { border-color: color-mix(in srgb, var(--fc) 45%, var(--line-strong)); }
   .fd:hover .fd-sheet.s1 { transform: translateY(-7px) rotate(-2.4deg); } .fd:hover .fd-sheet.s2 { transform: translateY(-4px) rotate(2deg); }
 }
-.fcard:active .fd-front { background: color-mix(in srgb, var(--fc) 10%, var(--surface)); }
+/* ! removed in v2.6.5 (owner): .fcard:active .fd-front tint. A press or tap lit an extra layer of the card for a moment; a click or a short press must change nothing. */
+.fcard, .lrow, .lmain { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }   /* v2.6.5: long-press (folder menu, link select) must not start the browser's link drag / text selection */
+.fcard:focus:not(:focus-visible), .fcard-wrap:focus:not(:focus-visible) { outline: none; }
 @media (prefers-reduced-motion: reduce) { .fd-sheet, .fd-front { transition: none; } }
 /* list: one grouped list, a small folder glyph (back, tab, lighter front and the folder icon), name and meta, flags */
 .lib-grid.is-list { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); overflow: hidden; }
@@ -118,10 +121,10 @@
 .selbtn.is-on { background: var(--accent-soft); }
 @media (hover: hover) { .selbtn:hover:not(:disabled) { background: var(--accent-soft); } } .selbtn.is-on { color: var(--accent-text); } .selbtn:disabled { opacity: 0.4; } .selbtn.is-danger { color: var(--danger); } .selbtn-l { display: none; font-size: var(--fs-sm); font-weight: 560; }
 @media (min-width: 900px) { .selbtn-l { display: inline; } .selbtn { padding: 0 var(--s3); } }
-@media (max-width: 600px) { .fp-add { display: none; } }
+@media (max-width: 899px) { .fp-add, .fp-rand { display: none; } }   /* v2.6.5 (owner item 2): phones keep ONLY list/grid outside the menu; Add links and Random live in it */
 /* v2.2.2: Show and Sort are the same height; on phones search, Show and Sort share ONE row (Sort is an icon); the header select icon moves into the three-dot menu */
 .fp-tools .sel-btn, .fp-tools .input { height: var(--ctl-h); min-height: var(--ctl-h); box-sizing: border-box; }
-@media (max-width: 899px) { .fp-sel, .fp-view { display: none; } .fp-tools { flex-wrap: nowrap; gap: var(--s2); margin-bottom: var(--s2); } .fp-search { flex: 1 1 0; } .fp-scope { flex: none; min-width: 0; max-width: 46%; } .fp-head { padding-bottom: var(--s2); margin-bottom: var(--s2); } .fp-chiprow { margin-bottom: var(--s1); } }
+@media (max-width: 899px) { .fp-sel { display: none; } .fp-tools { flex-wrap: nowrap; gap: var(--s2); margin-bottom: var(--s2); } .fp-search { flex: 1 1 0; } .fp-scope { flex: none; min-width: 0; max-width: 46%; } .fp-head { padding-bottom: var(--s2); margin-bottom: var(--s2); } .fp-chiprow { margin-bottom: var(--s1); } }
 @media (max-width: 600px) { .sel-btn.is-compact { width: var(--ctl-h); padding: 0; justify-content: center; } .sel-btn.is-compact .sel-text, .sel-btn.is-compact .sel-caret { display: none; } .sel-btn.is-compact .sel-lead { display: block; color: var(--text); } }
 .sel-btn .sel-lead { display: none; }
 
@@ -200,3 +203,17 @@
 .fcard-more { top: calc(var(--tab) + 4px); right: 4px; }
 .fcard-lock { position: static; right: auto; top: auto; color: var(--accent); }
 .fcard-wrap.is-row .fcard-more { top: 50%; }
+
+/* v2.6.5: the domain popup (every site of a folder) and the extra chip */
+.chip-more { flex: none; }
+.dp { display: grid; gap: var(--s3); } .dp-list { display: grid; gap: 2px; max-height: min(52vh, 420px); overflow-y: auto; }
+.dp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-ctl, 10px); text-align: left; color: var(--text); }
+.dp-row.is-on { background: var(--accent-soft); color: var(--accent-text); } .dp-d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dp-n { color: var(--sub); font-size: var(--fs-xs); flex: none; }
+@media (hover: hover) { .dp-row:hover { background: var(--surface-2); } }
+
+/* v2.6.5 (owner item 6): on a mouse screen the thumbnail / site icon of a row turns into a tick box while the pointer is on it. One tick turns selection on for every row;
+   unticking the last one turns it off again (js/features/library/folder-page.js). Touch screens never show it (long-press selects). */
+@media (hover: hover) and (pointer: fine) {
+  .lrow:not(.is-selecting):not(.is-selected) .lcheck { display: grid; opacity: 0; pointer-events: none; }
+  .lrow:not(.is-selecting):not(.is-selected):has(.thb:hover) .lcheck, .lrow:not(.is-selecting):not(.is-selected) .lcheck:hover { opacity: 1; pointer-events: auto; }
+}

@@ -7,7 +7,7 @@ The owner's private folders `@ Extra files` and `@ Versions` exist next to these
 ```
 Linkivo/
 ├── @ Creator/                  AI workspace (shipped in every zip, pushed to GitHub: no secrets)
-│   ├── MASTER-PROMPT-v2.0_to_v2.5.md  PLAN-v2.0_to_v2.5.md  RULES.md  CONTEXT-v2.x.md  STRUCTURE.md  README.md
+│   ├── MASTER-PROMPT-v2.md  PLAN-v2.md  RULES.md  STRUCTURE.md  Contexts/ (CONTEXT-v2.md and CONTEXT-v2.0.md .. CONTEXT-v2.6.md)
 │   ├── docs/                   FEATURES, ARCHITECTURE (section 13 = as built), DESIGN, SETUP-GUIDE, TESTING, V1-AUDIT
 │   ├── commits/                one commit message per version (v2.0.0-commit.txt, v2.1.0-commit.txt, ...)
 │   ├── rules/                  database.rules.json (GENERATED) + history/ snapshots
@@ -52,7 +52,7 @@ Linkivo/
 
 ## Notes
 
-- Files that appear in later versions: see `PLAN-v2.0_to_v2.5.md` (for example `js/features/preview/` in v2.3.0).
+- Files that appear in later versions: see `PLAN-v2.md` (for example `js/features/preview/` in v2.3.0).
 - `.gitkeep` only marks an empty folder so git and zips keep it. Delete it when the folder gets its first real file.
 - Folder names `@ Creator`, `@ Extra files`, `@ Versions` contain a space and a leading `@`: always quote them in shell commands.
 - Nothing starting with `@` is deployed to hosting; only `@ Creator` is pushed to GitHub; `@ Extra files` and `@ Versions` are git-ignored (v2.4.2, owner decision).

@@ -2,7 +2,7 @@
  * Linkivo — js/features/library/folder-actions.js  (v2.2.0)
  * Purpose: every action on a folder, used by the Library cards and the folder page header. Deleting goes to the Recycle Bin (15 days) and offers
  *          Undo; a folder with links asks for its name first (the PIN gate arrives with the app lock in v2.5.0).
- * API: folderMenuItems({ engine, router, folder, onSelectMode? }) -> menu items for openMenu()      togglePin(engine, folder)
+ * API: folderMenuItems({ engine, router, folder }) -> menu items for openMenu()   renameFolder(engine, folder) (v2.6.5)      togglePin(engine, folder)
  *      editFolder(engine, folder)  deleteFolder(engine, folder)  duplicateFolder(engine, folder)  mergeFolder(engine, folder)
  */
 import { pushUndo, undoEntry } from '../../core/undo-stack.js';
@@ -12,7 +12,7 @@ import { toast } from '../../ui/toast.js';
 import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
 import { logActivity } from '../../core/activity.js';
-import { openFolderForm, openFolderPicker } from './pickers.js';
+import { openFolderForm, openFolderPicker, openTextPrompt } from './pickers.js';
 import { pref, LIB } from './lib-prefs.js';
 import { requireSensitive } from '../../core/sensitive.js';
 import { vaultOn, getVault, closeVault } from '../../core/vault.js';
@@ -22,6 +22,16 @@ import { startVaultMove } from '../vault/lock-job.js';
 
 export async function togglePin(engine, f) { await engine.updateFolder(f.id, { pinned: f.pinned ? null : true }); /* v2.6.1: no toast, the screen already shows the result */ }
 export const editFolder = (engine, f) => openFolderForm({ engine, folder: f });
+
+/** v2.6.5 (owner): \"Rename folder\" asks for the NAME only (colour and icon stay in the full form). A blank, unchanged or already used name changes nothing. Returns true when renamed. */
+export async function renameFolder(engine, f) {
+  const text = await openTextPrompt({ title: 'Rename folder', label: 'Folder name', value: f.name, placeholder: 'Folder name', confirmLabel: 'Rename', maxLength: 80 });
+  const name = String(text || '').trim();
+  if (!name || name === f.name) return false;
+  const dup = engine.listFolders().find((x) => x.id !== f.id && x.name.trim().toLowerCase() === name.toLowerCase());
+  if (dup) { toast('A folder with this name already exists.', { type: 'error' }); return false; }
+  try { await engine.updateFolder(f.id, { name }); return true; } catch { toast('The folder could not be renamed.', { type: 'error' }); return false; }
+}
 
 export async function duplicateFolder(engine, f) {
   const copy = await engine.duplicateFolder(f.id);
@@ -74,7 +84,7 @@ export async function deleteFolder(engine, f) {
   await engine.deleteFolders([f.id]);
   await logActivity(engine, 'folder-delete', `${nameFor(f)} (${f.lc || 0} links)`);
   const entry = pushUndo({ label: `deleted folder "${f.name}"`, undo: () => engine.restoreFolders([f.id]), redo: () => engine.deleteFolders([f.id]) });   // v2.6.2: Ctrl+Z / Ctrl+Shift+Z
-  toast(`Deleted "${f.name}".`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await undoEntry(entry); } } });
+  toast(`Deleted "${f.name}".`, { duration: 7000, many: true, action: { label: 'Undo', onClick: async () => { await undoEntry(entry); } } });
   return true;
 }
 
@@ -89,14 +99,13 @@ export async function mergeFolder(engine, f) {
   toast(`Merged: ${plural(r.moved, 'link')} moved${r.dropped ? `, ${r.dropped} duplicate${r.dropped === 1 ? '' : 's'} dropped` : ''}.`);
 }
 
-export function folderMenuItems({ engine, router, folder: f, onSelectMode = null }) {
+export function folderMenuItems({ engine, router, folder: f }) {   // v2.6.5: the old onSelectMode option (select mode) is gone from the Library menu
   const locked = !!f.lk;
   return [
     { label: f.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', onSelect: () => togglePin(engine, f) },
     { label: 'Rename, color and icon', icon: 'edit', onSelect: () => editFolder(engine, f) },
     !locked && { label: 'Import links here', icon: 'plus', onSelect: () => import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid: f.id })) },   // v2.5.3: an import job is kept on this device while it runs, so locked folders are not import targets
     !locked && { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
-    onSelectMode && { label: 'Select links', icon: 'check', onSelect: onSelectMode },
     { separator: true },
     !locked && { label: 'Duplicate', icon: 'copy', onSelect: () => duplicateFolder(engine, f) },
     { label: 'Merge into...', icon: 'merge', onSelect: () => mergeFolder(engine, f) },

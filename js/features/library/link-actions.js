@@ -60,7 +60,7 @@ export async function patchWithUndo(engine, ids, patchOf, message, { quiet = nul
   if (quiet === true || (quiet === null && patches.size === 1)) return patches.size;
   // v2.3.1: one link whose points changed shows its new points in the toast (diamond icon + number)
   const only = patches.size === 1 ? [...patches.values()][0] : null;
-  toast(message(patches.size), { duration: 6000, points: only && typeof only.pt === 'number' ? only.pt : null, action: { label: 'Undo', onClick: () => engine.updateLinks([...prev.keys()], (l) => prev.get(l.id) || {}) } });
+  toast(message(patches.size), { duration: 6000, many: patches.size > 1, points: only && typeof only.pt === 'number' ? only.pt : null, action: { label: 'Undo', onClick: () => engine.updateLinks([...prev.keys()], (l) => prev.get(l.id) || {}) } });
   return patches.size;
 }
 
@@ -69,6 +69,21 @@ function noChange(engine, ids, dir) {
   const l = engine.getLink(ids[0]);
   if (l && l.bl) return 'A blocked link does not get points.';
   return dir === 'up' ? `Already at the highest points (${P.MAX}).` : 'Already at the lowest points.';
+}
+/** v2.6.5: move links to a folder and offer Undo (the menu items and Ctrl+X / Ctrl+V share this). Returns how many moved. */
+export async function moveLinksTo(engine, ids, fid) {
+  const from = new Map(ids.map((i) => [i, engine.getLink(i)?.fid]));
+  await engine.moveLinks(ids, fid);
+  toast(`Moved ${plural(ids.length, 'link')} to \"${engine.getFolder(fid)?.name}\".`, { duration: 6000, many: ids.length > 1, action: { label: 'Undo', onClick: async () => { const groups = new Map(); for (const [id, f] of from) { if (!groups.has(f)) groups.set(f, []); groups.get(f).push(id); } for (const [f, list] of groups) if (engine.getFolder(f)) await engine.moveLinks(list, f); } } });
+  return ids.length;
+}
+/** v2.6.5: copy links into a folder (new ids, same data) and offer Undo. Returns how many were copied. */
+export async function copyLinksTo(engine, ids, fid) {
+  const items = ids.map((i) => engine.getLink(i)).filter(Boolean).map(({ id, fid: _f, up, del, imp, ...fields }) => fields);
+  const r = await engine.addLinks(items, { fid, dedupe: false });
+  const copied = r.added.map((l) => l.id);
+  toast(`Copied ${plural(copied.length, 'link')} to \"${engine.getFolder(fid)?.name}\".`, { duration: 6000, many: copied.length > 1, action: { label: 'Undo', onClick: () => engine.purgeLinks(copied) } });
+  return copied.length;
 }
 export const bulk = {
   async favourite(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.fv); return patchWithUndo(engine, ids, (l) => (all ? P.unfavourite(l) : P.favourite(l)), (n) => `${all ? 'Removed from' : 'Added to'} favourites: ${plural(n, 'link')}.`); },
@@ -128,22 +143,21 @@ export const bulk = {
   // v2.6.2 (owner): +20 / -20, the new number shows where the button is (stepper, Details), so a single link gives no toast and no "already at the limit" toast either (the button is disabled then)
   async like(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.like(l), (c) => `Points raised for ${plural(c, 'link')}.`); if (!n && ids.length > 1) toast(noChange(engine, ids, 'up')); return n; },
   async dislike(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.dislike(l), (c) => `Points lowered for ${plural(c, 'link')}.`); if (!n && ids.length > 1) toast(noChange(engine, ids, 'down')); return n; },
-  async move(engine, ids) {
+  /** v2.6.5: `onTarget(fid)` (optional) tells the caller where the links went, so the folder page can close the selection and open that folder (owner item 10). */
+  async move(engine, ids, { onTarget = null } = {}) {
     const from = new Map(ids.map((i) => [i, engine.getLink(i)?.fid]));
     const fid = await openFolderPicker({ engine, title: `Move ${plural(ids.length, 'link')} to`, exclude: ids.length === 1 ? [from.get(ids[0])] : [] });
     if (!fid) return 0;
-    await engine.moveLinks(ids, fid);
-    toast(`Moved ${plural(ids.length, 'link')} to "${engine.getFolder(fid)?.name}".`, { duration: 6000, action: { label: 'Undo', onClick: async () => { const groups = new Map(); for (const [id, f] of from) { if (!groups.has(f)) groups.set(f, []); groups.get(f).push(id); } for (const [f, list] of groups) if (engine.getFolder(f)) await engine.moveLinks(list, f); } } });
-    return ids.length;
+    const n = await moveLinksTo(engine, ids, fid);
+    if (onTarget) onTarget(fid);
+    return n;
   },
-  async copy(engine, ids) {
+  async copy(engine, ids, { onTarget = null } = {}) {
     const fid = await openFolderPicker({ engine, title: `Copy ${plural(ids.length, 'link')} to` });
     if (!fid) return 0;
-    const items = ids.map((i) => engine.getLink(i)).filter(Boolean).map(({ id, fid: _f, up, del, imp, ...fields }) => fields);
-    const r = await engine.addLinks(items, { fid, dedupe: false });
-    const copied = r.added.map((l) => l.id);
-    toast(`Copied ${plural(copied.length, 'link')} to "${engine.getFolder(fid)?.name}".`, { duration: 6000, action: { label: 'Undo', onClick: () => engine.purgeLinks(copied) } });
-    return copied.length;
+    const n = await copyLinksTo(engine, ids, fid);
+    if (onTarget) onTarget(fid);
+    return n;
   },
   async remove(engine, ids, { ask = false } = {}) {
     if (ask && !(await confirmDialog({ title: `Delete ${plural(ids.length, 'link')}?`, message: 'They move to the Recycle Bin for 15 days.', confirmLabel: 'Delete', danger: true }))) return 0;
@@ -151,7 +165,7 @@ export const bulk = {
     await logActivity(engine, 'delete', plural(ids.length, 'link'));
     // v2.6.2 (owner): Ctrl+Z brings the links back, Ctrl+Shift+Z deletes them again (until the page is reloaded); the toast's Undo uses the same entry
     const entry = pushUndo({ label: `deleted ${plural(ids.length, 'link')}`, undo: () => engine.restoreLinks(ids), redo: () => engine.deleteLinks(ids) });
-    toast(`Deleted ${plural(ids.length, 'link')}.`, { duration: 7000, action: { label: 'Undo', onClick: async () => { await undoEntry(entry); } } });
+    toast(`Deleted ${plural(ids.length, 'link')}.`, { duration: 7000, many: ids.length > 1, action: { label: 'Undo', onClick: async () => { await undoEntry(entry); } } });
     return ids.length;
   }
 };

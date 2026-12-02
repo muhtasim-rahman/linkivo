@@ -17,8 +17,8 @@ const BAR = { light: '#eef2f8', dark: '#060d1a' };
 // pair equal to --bg of the neutral tone there. (To make the primary accent neutral too, change PRIMARY_ACCENT to '' here and drop :not([data-accent='blue']) in tokens.css.)
 const PRIMARY_ACCENT = 'blue';
 const BAR_NEUTRAL = { light: '#f5f5f6', dark: '#09090b' };
-// v2.6.4 (owner): the neutral surfaces apply to every accent except the primary one, and ALSO to the primary one when the checkbox "Use accent-based theme" (ui.accentTheme, default ON) is turned off.
-export const isNeutral = () => prefs.get(KEYS.accent, 'blue') !== PRIMARY_ACCENT || prefs.get(KEYS.accentTheme, true) === false;
+// v2.6.4 (owner): the neutral surfaces apply to every accent except the primary one, and ALSO to the primary one when the checkbox "Use accent-based theme" (ui.accentTheme) is OFF, and since v2.6.5 it is OFF until the person turns it on (default off, also on the very first paint).
+export const isNeutral = () => prefs.get(KEYS.accent, 'blue') !== PRIMARY_ACCENT || prefs.get(KEYS.accentTheme, false) !== true;
 const barFor = (theme) => (isNeutral() ? BAR_NEUTRAL : BAR)[theme];
 const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 

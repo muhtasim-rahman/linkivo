@@ -11,7 +11,8 @@
 import { h } from '../core/dom.js';
 import { prefs } from '../core/local-prefs.js';
 import { faviconFace } from './pick-tile.js';
-import { markSensitive } from '../core/blur.js';   // v2.6.1
+import { markSensitive, isSensitive } from '../core/blur.js';
+import { flagsOf } from '../core/sensitive-lists.js';   // v2.6.5   // v2.6.1
 
 const web = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
 export const SHOT_W = 320;
@@ -48,9 +49,18 @@ async function sourcesFor(engine, id, url) {
   return list;
 }
 
+let sensBound = false;
+/** v2.6.5: one listener for every thumbnail. After a Blur / Do not blur choice, a report or a whitelist change each built thumbnail asks its own judge again (el.__sens). */
+function bindSens() {
+  if (sensBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return; sensBound = true;
+  window.addEventListener('lk:sens', () => { for (const el of document.querySelectorAll('.thb')) { const f = typeof el.__sens === 'function' ? el.__sens() : undefined; if (f === undefined) continue; if (isSensitive(f)) el.setAttribute('data-sx', f); else el.removeAttribute('data-sx'); } });
+}
+
 export function createThumb({ engine, id, host, url = '', favicon, variant = 'row', fl = '' }) {
   const el = h('span', { class: `thb is-${variant}`, 'aria-hidden': 'true' }, faviconFace(host, favicon, variant === 'card' ? 40 : 28));
-  markSensitive(el, fl);   // v2.6.1: a link marked adult or violent has its picture blurred when the person turned that on
+  markSensitive(el, fl);
+  el.__sens = () => flagsOf((engine && id && engine.getLink && engine.getLink(id)) || { url, host });   // v2.6.5
+  bindSens();   // v2.6.1: a link marked adult or violent has its picture blurred when the person turned that on
   if (!thumbsOn() || !id) return el;
   sourcesFor(engine, id, url).then((list) => {
     const queue = [...list];

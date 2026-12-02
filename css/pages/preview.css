@@ -155,3 +155,6 @@ html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
 .rp-ok { display: flex; gap: var(--s3); align-items: flex-start; }
 .rp-tick { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
 .rp-seg { justify-self: start; max-width: 100%; }
+
+/* v2.6.5: the "All folders / This folder" switch of the suggested links */
+.pv-rel-scope { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }

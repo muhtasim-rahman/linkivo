@@ -86,10 +86,10 @@ export function renderControl(entry) {
   if (entry.type === 'swatch') {
     const wrap = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': entry.label }, entry.options.map((o) => h('button', { type: 'button', role: 'radio', class: 'swatch', 'aria-label': o.label, 'data-tip': o.label + ' accent', 'data-v': o.value, style: { '--c': o.color }, on: { click: () => { prefs.set(entry.key, o.value); sync(); } } }, h('i'))));
     const sync = () => wrap.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === get())));
-    // v2.6.4 (owner): under the swatches, only while the PRIMARY accent (blue) is chosen: "Use accent-based theme" (default ON = the tinted surfaces). OFF gives the primary accent the same neutral black-gray as the other accents.
+    // v2.6.4 (owner): under the swatches, only while the PRIMARY accent (blue) is chosen: "Use accent-based theme" (v2.6.5: default OFF = the same neutral black-gray as the other accents; ON gives the primary accent the tinted surfaces).
     const cb = h('input', { type: 'checkbox', id: 'set-accent-tint', class: 'set-tint-cb', on: { change: () => prefs.set('ui.accentTheme', cb.checked) } });
-    const tint = h('label', { class: 'set-tint', for: 'set-accent-tint' }, cb, h('span', { class: 'set-tint-t' }, h('b', { text: 'Use accent-based theme' }), h('small', { text: 'Tints the background, cards and buttons with the accent. Turn off for neutral black-gray surfaces.' })));
-    const syncTint = () => { tint.hidden = get() !== 'blue'; cb.checked = prefs.get('ui.accentTheme', true) !== false; };
+    const tint = h('label', { class: 'set-tint', for: 'set-accent-tint' }, cb, h('span', { class: 'set-tint-t' }, h('b', { text: 'Use accent-based theme' }), h('small', { text: 'Tints the background, cards and buttons with the accent. Off by default: neutral black-gray surfaces.' })));
+    const syncTint = () => { tint.hidden = get() !== 'blue'; cb.checked = prefs.get('ui.accentTheme', false) === true; };   // v2.6.5 (owner): default OFF
     sync(); syncTint();
     const row = shell(entry, wrap, true); row.appendChild(tint);
     prefs.onChange('ui.accentTheme', () => { if (row.isConnected) syncTint(); });

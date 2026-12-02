@@ -8,6 +8,10 @@
  * v2.2.2: tab title "<name> - Folder | Linkivo"; the Show and Sort controls have the same height, on phones they share ONE row (Sort is an icon);
  *          the select icon of the header lives in the three-dot menu on phones; the selection bar is icon based (ui/sel-bar.js); a link row's favicon
  *          becomes a checkbox on hover (css) and a click on it starts selecting.
+ * v2.6.5 (owner round): three-dot menu rebuilt (Refresh, Random preview, Select multiple / Rename folder, Fetch details, Add links here / Export, Delete / Folder settings), wide screens keep
+ *          Add links, Random, Refresh and list/grid outside, phones only list/grid; the single "Add a link" popup is gone (Import does it); the scroll-to-top button is in <body> and shows after 700px;
+ *          every domain can be reached (All sites popup); Ctrl+C / Ctrl+X / Ctrl+V between folders; Back, header back, Esc and reload ask before a selection is dropped (ui/sel-guard.js);
+ *          the header three-dot becomes "Close selection" while selecting; bulk actions show Unpin / Unfavourite / ... when every picked link already has the flag; Move and Copy open the target folder.
  * Page module: mount(container, ctx) -> unmount;  refresh(ctx)
  */
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.4
@@ -37,19 +41,21 @@ import { log } from '../../core/logger.js';
 import { isEnabled } from '../../core/flags.js';
 import { FAV_ID, favouritesFolder, colorOf, folderTile } from './folder-style.js';
 import { createLinkRow, patchRowSelection, cardLayout, ROW_HEIGHT } from './link-row.js';
-import { linkMenuItems, bulk, openInPreview } from './link-actions.js';
+import { linkMenuItems, bulk, openInPreview, moveLinksTo, copyLinksTo } from './link-actions.js';
 import { runCheck } from '../check/check-sheet.js';
 import { runFetchDetails, runFetchMissing, runRefreshDetails } from './fetch-missing.js';   // v2.6.0; v2.6.1: + runRefreshDetails
 import { setPreviewQueue } from '../preview/preview-queue.js';   // v2.6.0
-import { folderMenuItems } from './folder-actions.js';
-import { openQuickAdd } from './quick-add.js';
+import { renameFolder, deleteFolder } from './folder-actions.js';   // v2.6.5: the folder page has its own, shorter menu
+import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5
+import { openDomainPicker } from './domain-picker.js';   // v2.6.5
+import { setClip, liveClip, clearClip } from './link-clip.js';   // v2.6.5
 import { pref, setPref, LIB } from './lib-prefs.js';
 import { prefs as prefsStore } from '../../core/local-prefs.js';   // v2.5.7: live settings
 import { savePageState, takePageState } from '../../core/page-state.js';   // v2.4.1: Back from a preview returns to the same filters and scroll position
 
 /** v2.3.2 (owner): the title's font size follows its length so a long name does not crowd the header; CSS keeps at most 2 lines with an ellipsis. */
 export const lenClass = (name) => { const n = [...String(name || '')].length; return n > 40 ? 'xs' : n > 25 ? 's' : n > 15 ? 'm' : 'l'; };
-export const TOP_AT = 320;   // v2.6.3 (owner): ONE limit. The scroll-to-top button is there whenever the page is scrolled more than 320px (up or down, no hiding on direction) and hidden inside the first 320px. (v2.6.2 used 700 to show and 320 to hide: a short folder never showed it.)
+export const TOP_AT = 700;   // v2.6.5 (owner): the scroll-to-top button shows after 700px of scrolling (v2.6.3 used 320) and hides again inside the first 700px
 const SORTS = { new: 'Newest first', old: 'Oldest first', title: 'Title A to Z', domain: 'Domain', 'pts-hi': 'Points high to low', 'pts-lo': 'Points low to high', random: 'Random' };   // v2.4.3: Random
 const SCOPES = { all: 'All links', fv: 'Favourites', rl: 'Read later', pn: 'Pinned', bl: 'Blocked', dd: 'Dead links' };   // v2.3.0: dd = flagged by the link checker
 const text = (l) => `${l.title || ''} ${l.url} ${l.host || ''} ${l.desc || ''} ${l.tags || ''} ${l.kw || ''}`.toLowerCase();
@@ -105,18 +111,23 @@ export async function mount(container, ctx) {
   const moreBtn = h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'More actions', 'aria-haspopup': 'menu' }, icon('more-h', { size: 20 }));
   const bar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selected links', hidden: true });
   const body = h('div', { class: 'fp-body' });
+  // v2.6.5 (owner item 12): while selecting, the three-dot button is replaced by this one. It asks first when something is picked (the three-dot was in the same place and is easy to tap by habit).
+  const closeSelBtn = h('button', { type: 'button', class: 'btn-icon fp-closesel', 'aria-label': 'Close selection', 'data-tip': 'Close selection', hidden: true, on: { click: () => guard.ask() } }, icon('select-off', { size: 20 }));
+  // v2.6.5 (owner item 2): the single \"Add a link\" popup is deleted; every way to add links opens the Import popup for this folder
+  const openImportHere = () => { if (!isFav) import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })); };
+  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'link' });   // v2.6.5 (items 11, 49)
 
   page.append(
     h('header', { class: 'fp-head' },
-      h('button', { type: 'button', class: 'btn-icon fp-back', 'aria-label': 'Back to library', on: { click: () => router.navigate('/library') } }, icon('arrow-left', { size: 20 })),
+      h('button', { type: 'button', class: 'btn-icon fp-back', 'aria-label': 'Back to library', on: { click: () => { if (st.selecting) { guard.ask(); return; } router.navigate('/library'); } } }, icon('arrow-left', { size: 20 })),   // v2.6.5: while selecting, back closes the selection first (after a question when something is picked)
       tile, h('div', { class: 'fp-titles' }, title, sub),
-      h('div', { class: 'page-actions fp-actions' }, !isFav && h('button', { type: 'button', class: 'btn btn-sm fp-add', on: { click: () => openQuickAdd({ engine, queue, fid, router }) } }, icon('plus', { size: 18 }), h('span', { class: 'fp-add-t', text: 'Add link' })), !isFav && isEnabled('randomFromFolder') && h('button', { type: 'button', class: 'btn-icon fp-rand', 'aria-label': 'Random from this folder', 'data-tip': 'Random from this folder', on: { click: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) } }, icon('random', { size: 20 })), refreshBtn, viewBtn, moreBtn)),   // v2.6.3 (owner): the refresh icon is OUTSIDE the three-dot menu on wide screens, and "Select multiple" moved INTO the menu   // v2.4.3 (owner): Refresh and Folder settings moved into the three-dot menu
+      h('div', { class: 'page-actions fp-actions' }, !isFav && h('button', { type: 'button', class: 'btn btn-sm fp-add', on: { click: openImportHere } }, icon('plus', { size: 18 }), h('span', { class: 'fp-add-t', text: 'Add links' })), !isFav && isEnabled('randomFromFolder') && h('button', { type: 'button', class: 'btn-icon fp-rand', 'aria-label': 'Random preview', 'data-tip': 'Random preview', on: { click: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) } }, icon('random', { size: 20 })), refreshBtn, viewBtn, moreBtn, closeSelBtn)),   // v2.6.3 (owner): the refresh icon is OUTSIDE the three-dot menu on wide screens, and "Select multiple" moved INTO the menu   // v2.4.3 (owner): Refresh and Folder settings moved into the three-dot menu
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search), scopeSel, sortBtn), chipRow, info, body);
   const removeDock = mountDock(bar);
   const detachChips = attachScrollRow(chips);
   // v2.6.2 (owner): a round "scroll to top" button appears at the right edge after a long scroll (not on a short one) and slides out to the right again when you are back near the top
   const topBtn = h('button', { type: 'button', class: 'fp-top', 'aria-label': 'Scroll to top', 'data-tip': 'Back to top', tabindex: '-1', on: { click: () => scroller.scrollTo({ top: 0, behavior: 'smooth' }) } }, icon('chevron-up', { size: 22 }));
-  page.appendChild(topBtn);
+  document.body.appendChild(topBtn);   // v2.6.5 (owner item 8): in <body>, so no ancestor of the page (animation, transform, clipping) can pin a position:fixed button to the end of the list
   const onTopScroll = () => { const show = scroller.scrollTop > TOP_AT; if (show !== topBtn.classList.contains('is-on')) { topBtn.classList.toggle('is-on', show); topBtn.tabIndex = show ? 0 : -1; } };
   scroller.addEventListener('scroll', onTopScroll, { passive: true });
 
@@ -128,14 +139,20 @@ export async function mount(container, ctx) {
     sub.textContent = plural(sourceLinks().length, 'link');
     viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid');
     selBtn.setAttribute('aria-pressed', String(st.selecting)); selBtn.classList.toggle('is-on', st.selecting);
+    moreBtn.hidden = st.selecting; closeSelBtn.hidden = !st.selecting;   // v2.6.5 (item 12)
   };
 
+  const CHIP_MAX = 24;   // the biggest sites stay as chips; every other site is reachable through \"All sites\" (v2.6.5, owner item 4: the old limit hid all the rest)
   function paintChips(all) {
     const counts = new Map(); for (const l of all) if (l.host) counts.set(l.host, (counts.get(l.host) || 0) + 1);
-    const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 24);
-    chipRow.hidden = top.length < 2;
+    const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    let top = sorted.slice(0, CHIP_MAX);
+    if (st.domain && counts.has(st.domain) && !top.some(([d]) => d === st.domain)) top = [[st.domain, counts.get(st.domain)], ...top.slice(0, CHIP_MAX - 1)];   // the chosen site always shows, even when it is a small one
+    chipRow.hidden = sorted.length < 2 && !st.domain;
+    const chip = (d, n) => h('button', { type: 'button', class: ['chip', st.domain === d && 'is-on'], 'aria-pressed': String(st.domain === d), on: { click: () => { st.domain = st.domain === d ? null : d; update(); } } }, d, h('span', { class: 'chip-n', text: String(n) }));
     chips.replaceChildren(h('button', { type: 'button', class: ['chip', !st.domain && 'is-on'], 'aria-pressed': String(!st.domain), on: { click: () => { st.domain = null; update(); } } }, 'All'),
-      ...top.map(([d, n]) => h('button', { type: 'button', class: ['chip', st.domain === d && 'is-on'], 'aria-pressed': String(st.domain === d), on: { click: () => { st.domain = st.domain === d ? null : d; update(); } } }, d, h('span', { class: 'chip-n', text: String(n) }))));
+      ...top.map(([d, n]) => chip(d, n)),
+      ...(sorted.length > top.length ? [h('button', { type: 'button', class: 'chip chip-more', 'aria-haspopup': 'dialog', on: { click: async () => { const v = await openDomainPicker({ counts: sorted, current: st.domain }); if (v === undefined) return; st.domain = v; update(); } } }, `All sites (${sorted.length})`)] : []));
   }
 
   const show = () => ({ url: pref(LIB.showUrl), points: pref(LIB.showPoints),   // v2.5.3: the points display is a testing aid: admins only
@@ -155,27 +172,33 @@ export async function mount(container, ctx) {
     bar.hidden = !st.selecting; if (!st.selecting) return;
     const ids = () => [...st.selected];
     const done = (promise) => promise.then((c) => { if (c) { st.selected.clear(); paintBar(); patchSel(); } });
+    // v2.6.5 (owner item 10): after Move or Copy the selection closes and the TARGET folder opens (the links are there now)
+    const toTarget = (call) => { let target = null; return call({ onTarget: (f) => { target = f; } }).then((c) => { if (c) { setSelecting(false); if (target && target !== fid) router.navigate(`/folder/${encodeURIComponent(target)}`); } }); };
+    // v2.6.5 (owner item 9): the actions say what they will do NOW: Unpin when every picked link is pinned, and so on (the same rule the bulk actions already used for the toast)
+    const every = (k) => n > 0 && ids().every((i) => engine.getLink(i)?.[k]);
+    const allFv = every('fv'), allRl = every('rl'), allPn = every('pn'), allBl = every('bl');
     const shown = st.rows.reduce((c, l) => c + (st.selected.has(l.id) ? 1 : 0), 0), hidden = n - shown;   // v2.6.1: selected links the current filter hides
     const allOn = st.rows.length > 0 && shown === st.rows.length;
     bar.replaceChildren(...selBarContent({
       count: n, hidden, allOn, closeLabel: 'Done selecting', onClose: () => setSelecting(false),
       onAll: () => { if (allOn) st.selected.clear(); else for (const l of st.rows) st.selected.add(l.id); paintBar(); patchSel(); },   // v2.6.1: select all ADDS the visible links (hidden selected ones stay)
       actions: [
-        { icon: 'folder', label: 'Move', onClick: () => done(bulk.move(engine, ids())) },
-        { icon: 'heart', label: 'Favourite', onClick: () => done(bulk.favourite(engine, ids())) },
+        { icon: 'folder', label: 'Move', onClick: () => toTarget((o) => bulk.move(engine, ids(), o)) },
+        { icon: 'heart', label: allFv ? 'Unfavourite' : 'Favourite', onClick: () => done(bulk.favourite(engine, ids())) },
         { icon: 'trash', label: 'Delete', danger: true, onClick: () => done(bulk.remove(engine, ids())) }],
       more: () => [
-        // v2.6.1 (owner: "export from a multi-select does not work"): Export is now the FIRST item of the menu (it was the last, below the fold of a long menu),
-        // and a failure to open the popup is shown instead of being swallowed by an unhandled promise.
+        // v2.6.1 (owner: \"export from a multi-select does not work\"): Export is the FIRST item of the menu, and a failure to open the popup is shown instead of being swallowed.
         { label: 'Export selection', icon: 'download', onSelect: () => exportSelection(ids()) },
         { label: 'Fetch details', icon: 'download', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
         { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
-        { label: 'Copy to folder', icon: 'copy', onSelect: () => done(bulk.copy(engine, ids())) }, { label: 'Read later', icon: 'clock', onSelect: () => done(bulk.readLater(engine, ids())) }, { label: 'Pin', icon: 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
-        { label: 'Block from Random', icon: 'block', onSelect: () => done(bulk.block(engine, ids())) }]
+        { label: 'Copy to folder', icon: 'copy', onSelect: () => toTarget((o) => bulk.copy(engine, ids(), o)) },
+        { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-off' : 'clock', onSelect: () => done(bulk.readLater(engine, ids())) },
+        { label: allPn ? 'Unpin' : 'Pin', icon: allPn ? 'pin-off' : 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
+        { label: allBl ? 'Unblock from Random' : 'Block from Random', icon: allBl ? 'unblock' : 'block', onSelect: () => done(bulk.block(engine, ids())) }]
     }));
   }
 
-  function setSelecting(on) { st.selecting = on; if (!on) st.selected.clear(); page.classList.toggle('is-selecting', on); page.classList.toggle('has-dock', on); paintHead(); paintBar(); patchSel(); }
+  function setSelecting(on) { st.selecting = on; st.byBox = false; if (!on) st.selected.clear(); if (on) guard.start(); else guard.stop(); page.classList.toggle('is-selecting', on); page.classList.toggle('has-dock', on); paintHead(); paintBar(); patchSel(); }
 
   function update() {
     const f = folder(); if (!f || f.del) { router.navigate('/library', { replace: true }); return; }
@@ -190,7 +213,7 @@ export async function mount(container, ctx) {
     info.textContent = st.rows.length === all.length ? '' : `${st.rows.length} of ${all.length} links`;
     if (!all.length) {
       vl?.destroy(); vl = null;
-      body.replaceChildren(emptyState({ art: isFav ? 'search' : 'import', title: isFav ? 'No favourites yet' : 'This folder is empty', text: isFav ? 'Open a link menu and choose "Add to favourites". Favourites from every folder appear here.' : 'Add a link, or import many at once from a file or pasted text.', actions: isFav ? [] : [{ label: 'Import links', primary: true, onClick: () => import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })) }, { label: 'Add link', onClick: () => openQuickAdd({ engine, queue, fid, router }) }] }));   // v2.6.3 (owner): Import is the primary button, Add link the secondary one
+      body.replaceChildren(emptyState({ art: isFav ? 'search' : 'import', title: isFav ? 'No favourites yet' : 'This folder is empty', text: isFav ? 'Open a link menu and choose "Add to favourites". Favourites from every folder appear here.' : 'Add a link, or import many at once from a file or pasted text.', actions: isFav ? [] : [{ label: 'Import links', primary: true, onClick: () => import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })) }] }));   // v2.6.3 (owner): Import is the primary button, Add link the secondary one
       return;
     }
     if (!st.rows.length) { vl?.destroy(); vl = null; body.replaceChildren(emptyState({ art: 'search', title: 'No links match', text: 'Try another word, or clear the filters.', actions: [{ label: 'Clear filters', onClick: () => { st.q = ''; st.domain = null; st.scope = 'all'; search.value = ''; scopeSel.setValue('all'); update(); } }] })); return; }
@@ -212,12 +235,24 @@ export async function mount(container, ctx) {
   selBtn.addEventListener('click', () => setSelecting(!st.selecting));
   moreBtn.addEventListener('click', () => {
     const f = folder();
-    const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches;   // v2.2.2: the header's select icon is hidden on phones, so the menu offers it
-    const pick = phone ? [{ label: st.view === 'grid' ? 'List view' : 'Grid view', icon: st.view === 'grid' ? 'list' : 'grid', onSelect: toggleView }, { label: st.selecting ? 'Done selecting' : 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(!st.selecting) }, { separator: true }] : [{ label: st.selecting ? 'Done selecting' : 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(!st.selecting) }, { separator: true }];   // v2.6.3: wide screens get it too
-    const rnd = !isFav && phone && isEnabled('randomFromFolder') ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) }] : [];   // phones: Random is the FIRST item
-    const refreshItem = phone ? [{ label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } }] : [] /* v2.6.3: on wide screens the refresh icon is in the header */, settingsItem = [{ separator: true }, { label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }];
-    const items = isFav ? [...rnd, ...refreshItem, ...pick, { label: 'Fetch details', icon: 'download', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) }, { label: 'Export favourites', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'favourites' }, title: 'Export favourites' })) }, ...settingsItem]
-      : [...rnd, ...refreshItem, ...pick, ...(isEnabled('randomFromFolder') && !phone ? [{ label: 'Random from this folder', icon: 'random', onSelect: () => router.navigate(`/random?folder=${fid}`) }] : []), { label: 'Add link', icon: 'plus', onSelect: () => openQuickAdd({ engine, queue, fid, router }) }, { label: 'Fetch details', icon: 'download', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) }, { separator: true }, ...folderMenuItems({ engine, router, folder: f }), ...settingsItem];
+    const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches;   // wide screens show Add links, Random, Refresh and list/grid OUTSIDE the menu, so the menu does not repeat them
+    const canRandom = !isFav && isEnabled('randomFromFolder');
+    const fetchAll = { label: 'Fetch details', icon: 'download', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) };
+    const groups = isFav ? [
+      [phone && { label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } }, { label: 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(true) }],
+      [fetchAll],
+      [{ label: 'Export favourites', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'favourites' }, title: 'Export favourites' })) }],
+      [{ label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }]
+    ] : [
+      [phone && { label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } },
+       phone && canRandom && { label: 'Random preview', icon: 'random', onSelect: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) },
+       { label: 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(true) }],
+      [{ label: 'Rename folder', icon: 'edit', onSelect: () => renameFolder(engine, f) }, fetchAll, phone && { label: 'Add links here', icon: 'plus', onSelect: openImportHere }],
+      [!f.lk && { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
+       { label: 'Delete', icon: 'trash', danger: true, onSelect: async () => { if (await deleteFolder(engine, f)) router.navigate('/library', { replace: true }); } }],
+      [{ label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }]
+    ];
+    const items = []; for (const g of groups) { const part = g.filter(Boolean); if (!part.length) continue; if (items.length) items.push({ separator: true }); items.push(...part); }
     moreBtn._m = openMenu(moreBtn, items);
   });
   // v2.6.4 (owner): press and hold a link row on a phone to start selecting it (holding another one adds or removes it)
@@ -230,9 +265,10 @@ export async function mount(container, ctx) {
   body.addEventListener('click', (e) => {
     const row = e.target.closest('.lrow'); if (!row) return;
     const id = row.dataset.id, act = e.target.closest('[data-act]')?.dataset.act, l = engine.getLink(id); if (!l) return;
-    if (act === 'menu') { const a = e.target.closest('[data-act]'); a._m = openMenu(a, linkMenuItems({ engine, link: l })); return; }
+    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l }); if (isFav && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
+      a._m = openMenu(a, items); return; }
     if (act === 'toggle' && !st.selecting) {   // v2.2.2: the favicon turned into a checkbox on hover: a click on it starts selecting
-      e.preventDefault(); setSelecting(true); st.selected.add(id); st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel(); return;
+      e.preventDefault(); setSelecting(true); st.byBox = true; st.selected.add(id); st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel(); return;   // v2.6.5: st.byBox = started by the hover box, so unticking the LAST one ends the selection again
     }
     // v2.6.0: the Preview gets the folder's current order (sort, filter, search), so it can offer Previous and Next link
     if (act === 'open' && !st.selecting && e.target.closest('.lmain')) setPreviewQueue({ ids: st.rows.map((x) => x.id), from: location.pathname + location.search });
@@ -243,27 +279,42 @@ export async function mount(container, ctx) {
       const idx = st.rows.findIndex((x) => x.id === id);
       if (e.shiftKey && st.last >= 0) { const [a, b] = [Math.min(st.last, idx), Math.max(st.last, idx)]; for (let i = a; i <= b; i++) st.selected.add(st.rows[i].id); }
       else st.selected.has(id) ? st.selected.delete(id) : st.selected.add(id);
-      st.last = idx; paintBar(); patchSel();
+      st.last = idx; if (st.byBox && !st.selected.size) { setSelecting(false); return; }   // v2.6.5 (owner item 6): the last tick removed = selection off (only when the hover box started it)
+      paintBar(); patchSel();
     }
   });
   // ---- keyboard (v2.2.1): never while typing in a field or while a popup is open (core/shortcuts.js decides) ----
   const removeSelected = () => { if (st.selected.size) bulk.remove(engine, [...st.selected], { ask: true }).then((c) => { if (c) { st.selected.clear(); paintBar(); patchSel(); } }); };
+  const textSelected = () => { const g = typeof getSelection === 'function' ? getSelection() : null; return !!g && String(g).length > 0; };   // Ctrl+C on selected TEXT must stay the browser's copy
+  const canClip = () => st.selecting && st.selected.size > 0 && !textSelected();
+  // v2.6.5 (owner item 5): Ctrl+C / Ctrl+X remember the picked links (memory only), Ctrl+V in a folder page copies or moves them there
+  const clipFrom = (mode) => { const ids = [...st.selected]; setClip(ids, mode, isFav ? null : fid); toast(mode === 'cut' ? `${plural(ids.length, 'link')} cut. Open a folder and press Ctrl+V to move them.` : `${plural(ids.length, 'link')} copied. Open a folder and press Ctrl+V to paste them.`, { duration: 4000 }); };
+  const pasteHere = async () => {
+    const c = liveClip(engine); if (!c || isFav) return;
+    try {
+      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); if (!ids.length) { toast('These links are already in this folder.'); return; } await moveLinksTo(engine, ids, fid); }
+      else await copyLinksTo(engine, c.ids, fid);
+    } catch (e) { log.warn('folder', 'paste failed', String(e && e.message || e)); toast('The links could not be pasted. Try again.', { type: 'error' }); }
+  };
   const keys = [
     { keys: 'mod+a', desc: 'Select all links', run: () => { if (!st.selecting) setSelecting(true); st.selected = new Set(st.rows.map((l) => l.id)); paintBar(); vl?.refresh(); } },
-    { keys: 'escape', desc: 'Clear the selection, then leave select mode', run: () => { if (st.selected.size) { st.selected.clear(); paintBar(); vl?.refresh(); } else if (st.selecting) setSelecting(false); } },
+    { keys: 'escape', desc: 'Close the selection (asks first when links are selected)', run: () => { if (st.selecting) guard.ask(); } },   // v2.6.5 (item 11)
+    { keys: 'mod+c', desc: 'Copy the selected links', when: canClip, run: () => clipFrom('copy') },
+    { keys: 'mod+x', desc: 'Cut the selected links', when: canClip, run: () => clipFrom('cut') },
+    { keys: 'mod+v', desc: 'Paste the copied or cut links here', when: () => !isFav && !!liveClip(engine), run: pasteHere },
     { keys: 'delete', desc: 'Delete the selected links', run: removeSelected },
     { keys: 'backspace', desc: 'Delete the selected links, or go back to the Library', run: () => { if (st.selecting && st.selected.size) removeSelected(); else if (!st.selecting) router.navigate('/library'); } },
     { keys: '/', desc: 'Search in this folder', run: () => search.focus() },
     { keys: 'mod+f', desc: 'Search in this folder', run: () => search.focus() },
     { keys: 's', desc: 'Select links', run: () => setSelecting(!st.selecting) },
-    { keys: 'n', desc: 'Add a link', run: () => { if (!isFav) openQuickAdd({ engine, queue, fid, router }); } },
-    { keys: 'i', desc: 'Import links into this folder', run: () => { if (!isFav) import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })); } },
+    { keys: 'n', desc: 'Add links to this folder', run: openImportHere },   // v2.6.5: opens Import (the single-link popup is gone)
+    { keys: 'i', desc: 'Import links into this folder', run: openImportHere },
     { keys: '?', desc: 'Show these shortcuts', run: () => openShortcutHelp(keys) }
   ];
   const offKeys = registerShortcuts(keys);
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; st.q = ''; search.blur(); update(); } });
 
-  page.classList.toggle('is-selecting', st.selecting); page.classList.toggle('has-dock', st.selecting);
+  page.classList.toggle('is-selecting', st.selecting); page.classList.toggle('has-dock', st.selecting); if (st.selecting) guard.start();
   let raf = 0; const off = engine.subscribe((ev) => { if (ev.type === 'change' || ev.type === 'ready') { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
   update();
   /** v2.6.3 (owner): \"Show in folder\" (Preview menu) opens /folder/:fid?show=<link id>: the list scrolls to that link and marks it for 5 seconds. A search or filter that would
@@ -275,13 +326,13 @@ export async function mount(container, ctx) {
     if (pager.limit() <= idx) { pager.setLimit(idx + 21); update(); }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       vl.scrollToIndex(idx);
-      requestAnimationFrame(() => flashRow(vl.el.querySelector(`.lrow[data-id="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`), { ms: 5000 }));
+      requestAnimationFrame(() => flashRow(vl.el.querySelector(`.lrow[data-id="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`), { ms: 3000 }));   // v2.6.5 (owner): the mark stays 3 seconds
     }));
   }
   const showId = ctx.query.show;
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
-  return () => { stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  return () => { guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let reshuffle = null;   // set by the mounted page: a Refresh gives the Random sort a new order (owner)

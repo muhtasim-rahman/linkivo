@@ -44,7 +44,7 @@ import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { shotQuota, isAdminView } from '../../core/admin.js';
 
 const K_LAST = 'preview.tab', K_USE = 'preview.tabUse', K_DEF = 'preview.defaultTab', K_SIDE = 'preview.sideOpen';
-const revealedUrls = new Set();   // v2.6.2: links the person chose "See anyway" for (this visit of the app); one choice opens every tab of that link
+const revealedUrls = new Set();   // v2.6.2: links the person chose "See anyway" for. v2.6.5: cleared when the preview closes, so "See anyway" is for ONE visit; one choice opens every tab of that link
 const mq = (q) => (typeof matchMedia === 'function' ? matchMedia(q) : { matches: false, addEventListener() {}, removeEventListener() {} });
 /** v2.3.1: the tab that opens first: the setting "Tab that opens first" when it is not "Last used" and exists for this link, else the old rule (last used, most used, first). */
 const firstTab = (a) => { const d = prefs.get(K_DEF, 'last'); return d !== 'last' && a.includes(d) ? d : pickTab(a, prefs.get(K_LAST, null), prefs.get(K_USE, {})); };
@@ -227,6 +227,7 @@ export async function mount(container, ctx) {
   }
   const onFsChange = () => { if (!document.fullscreenElement && full) toggleFull(); };
   document.addEventListener('fullscreenchange', onFsChange);
+  window.addEventListener('lk:sens', paintVeil);   // v2.6.5: a Blur / Do not blur choice, a report or a whitelist change shows or removes the cover at once
 
   // ---- the other links of the folder (wide screens) ----------------------------------------------------------------------------------------
   function paintSide() {
@@ -262,5 +263,6 @@ export async function mount(container, ctx) {
   const off = engine.subscribe((e) => { if (e.type === 'change' && (e.links || []).includes(lid)) { if (!link() || link().del) { if (emb && emb.onGone) emb.onGone(); else back(); return; } paintHead(); paintBar(); if (tab === 'details') panelNode?.update?.({ link: link(), meta }); } });   // v2.3.2: points and flags update live in Details
   load();
 
-  return () => { disposed = true; document.removeEventListener('keydown', onKey); setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measure); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+  return () => { disposed = true; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
+    setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measure); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

@@ -18,7 +18,7 @@
  *      FULL, SLACK, HOLD_MS     holdState({ pull, holding, elapsed }) -> { holding, progress, done } (pure, tested: the whole hold rule)
  */
 import { h } from '../core/dom.js';
-import { layerCount } from '../core/nav-stack.js';
+import { hardLayerCount } from '../core/nav-stack.js';   // v2.6.5
 import { log } from '../core/logger.js';
 
 // v2.6.4 (owner): a LONGER pull is needed (about twice as far as before) so a small drag no longer refreshes by accident
@@ -109,7 +109,7 @@ export function initPullRefresh({ scroller, onRefresh, onReload = () => location
   }
 
   function onStart(e) {
-    if (busy || !enabled() || layerCount() > 0 || e.touches.length !== 1 || scroller.scrollTop > 0) return;
+    if (busy || !enabled() || hardLayerCount() > 0 || e.touches.length !== 1 || scroller.scrollTop > 0) return;
     if (e.target.closest && e.target.closest('.sheet, .pop, input, textarea, .set-nav, .fade-x')) return;
     inset = measureInset(); stopHold(); try { holdOk = holdEnabled() !== false; } catch { holdOk = true; }
     tracking = true; pull = 0; startY = e.touches[0].clientY; startX = e.touches[0].clientX;

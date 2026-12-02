@@ -11,7 +11,7 @@ const saved = prefs.get('ui.theme', 'system');
 const theme = saved === 'light' || saved === 'dark' ? saved : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 root.dataset.theme = theme; root.style.colorScheme = theme;
 const accent = prefs.get('ui.accent', 'blue'); root.dataset.accent = ['blue', 'emerald', 'violet', 'rose', 'amber', 'slate'].includes(accent) ? accent : 'blue';
-if (accent !== 'blue' || prefs.get('ui.accentTheme', true) === false) root.dataset.neutral = '';   // v2.6.4: the neutral surfaces follow data-neutral (css/core/tokens.css)
+if (accent !== 'blue' || prefs.get('ui.accentTheme', false) !== true) root.dataset.neutral = '';   // v2.6.5: default OFF   // v2.6.4: the neutral surfaces follow data-neutral (css/core/tokens.css)
 
 const asked = new URLSearchParams(location.search).get('from');
 const box = document.getElementById('nf-path');

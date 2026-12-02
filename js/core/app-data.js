@@ -88,9 +88,11 @@ async function startSettingsSync(uid) {
     const { syncedEntries, syncedKeySet, choiceKeys, EXTRA_SYNC_KEYS } = await import('./sync-choice.js');
     const entries = syncedEntries(CATALOG, prefs);   // v2.3.1: the person's choice (Settings > Account > Select which settings to sync); `device: true` and `local: true` settings start off
     const defaults = Object.fromEntries(entries.map((e) => [e.key, e.default]));
+    // v2.6.5 (owner): "Use accent-based theme" is a box under the accent swatches, not a catalog row, so it was never synced. It now travels with the Accent color choice (same row in the sync picker).
+    const tintKeys = entries.some((e) => e.key === 'ui.accent') ? ['ui.accentTheme'] : []; defaults['ui.accentTheme'] = false;
     if (!engine || scope !== uid || !engine.adapter) return;
     // v2.3.2: the choices themselves (sync.c.<id>) are always synced, so every device sees the same list
-    settingsSync = createSettingsSync({ adapter: engine.adapter, uid, store: prefs, keys: [...entries.map((e) => e.key), ...choiceKeys(CATALOG), ...EXTRA_SYNC_KEYS], defaults });   // v2.5.7: + the Random panel's own options
+    settingsSync = createSettingsSync({ adapter: engine.adapter, uid, store: prefs, keys: [...entries.map((e) => e.key), ...choiceKeys(CATALOG), ...EXTRA_SYNC_KEYS, ...tintKeys], defaults });   // v2.5.7: + the Random panel's own options
     settingsSync.start();
     // a choice that arrives from another device changes WHICH keys are synced here: rebuild the sync with the new list (only when the list really changed)
     const was = syncedKeySet(CATALOG, prefs); let t = 0;

@@ -53,9 +53,10 @@
   .lock-card { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100%; align-content: space-between; gap: var(--s4); }
   .lock .pin { gap: var(--s4); }
   .lock .pin-dots { gap: 18px; } .lock .pin-dot { width: 16px; height: 16px; }
-  .lock .pin-grid { width: 100%; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .lock .pin-key { width: 100%; height: clamp(60px, 10.5vh, 86px); border-radius: 22px; font-size: 28px; }
-  .lock .pin-key svg { width: 26px; height: 26px; }
+  /* v2.6.5 (owner: the phone keys were far too big): a compact pad, centred, keys 56px round-cornered instead of full-width 60-86px slabs; still above the 44px touch minimum */
+  .lock .pin-grid { width: min(100%, 264px); margin-inline: auto; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .lock .pin-key { width: 100%; height: clamp(52px, 8.5vh, 58px); border-radius: 18px; font-size: 22px; }
+  .lock .pin-key svg { width: 22px; height: 22px; }
   .lock-links { margin-top: 0; padding-bottom: var(--s2); }
 }
 

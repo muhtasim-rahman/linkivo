@@ -18,9 +18,11 @@ export function attachLongPress(root, { selector, onPress, ms = 480 }) {
   const end = () => { if (press) { clearTimeout(press.timer); press = null; } };
   const click = (e) => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } };
   const menu = (e) => { if (press || swallow) e.preventDefault(); };   // the phone's own long-press menu must not open on top
+  // v2.6.5 (owner: folder long-press did nothing): on a phone a long press on a LINK (a folder card is one) starts the browser's link drag, which cancels the pointer before our timer ends.
+  const drag = (e) => { if (press || swallow) e.preventDefault(); };
   root.addEventListener('pointerdown', down, { passive: true });
   root.addEventListener('pointermove', move, { passive: true });
   root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
-  root.addEventListener('click', click, true); root.addEventListener('contextmenu', menu);
-  return () => { end(); root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', end); root.removeEventListener('pointercancel', end); root.removeEventListener('click', click, true); root.removeEventListener('contextmenu', menu); };
+  root.addEventListener('click', click, true); root.addEventListener('contextmenu', menu); root.addEventListener('dragstart', drag);
+  return () => { end(); root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', end); root.removeEventListener('pointercancel', end); root.removeEventListener('click', click, true); root.removeEventListener('dragstart', drag); root.removeEventListener('contextmenu', menu); };
 }

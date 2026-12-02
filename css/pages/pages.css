@@ -167,3 +167,6 @@ button.vault-card { width: 100%; text-align: left; font: inherit; color: inherit
 html[data-theme="dark"] .dc-fig { box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 10px 30px rgba(0, 0, 0, .45); }
 html[data-theme="dark"] .dc-fig img { filter: brightness(.94) saturate(.96); }
 @media (max-width: 560px) { .dc-fig { margin-inline: calc(var(--s3) * -1); border-radius: var(--r-card, 12px); border-inline: 0; } }
+
+/* v2.6.5 (owner item 38): in the account switch popup the account you are NOT using gets one fixed neutral gray ring (the current one keeps its own ring) */
+.swa-row:not(.is-cur) .avatar { --avatar-ring: var(--line-strong); }

@@ -76,13 +76,14 @@ test('Folder: Random sort is stable for one seed and different for another; pinn
 });
 
 test('pager: pages of 100, grows near the bottom or by the button, hides when everything is shown', async () => {
-  const { nextLimit, createPager, PAGE_SIZE } = await import('../../js/ui/paged.js');
+  const { nextLimit, createPager, PAGE_SIZE, GROW_DELAY_MS } = await import('../../js/ui/paged.js');
+  const wait = () => new Promise((r) => setTimeout(r, GROW_DELAY_MS + 40));   // v2.6.6: the footer shows three dots for a moment before the next part is added
   assert.equal(PAGE_SIZE, 100); assert.equal(nextLimit(100, 250), 200); assert.equal(nextLimit(200, 250), 250); assert.equal(nextLimit(0, 0), 0);
   let grown = 0; const sc = document.createElement('div'); document.body.appendChild(sc);
   const p = createPager({ scroller: sc, onGrow: () => { grown++; } }); sc.appendChild(p.el);
   p.setTotal(250); assert.equal(p.el.hidden, false); assert.match(p.el.textContent, /Showing 100 of 250/);
-  p.el.querySelector('button').click(); assert.equal(p.limit(), 200); assert.equal(grown, 1);
-  p.el.querySelector('button').click(); assert.equal(p.limit(), 250); assert.equal(p.el.hidden, true);
+  p.el.querySelector('button').click(); assert.ok(p.el.classList.contains('is-loading'), 'v2.6.6: dots while it loads'); assert.equal(p.limit(), 100); await wait(); assert.equal(p.limit(), 200); assert.equal(grown, 1);
+  p.el.querySelector('button').click(); await wait(); assert.equal(p.limit(), 250); assert.equal(p.el.hidden, true);
   p.reset(); assert.equal(p.limit(), 100); p.destroy();
   for (const f of ['js/features/library/folder-page.js', 'js/features/library/recycle-bin-page.js', 'js/features/history/history-page.js']) assert.match(read(f), /createPager/, f);
 });

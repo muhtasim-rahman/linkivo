@@ -6,19 +6,28 @@
  * API: PAGE_SIZE (100)   nextLimit(limit, total, size) -> number   (pure, tested)
  *      createPager({ scroller, size?, onGrow, noun?, endText? }) -> { el, limit(), reset(), setTotal(n), setLimit(n), destroy() }
  *        el is the footer to place under the list; it hides itself when everything is shown. onGrow() runs after the limit grew.
+ *        v2.6.6 (owner): the footer shows three moving dots (`.pg-dots`) for GROW_DELAY_MS before the next part is added.
  *        v2.6.3 (owner): with `endText` ("End of list") the footer stays when everything is shown and says so in a muted line, with no button.
  */
 import { h } from '../core/dom.js';
 
 export const PAGE_SIZE = 100;
+export const GROW_DELAY_MS = 260;
 export const nextLimit = (limit, total, size = PAGE_SIZE) => Math.min(Math.max(total, 0), limit + size);
 
 export function createPager({ scroller, size = PAGE_SIZE, onGrow, noun = 'items', endText = '' }) {
   let lim = size, total = 0, raf = 0, dead = false;
   const label = h('span', { class: 'pg-l' });
   const btn = h('button', { type: 'button', class: 'btn btn-quiet btn-sm pg-b', text: 'Show more' });
-  const el = h('div', { class: 'pg', role: 'status', hidden: true }, label, btn);
-  const grow = () => { if (dead || lim >= total) return; lim = nextLimit(lim, total, size); paint(); onGrow(); };
+  const dots = h('span', { class: 'pg-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));   // v2.6.6 (owner): "..." while the next part loads
+  const el = h('div', { class: 'pg', role: 'status', hidden: true }, label, btn, dots);
+  let loading = false;
+  // v2.6.6: the footer shows three moving dots for a moment, then the next part is added (the rows are local, so without this the growth would be invisible)
+  const grow = () => {
+    if (dead || loading || lim >= total) return;
+    loading = true; el.hidden = false; el.classList.add('is-loading');
+    setTimeout(() => { loading = false; el.classList.remove('is-loading'); if (dead || lim >= total) return; lim = nextLimit(lim, total, size); paint(); onGrow(); }, GROW_DELAY_MS);
+  };
   function paint() {
     const all = lim >= total, end = all && !!endText && total > 0;
     el.hidden = all && !end; el.classList.toggle('is-end', end); btn.hidden = end;

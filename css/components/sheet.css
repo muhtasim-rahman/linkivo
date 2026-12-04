@@ -41,3 +41,6 @@
 
 /* v2.2.3: transparent catcher behind a menu on touch screens: a tap outside closes the menu and nothing else (js/ui/popover.js) */
 .pop-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-pop) - 1); background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; }
+
+/* v2.6.6 (owner): on phones a menu may be 20px taller before it scrolls (the folder page three-dot menu showed a scrollbar for a few pixels) */
+@media (max-width: 899px) { .pop { max-height: calc(70dvh + 20px); } }

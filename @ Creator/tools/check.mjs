@@ -16,7 +16,7 @@ const rel = (f) => path.relative(root, f).split(path.sep).join('/');
 
 // ---- walk the project. "@ Creator" IS checked and shipped; the owner's private folders are skipped. ---
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.firebase', '.wrangler', 'reference']);
-const PRIVATE_DIRS = new Set(['@ Extra files', '@ Versions', '@ GitLogs']);
+const PRIVATE_DIRS = new Set(['@ Extra files', '@ Versions', '@ GitLogs', '@ Test']);   // v2.6.6: "@ Test" is the owner's local scratch folder (copies of old versions): never scanned, never shipped
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(e.name) || PRIVATE_DIRS.has(e.name)) continue;
@@ -183,6 +183,22 @@ for (const need of ['PLAN-v2.md', 'MASTER-PROMPT-v2.md', 'RULES.md', 'Contexts/C
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`Checked ${files.length} files (${jsFiles.length} JS).`);
 warns.forEach((w) => console.log('WARN  ' + w));
+// ---- 12. v2.6.6: privacy scan (see "@ Creator/docs/PRIVACY-RULES.md"). Generic patterns only, no personal value is written here. Binary files are skipped. -----------------------------
+//   A. a Bangladeshi mobile number (only the placeholder 01000000000 / 8801000000000 is allowed)   B. a WhatsApp short or chat link of a person (wa.link, wa.me, api.whatsapp.com/send)
+//   C. a Gmail address that is not on the allowed list (project mailbox, developer address, the test fixtures)
+{
+  const TEXT = new Set(['.js', '.mjs', '.md', '.html', '.json', '.css', '.txt', '.sh', '.webmanifest', '.xml', '.gs']);   // not .svg: path data is full of long numbers
+  const SELF = new Set(['@ Creator/tools/check.mjs']);   // the tool itself holds the patterns (the privacy guide is scanned like any other file)
+  // a number needs its country or trunk prefix (+880, 880 or 0) so ordinary long numbers (hash seeds, timestamps) are not flagged
+  const PHONE = /(?<![\w/.:-])(?:\+?880|0)[ -]?1[3-9](?:[ -]?\d){8}(?!\d)/g, WA = /\bwa\.link\/[a-z0-9]|\bwa\.me\/\+?\d|api\.whatsapp\.com\/send\?phone=/gi, GMAIL = /[A-Za-z0-9._%+*-]+@gmail\.com/gi;
+  const OK_MAIL = new Set(['linkivo.web', 'mdturzo.dev', 'sampleuser9', 'demo.user99', 'g', 'b', 'other.person']);
+  for (const f of files.filter((x) => TEXT.has(ext(x)) && !SELF.has(rel(x)))) {
+    const t = read(f);
+    for (const m of t.matchAll(PHONE)) { const d = m[0].replace(/\D/g, ''); if (/^(?:880)?0?1000000000$/.test(d)) continue; err(`PRIVACY ${rel(f)}: a phone number (${m[0].slice(0, 4)}...). Use the placeholder +8801000000000.`); break; }
+    if (WA.test(t)) err(`PRIVACY ${rel(f)}: a personal WhatsApp link. Remove it.`); WA.lastIndex = 0;
+    for (const m of t.matchAll(GMAIL)) { const name = m[0].slice(0, -'@gmail.com'.length); if (name.includes('*') || OK_MAIL.has(name.toLowerCase())) continue; err(`PRIVACY ${rel(f)}: a Gmail address that is not on the allowed list. Use sampleuser9@gmail.com or demo.user99@gmail.com for fixtures.`); break; }
+  }
+}
 errors.forEach((e) => console.log('ERROR ' + e));
 console.log(errors.length ? `\nFAILED: ${errors.length} error(s), ${warns.length} warning(s).` : `\nPASSED: 0 errors, ${warns.length} warning(s).`);
 process.exit(errors.length ? 1 : 0);

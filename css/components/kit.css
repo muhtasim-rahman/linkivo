@@ -114,9 +114,10 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .icard.is-done.is-suggest .icard-note-ic { grid-area: logo; } .icard.is-done.is-suggest .icard-x { background: var(--surface-2); color: var(--sub); }
 
 /* ---- v2.3.1: "this is the row you were sent to" (Search > a setting): a calm inner outline that fades out after about 2.6 s ---- */
-@keyframes lk-flash { 0%, 65% { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); } 100% { box-shadow: inset 0 0 0 2px transparent; background: transparent; } }
-.is-flash { animation: lk-flash var(--flash-ms, 2600ms) var(--ease) both; border-radius: var(--r-control); }
-@media (prefers-reduced-motion: reduce) { .is-flash { animation: none; box-shadow: inset 0 0 0 2px var(--accent); } }
+/* v2.6.6 (owner: on a grid card only the bottom edge of the mark showed): the mark is an OUTLINE now. An inset shadow is painted under the children, so the picture hid it; an outline is painted above them and follows the corners. */
+@keyframes lk-flash { 0%, 65% { outline-color: var(--accent-edge); background-color: var(--accent-soft); } 100% { outline-color: transparent; background-color: var(--flash-bg, transparent); } }
+.is-flash { outline: 2px solid transparent; outline-offset: -2px; animation: lk-flash var(--flash-ms, 2600ms) var(--ease) both; border-radius: var(--r-control); }
+@media (prefers-reduced-motion: reduce) { .is-flash { animation: none; outline-color: var(--accent-edge); } }
 
 /* ---- v2.4.2: pick tile. The picture of a row turns into a check box when a mouse hovers the row, while selecting, or when ticked (ui/pick-tile.js). ---- */
 .pk { position: relative; flex: none; width: 32px; height: 32px; display: block; }
@@ -167,3 +168,7 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .imp-opts summary.imp-adv > span { flex: 1; }
 .imp-opts[open] summary.imp-adv > svg:last-child { rotate: 180deg; }
 .impf.is-compact .imp-opts { padding-top: var(--s2); }
+
+/* v2.6.6 (owner item 7): the selection rectangle of a mouse drag over a list (js/ui/drag-select.js) */
+.dsel { position: fixed; z-index: 40; pointer-events: none; border: 1px solid var(--accent-edge); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 4px; }
+html.is-dragsel, html.is-dragsel * { user-select: none !important; cursor: crosshair; }

@@ -116,7 +116,7 @@ test('link click: opens the Preview by default; Ctrl-click, middle click or the 
   prefs.set('lib.openIn', 'tab'); assert.equal(openInPreview(ev(), { id: 'L1' }, router), false); prefs.remove('lib.openIn');
 });
 
-test('ensureMeta (v2.5.7): a link that was looked up is never fetched again on open; Refresh details (force) asks Microlink first', async () => {
+test('ensureMeta (v2.5.7, v2.6.6): a looked-up link is fetched again only for ONE automatic Microlink answer (switch ON); Fetch details (force) asks Microlink first', async () => {
   prefs.set('meta.microlink', true); prefs.remove('ml.d25');
   const e = await mkEngine(); const { ids } = await seed(e);
   const { fetchStatus } = await import('../../js/features/preview/preview-meta.js');
@@ -127,10 +127,11 @@ test('ensureMeta (v2.5.7): a link that was looked up is never fetched again on o
   const realFetch = globalThis.fetch; let ml = 0;
   globalThis.fetch = async (u) => { ml++; return { status: 200, ok: true, headers: { get: (k) => ({ 'x-rate-limit-limit': '5', 'x-rate-limit-remaining': '4' })[k.toLowerCase()] ?? null }, json: async () => ({ status: 'success', data: { title: 'ML title', image: { url: 'https://i.test/ml.png' }, video: { url: 'https://v.test/v.mp4' } } }) }; };
   try {
-    const r = await ensureMeta(e, ids[0]); assert.equal(r.cached, true); assert.equal(ml, 0, 'v2.5.7: stored data is final, opening never calls Microlink or the Worker');
-    const f = await ensureMeta(e, ids[0], { force: true }); assert.equal(f.ok, true); assert.equal(ml, 1, 'Refresh details asks Microlink');
+    const r = await ensureMeta(e, ids[0]); assert.equal(ml, 1, 'v2.6.6: the Microlink switch is ON and it never answered for this link, so opening asks it once'); assert.ok((await e.getLinkMeta(ids[0])).ml, 'answered, marked');
+    assert.equal((await ensureMeta(e, ids[0])).cached, true); assert.equal(ml, 1, 'a second open asks nothing (it has an answer now)');
+    const f = await ensureMeta(e, ids[0], { force: true }); assert.equal(f.ok, true); assert.equal(ml, 2, 'Fetch details asks Microlink again');
     const meta = await e.getLinkMeta(ids[0]); assert.ok(meta.ml, 'Microlink answered, marked'); assert.equal(meta.video, 'https://v.test/v.mp4');
-    assert.equal((await ensureMeta(e, ids[0])).cached, true); assert.equal(ml, 1, 'a plain open still asks nothing');
+    assert.equal((await ensureMeta(e, ids[0])).cached, true); assert.equal(ml, 2, 'a plain open still asks nothing');
   } finally { globalThis.fetch = realFetch; }
   assert.ok(seen.includes('Microlink'), 'the page can say Data Fetching (Microlink)'); assert.equal(fetchStatus.get().lid, null, 'status cleared afterwards');
   prefs.set('meta.microlink', false);

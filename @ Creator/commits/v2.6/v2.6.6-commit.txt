@@ -1,0 +1,13 @@
+feat(v2.6.6): owner round part 3: folder page, selection, Recycle Bin, duplicate scan, drag select, Microlink/preview, lock screen, privacy
+
+- Folder page: Rename is a pencil in the title (inline input, Enter or click away saves); actions keep the selection, Move and Delete end it, Ctrl+C / Ctrl+X end it and a cut shows muted; leaving with links picked asks (router leave guard, Back asks then goes back); Show in folder marks 5 s with an outline; "..." dots while a long folder loads; Move / Copy open the target (setting)
+- Locked folders: same menu as normal ones (Export greyed out on purpose), Duplicate keeps the copy locked, Merge follows the target; Library three-dot closes on a second press
+- Recycle Bin: Restore asks, Restore all, row Restore + Delete side by side, Undo toast, Empty off while selecting, folder rows look different
+- New: duplicate scan (/duplicates, Menu row, Library header button, folder menus), drag-rectangle select (folder, History, Recycle Bin), one tag editor, Blur / Do not blur in the link menu, Photos / Videos / PDFs folder filters
+- Preview: Microlink / thum.io rules (settings switch, Details and Screenshot buttons), one Fetch details, suggested links with thumbnails and +20, header Hide / Show suggested, sure photo / video / PDF tabs, Random Back from Show in folder, countdown badge at once, filter change patches the card in place, no screenshot when a thumbnail exists
+- Jobs and import: Stop answers at once (Stopping...), "Stopped by user", job chip follows the bottom bar, wording says keep Linkivo open, Recent imports 10 + 15, auto-clear 3 days
+- Account and lock: delete-account text buttons and red crosses, growing wait for forgot-password and delete-account, unlock animation in a toast, phone PIN screen layout, local History merges into the account when switched
+- Fixes: pull-to-refresh dead zone, Undo toast 2 s, Advanced options expands with the same transition, Import folder icon size, Details null text, Sensitive block always shown, Blur (i) icon, flag icon tooltips, image menu only in the preview, accent colours (--accent-edge), settings captions, Testing results box
+- Privacy and repo: docs/PRIVACY-RULES.md, privacy scan in check.mjs, fixture e-mails and portfolio address updated, @ Creator/reference/Linkivo images removed, @ Test local only, v254 test uses assets/
+- Tests: tests/v266.test.mjs (16) and 20 old tests updated where behaviour changed on purpose; 643 pass
+- Not done in this round: see the v2.6.6 entry of Contexts/CONTEXT-v2.6.md

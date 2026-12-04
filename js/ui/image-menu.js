@@ -5,6 +5,7 @@
  * Safety:  the address must be https, http, a blob: or a data:image/ (not SVG) URL. javascript:, file: and everything else is refused.
  *          New tabs open with noopener and noreferrer. Downloads fetch with no cookies and no referrer; if the image host does not allow
  *          that (CORS), the image opens in a new tab instead so it can be saved there. Nothing is stored or logged.
+ * v2.6.6 (owner): only pictures inside the preview (IMAGE_MENU_ZONE) get the menu; thumbnails in lists do not.
  * API: initImageMenu() -> void     safeImageUrl(src, base) -> string|''     menuItemsFor(url) -> ['open'|'copy'|'download'...]    fileNameFor(url, mime)
  */
 import { openMenu } from './popover.js';
@@ -86,10 +87,16 @@ const ACTIONS = {
   download: { label: 'Download image', icon: 'install', run: download }
 };
 
+/** Where the custom image menu is allowed (v2.6.6). */
+export const IMAGE_MENU_ZONE = '.pv, [data-img-menu]';   // .pv = the preview page
+
 export function initImageMenu() {
   document.addEventListener('contextmenu', (e) => {
     const img = e.target && e.target.closest ? e.target.closest('img') : null;
     if (!img || img.closest('input, textarea, .selectable')) return;
+    // v2.6.6 (owner): a picture that is only shown as a thumbnail (folder list and grid, History, Recycle Bin, Profile, search...) has no Open / Copy / Download menu. The browser's own menu stays blocked.
+    //   The menu belongs to the preview, where the picture itself is the content (IMAGE_MENU_ZONE), and to anything marked data-img-menu.
+    if (!img.closest(IMAGE_MENU_ZONE)) { e.preventDefault(); return; }
     const url = safeImageUrl(img.currentSrc || img.src);
     const ids = menuItemsFor(url);
     if (!ids.length) return;

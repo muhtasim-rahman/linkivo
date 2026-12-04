@@ -2,6 +2,7 @@
  * Linkivo — js/features/preview/preview-related.js  (v2.6.2)
  * Purpose: the "Suggested links" list of the Preview (other links of the same folder, site or tags). One builder for BOTH places it shows:
  *          the side column of a wide screen and the last tab ("Suggested", after Details) of a phone or tablet (owner, v2.6.2).
+ * v2.6.6 (owner): each suggestion shows its thumbnail (when Settings > Library > thumbnails is on), and a "+20" button shows 20 more at a time.
  * API: relatedBlock(engine, link, { limit = 20, collapse = null }) -> Element   (v2.6.5: a "All folders / This folder" switch, default All folders)
  *      `collapse` = { open: boolean, onToggle() } adds the hide / show button of the side column (wide screens only).
  */
@@ -9,28 +10,37 @@ import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { faviconUrl, linkTitle } from '../library/folder-style.js';
 import { relatedLinks } from './preview-model.js';
+import { createThumb, thumbsOn } from '../../ui/thumb.js';   // v2.6.6: suggested links show thumbnails (setting "Thumbnails in lists")
 
 /** v2.6.5 (owner): the list can come from ALL folders (default) or from the folder of the link only; the choice is kept for this visit of the app. */
 let relScope = 'all';
 export function relatedBlock(engine, link, { limit = 20, collapse = null } = {}) {
-  const compute = () => relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, limit);
+  let shown = limit;   // v2.6.6: grows by `limit` with the +20 button
+  const compute = () => relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, shown);
   const item = (x) => {
-    const fav = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true' }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
-    const im = h('img', { src: faviconUrl(x.host), alt: '', width: '20', height: '20', loading: 'lazy', referrerpolicy: 'no-referrer' });
-    im.addEventListener('error', () => im.remove(), { once: true }); fav.appendChild(im);
+    // v2.6.6: the thumbnail (page picture, else the site icon) when thumbnails are on; the small site icon otherwise (as before)
+    let fav;
+    if (thumbsOn()) fav = createThumb({ engine, id: x.id, host: x.host, url: x.url, favicon: faviconUrl(x.host), variant: 'row', fl: x.fl || '' });
+    else {
+      fav = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true' }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
+      const im = h('img', { src: faviconUrl(x.host), alt: '', width: '20', height: '20', loading: 'lazy', referrerpolicy: 'no-referrer' });
+      im.addEventListener('error', () => im.remove(), { once: true }); fav.appendChild(im);
+    }
     // data-replace: swaps the history entry, so Back leaves the preview for the folder in one step (v2.4.1)
     return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' }, fav,
       h('span', { class: 'pv-side-tx' }, h('span', { class: 'pv-side-t', text: linkTitle(x) }), h('span', { class: 'pv-side-u', text: x.host || '' }))));
   };
   const toggle = collapse ? h('button', { type: 'button', class: 'btn-icon pv-side-toggle', 'aria-expanded': String(!!collapse.open), 'aria-label': collapse.open ? 'Hide suggested links' : 'Show suggested links', 'data-tip': collapse.open ? 'Hide suggested links' : 'Show suggested links', on: { click: collapse.onToggle } }, icon('panel', { size: 20 })) : null;
   const root = h('div', { class: 'pv-rel' });
-  const scopeBtn = (v, label) => h('button', { type: 'button', class: ['chip', relScope === v && 'is-on'], 'aria-pressed': String(relScope === v), on: { click: () => { if (relScope !== v) { relScope = v; paint(); } } } }, label);
+  const scopeBtn = (v, label) => h('button', { type: 'button', class: ['chip', relScope === v && 'is-on'], 'aria-pressed': String(relScope === v), on: { click: () => { if (relScope !== v) { relScope = v; shown = limit; paint(); } } } }, label);
   function paint() {
     const rel = compute();
     root.replaceChildren(
       h('div', { class: 'pv-side-top' }, h('h2', { class: 'pv-side-h' }, h('span', { class: 'pv-side-h-t', text: 'Suggested links' }), h('span', { class: 'pv-side-n', text: String(rel.length) })), toggle),
       h('div', { class: 'pv-rel-scope', role: 'group', 'aria-label': 'Suggest links from' }, scopeBtn('all', 'All folders'), scopeBtn('folder', 'This folder')),
-      rel.length ? h('ul', { class: 'pv-side-list' }, rel.map(item)) : h('p', { class: 'muted', text: relScope === 'folder' ? 'No other links in this folder yet.' : 'Nothing suggested yet. Links from the same folder, site or with the same tags show up here.' }));
+      rel.length ? h('ul', { class: 'pv-side-list' }, rel.map(item)) : h('p', { class: 'muted', text: relScope === 'folder' ? 'No other links in this folder yet.' : 'Nothing suggested yet. Links from the same folder, site or with the same tags show up here.' }),
+      // v2.6.6 (owner): +20 shows 20 more suggestions (only while the list is full, i.e. there may be more)
+      ...(rel.length >= shown ? [h('button', { type: 'button', class: 'btn btn-sm pv-rel-more', on: { click: () => { shown += limit; paint(); } } }, icon('plus', { size: 16 }), `+${limit}`)] : []));
   }
   paint();
   return root;

@@ -144,7 +144,7 @@ test('defaults and fixes: 2 minute auto lock (client and Worker), settings width
   assert.match(read('css/pages/splash.css'), /\.sp-orb \{[^}]*display: none; \}/); assert.match(read('js/features/splash/splash.js'), /play\(\$\('sp-orb'\)/);
   const lib = read('js/features/library/library-page.js'); assert.match(lib, /icon\('folder-plus'/); assert.match(lib, /btn btn-primary btn-sm is-wide-only/);
   assert.ok(fs.statSync(new URL('../../assets/social/og-default.jpg', import.meta.url)).size > 20000);
-  assert.ok(fs.existsSync(new URL('../../assets/icons/icon-512.png', import.meta.url)));
+  assert.ok(fs.existsSync(new URL('../../assets/icons/icon-512.png', import.meta.url)));   // v2.6.6: the archived artwork folder left the repository, so the check uses a production asset
   assert.ok(fs.existsSync(new URL('../../assets/social/og-overview.jpg', import.meta.url)));
   assert.match(read('js/core/router.js'), /from: current \? fullPath\(\)/); assert.match(read('js/features/preview/preview-page.js'), /router\.navigate\(want, \{ replace: true \}\)/);
   assert.match(read('js/engine/cloud-engine.js'), /SEND_WAIT_MS = 2500/); assert.match(read('js/core/lock.js'), /withTimeout\(adapter\.get\(`users\/\$\{uid\}\/lockState`\), 4000/);

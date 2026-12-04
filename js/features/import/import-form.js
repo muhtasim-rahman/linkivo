@@ -10,7 +10,6 @@
  */
 import { h } from '../../core/dom.js';
 import { folderTile } from '../library/folder-style.js';   // v2.6.5
-import { smoothDetails } from '../../ui/smooth-details.js';   // v2.6.5
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { createSelect } from '../../ui/select.js';
@@ -39,7 +38,7 @@ export function collectWarnings({ files, found, pasteSize }) {
   if (pasteSize > BIG_PASTE) w.push('That is a lot of pasted text. Reading it may take a moment.');
   if (files.length > MANY_FILES) w.push(`${files.length} files at once is a lot. Consider importing them in smaller groups.`);
   for (const f of files) if (f.size > BIG_FILE) w.push(`${f.name} is large (${formatBytes(f.size)}). Reading it can take a while.`);
-  if (found > MANY_LINKS) w.push(`${plural(found, 'link')} found. The import runs in the background: you can minimize it and keep using the app.`);
+  if (found > MANY_LINKS) w.push(`${plural(found, 'link')} found. The import runs while Linkivo is open: you can minimize it and keep using the app, but keep Linkivo open until it is done. If you close it, the import waits and carries on the next time you open Linkivo.`);
   for (const f of files) for (const m of f.warnings || []) w.push(m);
   return w;
 }
@@ -100,8 +99,12 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const sw = (key, label, hint) => h('label', { class: 'imp-sw' }, h('input', { type: 'checkbox', checked: st.opts[key], on: { change: (e) => { st.opts[key] = e.target.checked; if (key === 'bare') reparse(); else rebuild(); } } }), h('span', { class: 'imp-sw-t' }, h('span', { text: label }), hint && h('span', { class: 'help', text: hint })));
   const optsBody = h('div', { class: 'imp-opts-body' });
   // v2.6.4 (owner): the closed block is a real "Advanced options" button, not a bare word
-  const optsBox = compact ? h('details', { class: 'imp-card imp-opts' }, h('summary', { class: 'imp-adv' }, icon('settings', { size: 16 }), h('span', { text: 'Advanced options' }), icon('chevron-down', { size: 16 })), optsBody) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
-  if (compact) smoothDetails(optsBox, optsBody);   // v2.6.5 (owner): Advanced options slides open and closed instead of a hard cut
+  // v2.6.6 (owner: "Advanced options" collapsed with a transition but opened instantly). The native <details> hides its content from the browser's layout while it is closed, so the
+  //   height animation had nothing to measure on opening. Now it is a plain button + a block whose height is a CSS grid row (0fr -> 1fr): the SAME transition runs in both directions.
+  const advBtn = h('button', { type: 'button', class: 'imp-adv', 'aria-expanded': 'false', 'aria-controls': 'imp-adv-body' }, icon('settings', { size: 16 }), h('span', { text: 'Advanced options' }), h('span', { class: 'imp-adv-chev', 'aria-hidden': 'true' }, icon('chevron-down', { size: 16 })));
+  const optsBox = compact ? h('section', { class: 'imp-card imp-opts is-collapsible', 'aria-label': 'Advanced options' }, advBtn, h('div', { class: 'imp-collapse', id: 'imp-adv-body' }, optsBody)) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
+  if (compact) advBtn.addEventListener('click', () => { const open = !optsBox.classList.contains('is-open'); optsBox.classList.toggle('is-open', open); advBtn.setAttribute('aria-expanded', String(open)); });
+  // ! Unused since v2.6.6: smoothDetails (js/ui/smooth-details.js) was this block's v2.6.5 animation. Kept, not deleted; safe to remove in a later cleanup.
   function paintOpts() {
     const tf = st.target && engine.getFolder(st.target);   // v2.6.5 (owner): the picker button shows the folder's own colour and icon, like the picker rows
     folderBtn.replaceChildren(tf ? folderTile(tf, 24) : icon('folder', { size: 18 }), h('span', { text: targetName() }), icon('chevron-down', { size: 16 }));

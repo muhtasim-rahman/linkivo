@@ -56,13 +56,14 @@ test('folder domain filter: every site can be reached (chips + All sites popup),
 
 test('folder three-dot menu: the owner order, wide screens keep the rest outside, Select links is gone from the Library menu', () => {
   const fp = read('js/features/library/folder-page.js');
-  const order = ["label: 'Refresh'", "label: 'Random preview'", "label: 'Select multiple'", "label: 'Rename folder'", "fetchAll, phone", "label: 'Add links here'", "label: 'Export this folder'", "label: 'Delete'", "label: 'Folder settings'"];
+  const order = ["label: 'Refresh'", "label: 'Random preview'", "label: 'Select multiple'", "fetchAll, phone", "label: 'Add links here'", "label: 'Export this folder'", "label: 'Delete'", "label: 'Folder settings'"];
   let at = fp.indexOf("const groups = isFav ? ["); assert.ok(at > 0); const from = fp.indexOf("] : [", at);
   for (const o of order) { const i = fp.indexOf(o, from); assert.ok(i > at, o); assert.ok(i >= at); at = i; }
   assert.match(fp, /phone && \{ label: 'Add links here'/, 'Add links is in the menu on phones only'); assert.match(fp, /const fetchAll = \{ label: 'Fetch details'/);
   assert.doesNotMatch(read('js/features/library/folder-actions.js'), /Select links/); assert.doesNotMatch(read('js/features/library/library-page.js'), /onSelectMode/);
   assert.match(read('css/pages/library.css'), /\.fp-add, \.fp-rand \{ display: none; \}/);
   assert.match(fp, /fp-closesel/); assert.match(fp, /closeSelBtn\.hidden = !st\.selecting/);
+  assert.doesNotMatch(fp, /label: 'Rename folder', icon: 'edit', onSelect/, 'v2.6.6: Rename folder left the menu (a pencil in the title does it)'); assert.match(fp, /class: 'fp-edit'/); assert.match(fp, /Export \(not for locked folders\)/);
 });
 
 test('bulk bar: labels follow the state; Move and Copy open the target folder', () => {
@@ -78,7 +79,8 @@ test('toast: the Toast time is the ceiling; only an Undo about SEVERAL things st
   prefs.set('toast.duration', 1000);
   const life = (msg, o) => { host.replaceChildren(); const d = toast(msg, o); const el = host.firstElementChild; const v = el.style.getPropertyValue('--life'); d(); return v; };
   assert.equal(life('plain', {}), '1000ms'); assert.equal(life('own long duration', { duration: 6000 }), '1000ms', 'a caller can only ask for LESS');
-  assert.equal(life('undo one', { action: { label: 'Undo', onClick() {} }, duration: 6000 }), '1000ms');
+  assert.equal(life('undo one', { action: { label: 'Undo', onClick() {} }, duration: 6000 }), '2000ms', 'v2.6.6: an Undo toast stays 2 s at least, even when the Toast time is shorter');
+  prefs.set('toast.duration', 3000); assert.equal(life('undo one 3s', { action: { label: 'Undo', onClick() {} } }), '3000ms', 'a single Undo follows the person\'s Toast time when it is longer than 2 s'); prefs.set('toast.duration', 1000);
   assert.equal(life('undo many', { action: { label: 'Undo', onClick() {} }, many: true }), '5000ms');
   prefs.set('toast.duration', 10000); assert.equal(life('undo many long', { action: { label: 'Undo', onClick() {} }, many: true }), '10000ms');
   prefs.remove('toast.duration'); host.replaceChildren();
@@ -89,14 +91,15 @@ test('smooth details: motion rules and the fallback', async () => {
   const doc = (d) => ({ documentElement: { dataset: d } }); const mm = (reduce) => () => ({ matches: reduce });
   assert.equal(motionAllowed(doc({}), mm(false)), true); assert.equal(motionAllowed(doc({ transitions: 'off' }), mm(false)), false); assert.equal(motionAllowed(doc({ motion: 'reduce' }), mm(false)), false);
   assert.equal(motionAllowed(doc({ motion: 'system' }), mm(true)), false); assert.equal(motionAllowed(doc({ motion: 'full' }), mm(true)), true);
-  assert.match(read('js/features/import/import-form.js'), /smoothDetails\(optsBox, optsBody\)/);
+  // v2.6.6: Advanced options is a CSS grid-row disclosure now (the same transition both ways); smoothDetails is kept but unused
+  const imp6 = read('js/features/import/import-form.js'); assert.doesNotMatch(imp6.replace(/\/\/.*$/gm, ''), /smoothDetails\(/); assert.match(imp6, /class: 'imp-collapse'/); assert.match(read('css/pages/data.css'), /grid-template-rows: 0fr/);
 });
 
 test('blur and reports: re-check event, one report button, Cancel report, hidden when the switch is off, See anyway is one visit', () => {
   const sl = read('js/core/sensitive-lists.js'); assert.match(sl, /export function listFlagsOf/); assert.match(sl, /export const announceSensChange/); assert.match(sl, /return listFlagsOf\(link\)/);
   assert.match(read('js/ui/thumb.js'), /addEventListener\('lk:sens'/); assert.match(read('js/ui/thumb.js'), /el\.__sens = /);
   const pp = read('js/features/preview/preview-page.js'); assert.match(pp, /addEventListener\('lk:sens', paintVeil\)/); assert.match(pp, /revealedUrls\.clear\(\)/);
-  const t = read('js/features/preview/preview-tabs.js'); assert.match(t, /dataset\.blur === 'on' \? \[sensitiveSection/);
+  const t = read('js/features/preview/preview-tabs.js'); assert.doesNotMatch(t, /dataset\.blur === 'on' \? \[sensitiveSection/, 'v2.6.6: the Sensitive block is always shown'); assert.match(t, /sensitiveSection\(\{ link/);
   const s = read('js/features/preview/sens-section.js'); assert.match(s, /listed \? 'Report not sensitive' : 'Report as sensitive'/); assert.match(s, /'Cancel report'/); assert.match(s, /announceSensChange\(\)/);
   assert.doesNotMatch(s, /'Undo report'/);
   const cat = read('js/features/settings/catalog.js'); assert.match(cat, /label: 'Blur sensitive content \(Beta\)', info: /);

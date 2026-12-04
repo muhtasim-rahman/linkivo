@@ -95,14 +95,16 @@ test('library install suggestion: no popup for "installed, but this is a browser
 test('delete account: one popup for all four steps, red theme, labelled icon buttons', async () => {
   const { openDeleteAccount } = await import('../../js/features/settings/delete-account.js');
   setSession({ mode: 'account', user: { uid: 'u1', email: 'me@example.com', name: 'Me', providerData: [{ providerId: 'password' }] }, status: 'active' });
-  await openDeleteAccount(); await tick(10);
+  const { prefs: lp } = await import('../../js/core/local-prefs.js'); lp.set('auth.sends.delete', []);   // v2.6.6: starting the flow has a growing wait
+  const started = openDeleteAccount(); await tick(30);
+  $$('.sheet button').find((b) => b.textContent === 'Continue').click(); await started; await tick(10);   // v2.6.6: the link asks first
   assert.equal($$('.sheet').length, 1); const sheet = $('.sheet');
   assert.ok(sheet.classList.contains('da-sheet'));
   assert.equal($$('.da-steps li').length, 4, 'four steps in the bar'); assert.equal($('.da-steps .is-now').textContent, 'Verify');
   const btns = $$('.da-foot .da-btn'); assert.ok(btns.length >= 1);
   for (const b of btns) { assert.ok(b.getAttribute('aria-label'), 'icon button keeps its name'); assert.ok($('svg', b), 'has an icon'); assert.ok($('.da-bt', b), 'text part exists for wide popups'); }
   const css = read('css/pages/settings.css');
-  assert.match(css, /\.da-sheet \{ --accent: var\(--danger\)/); assert.match(css, /max-width: 479px\) \{\s*\.da-btn \.da-bt \{ display: none/);
+  assert.match(css, /\.da-sheet \{ --accent: var\(--danger\)/); assert.doesNotMatch(css, /\.da-btn \.da-bt \{ display: none/, 'v2.6.6: the buttons keep their text on phones'); assert.match(css, /\.da-list svg \{ color: var\(--danger\)/);
   sheet.querySelector('.sheet-head .btn-icon').click(); await tick(250);
 });
 
@@ -113,7 +115,8 @@ test('edit link: the sheet edits description and tags too, saves one patch, and 
   const f = await e.createFolder({ name: 'F' }); const r = await e.addLinks([{ url: 'https://a.test/x', title: 'A', desc: 'old note', tags: 'one' }], { fid: f.id }); const id = r.added[0].id;
   const p = bulk.editLink(e, [id]); await tick(70);
   const sheet = $('.sheet'); const fields = $$('input, textarea', sheet);
-  const desc = $('textarea[aria-label="Description"]', sheet), tags = $('input[aria-label="Tags"]', sheet); assert.equal(desc.value, 'old note'); assert.equal(tags.value, 'one');
+  const desc = $('textarea[aria-label="Description"]', sheet), tags = $('input[aria-label="New tag"]', sheet); assert.equal(desc.value, 'old note'); assert.deepEqual($$('.tagf-chip .tagf-t', sheet).map((c) => c.textContent), ['one']);   // v2.6.6: tags are badges
+  $('.tagf-x', sheet).click();   // remove the old badge, then type the new ones
   desc.value = 'New note'; tags.value = 'Two, three ,two'; $$('.sheet-foot button', sheet).find((b) => b.textContent === 'Save').click(); await tick(30);
   assert.equal(e.getLink(id).desc, 'New note'); assert.equal(e.getLink(id).tags, 'Two,three', 'tags keep their case, duplicates are dropped');
   await p; $$('.toast .toast-action').forEach((b) => b.click()); await tick(10); assert.equal(e.getLink(id).desc, 'old note', 'Undo restores');

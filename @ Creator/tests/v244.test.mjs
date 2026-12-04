@@ -58,7 +58,7 @@ test('edit profile: changes are detected; the sheet asks before discarding; the 
 
 test('thumbnails: saved image, then saved screenshot, then the site icon; off switch; selection only in select mode', async () => {
   const T = await import('../../js/ui/thumb.js');
-  assert.deepEqual(T.thumbSources({ image: 'https://a/i.jpg', shot: 'https://s/x.png' }), ['https://a/i.jpg', 'https://s/x.png']); assert.deepEqual(T.thumbSources({ image: 'javascript:x', shot: 'http://s' }), []); assert.deepEqual(T.thumbSources(null), []);
+  assert.deepEqual(T.thumbSources({ image: 'https://a/i.jpg', shot: 'https://s/x.png' }), ['https://a/i.jpg'], 'v2.6.6: a link with a page image never gets a screenshot'); assert.deepEqual(T.thumbSources({ shot: 'https://s/x.png' }), ['https://s/x.png']); assert.deepEqual(T.thumbSources({ image: 'javascript:x', shot: 'http://s' }), []); assert.deepEqual(T.thumbSources(null), []);
   const engine = { peekLinkMeta: async (id) => (id === 'a' ? { image: 'https://a/i.jpg' } : null) };
   const el = T.createThumb({ engine, id: 'a', host: 'x.com', favicon: 'https://f/x.ico' }); document.body.appendChild(el);
   assert.ok(el.querySelector('.pk-fav'), 'the site icon is underneath'); await new Promise((r) => setTimeout(r, 10)); assert.equal(el.querySelector('img.thb-img').getAttribute('src'), 'https://a/i.jpg');

@@ -52,7 +52,11 @@ test('image menu: only safe URLs, three actions, safe file names', async () => {
 test('image menu: right-click on an img opens the menu, Escape closes it, a plain element does not', async () => {
   const { initImageMenu } = await imp('js/ui/image-menu.js');
   initImageMenu();
-  const img = document.createElement('img'); img.src = 'https://a.test/cat.png'; document.body.appendChild(img);
+  const zone = document.createElement('div'); zone.className = 'pv'; document.body.appendChild(zone);   // v2.6.6: the menu belongs to the preview page
+  const thumb = document.createElement('img'); thumb.src = 'https://a.test/thumb.png'; document.body.appendChild(thumb);
+  const tev = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }); thumb.dispatchEvent(tev); await tick(5);
+  assert.equal(tev.defaultPrevented, true, 'the browser menu stays blocked'); assert.equal(document.querySelectorAll('.pop').length, 0, 'v2.6.6: a list thumbnail has no image menu'); thumb.remove();
+  const img = document.createElement('img'); img.src = 'https://a.test/cat.png'; zone.appendChild(img);
   const ev = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 });
   img.dispatchEvent(ev); await tick(5);
   assert.equal(ev.defaultPrevented, true);

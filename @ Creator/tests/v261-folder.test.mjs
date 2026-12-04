@@ -48,7 +48,7 @@ test('Export selection opens the export popup for the selected links only', asyn
 });
 
 test('a domain filter change keeps the selected links (also the hidden ones)', async () => {
-  await router.navigate('/library'); await tick(60);   // a fresh page: the first test left Alpha one selected
+  await router.navigate('/library', { replace: true }); await tick(60);   // (v2.6.6: replace skips the leave guard) a fresh page: the first test left Alpha one selected
   await router.navigate(`/folder/${A.id}?select=1`); await waitFor(() => $$('.lrow').length === 5);
   click(rowFor('Alpha one')); await tick(40); click(rowFor('Beta one')); await tick(40);
   assert.match($('.selcount').textContent, /2 selected/);
@@ -71,7 +71,7 @@ test('select all adds the visible links, selecting none clears everything, a del
 
 // ---- Export popup: the Copy card ----
 test('Copy card: links only, one per line, to the clipboard, no download', async () => {
-  await router.navigate('/library'); await tick(60);
+  await router.navigate('/library', { replace: true }); await tick(60);
   const { openExport } = await import('../../js/features/export/export-sheet.js');
   let downloaded = 0, written = null;
   globalThis.URL.createObjectURL = () => { downloaded++; return 'blob:x'; }; globalThis.URL.revokeObjectURL = () => {};

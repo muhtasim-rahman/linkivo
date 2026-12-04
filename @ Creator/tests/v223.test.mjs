@@ -32,14 +32,14 @@ test('import log: a row removed on another device also leaves this device (sync 
   A.dispose();
 });
 
-test('import log: auto delete removes only finished rows older than 7 days, and only when on', async () => {
+test('import log: auto delete removes only finished rows older than the limit (3 days since v2.6.6), and only when on', async () => {
   const { expiredRows, createImportLog } = await imp('js/core/import-log.js'); const DAY = 86400000, now = 100 * DAY;
   const rows = [{ id: 'old', status: 'done', createdAt: now - 8 * DAY }, { id: 'new', status: 'done', createdAt: now - 2 * DAY }, { id: 'run', status: 'running', createdAt: now - 20 * DAY }];
   assert.deepEqual(expiredRows(rows, 7, now).map((r) => r.id), ['old']); assert.deepEqual(expiredRows(rows, 0, now), [], 'off by default');
   const q = fakeQueue([{ id: 'x', type: 'import', status: 'done', createdAt: Date.now() - 9 * DAY }, { id: 'y', type: 'import', status: 'done', createdAt: Date.now() }]);
   let days = 0; const log = createImportLog({ queue: q, autoDays: () => days });
   assert.equal(await log.purgeOld(), 0); days = 7; assert.equal(await log.purgeOld(), 1); assert.deepEqual(q.list().map((j) => j.id), ['y']);
-  const { CATALOG } = await imp('js/features/settings/catalog.js'); const e = CATALOG.find((c) => c.id === 'impAutoClear'); assert.equal(e.default, false); assert.equal(e.key, 'import.autoClear');
+  const { CATALOG } = await imp('js/features/settings/catalog.js'); const e = CATALOG.find((c) => c.id === 'impAutoClear'); assert.equal(e.default, true, 'v2.6.6: on by default, 3 days'); assert.equal(e.key, 'import.autoClear'); assert.match(e.desc, /3 days/);
 });
 
 test('devices: state names, signed-out devices carry a time and stay in the list', async () => {

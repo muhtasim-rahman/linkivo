@@ -162,9 +162,11 @@ export class Engine {
   }
 
   // ---- folders -----------------------------------------------------------------------------------------------------
-  async createFolder(data) {
+  /** v2.6.6: `locked: true` creates the folder inside the vault tree (only while the vault is open): a duplicate of a locked folder must never appear in the normal library, not even for a moment. */
+  async createFolder(data, { locked = false } = {}) {
     const t = this.now();
     const rec = { id: newId(t), ...sanitizeFolder(data, t) };
+    if (locked) { rec.lk = true; this.lk.folders.add(rec.id); }
     const ch = this._newChanges();
     this._putFolder(ch, rec);
     await this._finish(ch);
@@ -346,7 +348,7 @@ export class Engine {
     const src = this.folders.get(id);
     if (!src || src.del) return null;
     const { id: _id, lc, up, del, pinned, ...rest } = src;
-    const copy = await this.createFolder({ ...rest, name: (name || `${src.name} copy`).slice(0, 80), order: (src.order || 0) + 1 });
+    const copy = await this.createFolder({ ...rest, name: (name || `${src.name} copy`).slice(0, 80), order: (src.order || 0) + 1 }, { locked: !!src.lk });   // v2.6.6 (owner): the copy of a locked folder stays locked
     const links = this.listLinks({ fid: id }).map(({ id: _l, fid, up: _u, del: _d, imp, ...fields }) => fields);
     if (links.length) await this.addLinks(links, { fid: copy.id, dedupe: false });
     return this.folders.get(copy.id);

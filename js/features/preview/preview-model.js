@@ -50,12 +50,19 @@ export const thumUrl = (url, width = 1200) => `https://image.thum.io/get/width/$
 export const shotUrl = mshotUrl;   // kept: older callers (and tests) ask for the plain mShots address
 
 const FILE_AUDIO = /\.(mp3|m4a|aac|wav|oga|ogg|opus|flac)(\?|#|$)/i, FILE_PDF = /\.pdf(\?|#|$)/i;
+/** v2.6.6 (owner item 23): an address that ENDS in a picture or video file name is that file, so the preview knows what it is without asking the page. */
+export const FILE_IMAGE = /\.(jpe?g|png|gif|webp|avif|bmp|svg|ico)(\?|#|$)/i, SURE_VIDEO = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i;   // .ogg is left out on purpose: it can be audio
+const isHttp = (u) => !!u && /^https?:\/\//i.test(u);
+/** 'photo' | 'video' | 'pdf' | null: what the ADDRESS itself is (by its file extension), used for the preview tabs and the folder Show filter. */
+export function fileKind(url) { if (!isHttp(url)) return null; const path = String(url).split(/[?#]/)[0]; if (FILE_IMAGE.test(path)) return 'photo'; if (SURE_VIDEO.test(path)) return 'video'; if (FILE_PDF.test(path)) return 'pdf'; return null; }
 /** v2.3.1: an audio address (Microlink found one, or the link itself is an audio file) and a PDF address (the link is a PDF). */
 export function audioSource(link, meta) { for (const raw of [meta && meta.audio, link && link.url]) { if (raw && /^https?:\/\//i.test(raw) && FILE_AUDIO.test(raw)) return raw; } return (meta && meta.audio && /^https?:\/\//i.test(meta.audio)) ? meta.audio : null; }
 export const pdfSource = (link) => (link && link.url && /^https?:\/\//i.test(link.url) && FILE_PDF.test(link.url) ? link.url : null);
 
 export function availableTabs(link, meta) {
   const m = meta || {}, out = [];
+  // v2.6.6 (owner item 23): when the address itself is a picture, a video file or a PDF we are SURE what it is: only that tab and Details (Suggested stays as the side list / last tab)
+  const sure = fileKind(link && link.url); if (sure) return [sure, 'details'];
   const web = safeHref(link && link.url) !== '#';
   if (web && frameState(m) !== false && !pdfSource(link)) out.push('page');
   if (m.image && /^https?:\/\//i.test(m.image)) out.push('photo');

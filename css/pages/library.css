@@ -217,3 +217,39 @@
   .lrow:not(.is-selecting):not(.is-selected) .lcheck { display: grid; opacity: 0; pointer-events: none; }
   .lrow:not(.is-selecting):not(.is-selected):has(.thb:hover) .lcheck, .lrow:not(.is-selecting):not(.is-selected) .lcheck:hover { opacity: 1; pointer-events: auto; }
 }
+
+/* ======================= v2.6.6 (owner round) ======================= */
+/* A selected card shows ONE border around the whole card (an outline follows the card's corners); the old outline sat on the square picture and did not match the rounded corners.
+   The thin line between the picture and the text is hidden while the card is selected. */
+.vlist.is-grid .lrow.is-card.is-selected { outline: 2px solid var(--accent-edge); outline-offset: -2px; border-color: var(--accent-edge); }
+.vlist.is-grid .lrow.is-card.is-selected .lcover { outline: none; border-bottom-color: transparent; }
+.lrow.is-selected .thb { outline-offset: -2px; }
+.lrow.is-card.is-flash { border-radius: var(--r-group); --flash-bg: var(--surface); }
+/* a CUT link (Ctrl+X) is muted until it is pasted or the cut is forgotten */
+.lrow { transition: opacity var(--t-std, 180ms) ease; }
+.lrow.is-cut { opacity: .42; }
+/* inline rename: the pencil at the end of the title and the input that replaces the title text */
+.fp-name { display: flex; align-items: center; flex-wrap: wrap; column-gap: 2px; }
+.fp-nm { min-width: 0; overflow-wrap: anywhere; }
+.fp-edit { position: relative; display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: 4px; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; }
+.fp-edit::after { content: ''; position: absolute; inset: -8px; }   /* 44px touch target without a big pencil */
+@media (hover: hover) { .fp-edit:hover { background: var(--surface-2); color: var(--text); } }
+.fp-rename { width: 100%; min-width: 0; font: inherit; color: inherit; background: transparent; border: 0; border-bottom: 2px solid var(--accent-edge); border-radius: 0; padding: 0 0 2px; outline: none; }
+/* the paged footer: three dots while the next part of a long folder loads */
+.pg-dots { display: none; justify-content: center; gap: 6px; padding: var(--s2) 0; }
+.pg.is-loading .pg-dots { display: flex; } .pg.is-loading .pg-l, .pg.is-loading .pg-b { display: none; }
+.pg-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: pg-dot 900ms ease-in-out infinite; }
+.pg-dots i:nth-child(2) { animation-delay: 150ms; } .pg-dots i:nth-child(3) { animation-delay: 300ms; }
+@keyframes pg-dot { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .pg-dots i { animation: none; opacity: .7; } }
+
+/* v2.6.6: the tag editor (badges in one box). Press a badge to change it, the cross removes it. */
+.tagf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 48px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); cursor: text; }
+.tagf:focus-within { border-color: var(--accent-edge); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tagf-chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; }
+.tagf-t, .tagf-x { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.tagf-t { min-height: 32px; padding: 0 4px 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.tagf-x { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 3px; border-radius: 50%; }
+.tagf-x::after { content: ''; position: absolute; inset: -8px -4px; }   /* a 44px touch target around the small cross */
+@media (hover: hover) { .tagf-x:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+.tagf-in { flex: 1 1 120px; min-width: 100px; min-height: 32px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; padding: 0 4px; }

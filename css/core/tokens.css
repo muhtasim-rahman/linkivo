@@ -57,9 +57,9 @@
 :root[data-accent='amber']   { --accent: #f59e0b; --accent-strong: #f59e0b; --accent-fg: #1c1204; --accent-text: #92400e; }
 :root[data-accent='slate']   { --accent: #64748b; --accent-strong: #475569; --accent-fg: #fff; --accent-text: #475569; }
 :root[data-theme='dark'][data-accent='blue']    { --accent-text: #8ab8ff; --accent-strong: #2f6fe0; }
-:root[data-theme='dark'][data-accent='emerald'] { --accent-text: #4ade9c; --accent-strong: #0f9d6e; }
+:root[data-theme='dark'][data-accent='emerald'] { --accent-text: #4ade9c; --accent-strong: #0b8559; }   /* v2.6.6: white text on it is 4.65:1 (was 3.5:1) */
 :root[data-theme='dark'][data-accent='violet']  { --accent-text: #b79cff; --accent-strong: #7c4de6; }
-:root[data-theme='dark'][data-accent='rose']    { --accent-text: #ff8da1; --accent-strong: #e0314f; }
+:root[data-theme='dark'][data-accent='rose']    { --accent-text: #ff8da1; --accent-strong: #d63552; }   /* v2.6.6: 4.68:1 (was 4.4:1) */
 :root[data-theme='dark'][data-accent='amber']   { --accent-text: #fbbf24; }
 :root[data-theme='dark'][data-accent='slate']   { --accent-text: #a3b2c7; --accent-strong: #5b6b82; }
 
@@ -86,3 +86,10 @@
   :root { --ctl-h: 36px; --row-h: 40px; }
   :root[data-density='comfortable'] { --ctl-h: 40px; --row-h: 48px; }
 }
+
+/* v2.6.6 (owner, item 47: accent colours that are hard to see). --accent-edge is the accent for THIN graphics (focus rings, selection outlines, input borders): at least 3:1 against the page.
+   Emerald (2.5:1) and amber (2.1:1) were too faint on the light theme; the dark theme keeps --accent (all six are 4:1 or more there). */
+:root { --accent-edge: var(--accent); }
+:root[data-accent='emerald'] { --accent-edge: #059669; }
+:root[data-accent='amber'] { --accent-edge: #d97706; }
+:root[data-theme='dark'] { --accent-edge: var(--accent); }

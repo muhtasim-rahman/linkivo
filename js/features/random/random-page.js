@@ -32,6 +32,7 @@ import { buildFilterPanel, loadFilters, saveFilters, poolCount } from './random-
 import { createSelect } from '../../ui/select.js';
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
 import { createMiniCard } from './mini-card.js';   // v2.5.6: the thin Surprise bar on phones
+import { takeReturn } from './random-return.js';   // v2.6.6: Back from "Show in its folder" reopens the same preview
 
 const MODE_LABEL = { balanced: 'Balanced', points: 'Points only', equal: 'Equal chance', underdog: 'Low points first', fresh: 'Never opened first' };
 
@@ -59,7 +60,7 @@ export async function mount(container, ctx) {
   const hubCard = h('section', { class: 'rnd-card', 'aria-labelledby': 'rnd-h' });
   const quick = h('section', { class: 'rnd-quick', 'aria-label': 'Random options' });
   const recent = h('section', { class: 'rnd-recent', 'aria-label': 'Picked this time' });
-  const panel = buildFilterPanel({ engine, filters, onChange: () => { saveFilters(prefs, filters); paintCard(); } });
+  const panel = buildFilterPanel({ engine, filters, onChange: () => { saveFilters(prefs, filters); patchCard(); } });   // v2.6.6: in place, not a rebuild
   const hub = h('div', { class: 'rnd-hub' }, h('div', { class: 'rnd-left' }, hubCard, quick, recent),
     h('div', { class: 'rnd-side' }, panel.el));   // v2.4.3: no 'Folders and filters' title (PC alignment); the card on the left already shows how many links are in play
   const stage = h('div', { class: 'rnd-stage', hidden: true });
@@ -129,6 +130,20 @@ export async function mount(container, ctx) {
       n === 0 ? h('p', { class: 'rnd-warn', text: engine.listLinks().length ? 'The filters leave no links. Loosen the filters (on the right, or below on a phone).' : 'Add links to a folder first. Random Discover picks from your own library.' }) : null].filter(Boolean));
   }
 
+  /** v2.6.6 (owner): a filter change updates ONLY what changed in the card (the count, the title, the filter chips, the disabled buttons and the warning) in place. The card is not rebuilt, so its
+   *  fade-and-rise does not restart and the Surprise button does not flicker while the person taps filters. A card that was never built yet gets the full paint. */
+  function patchCard() {
+    const strong = hubCard.querySelector('.rnd-pool strong'); if (!strong) { paintCard(); return; }
+    const n = pool(), chips = describeFilters(filters, nameOf);
+    mini.paint(n, seen.size);
+    strong.textContent = n.toLocaleString(); if (strong.nextElementSibling) strong.nextElementSibling.textContent = n === 1 ? ' link in play' : ' links in play';
+    const title = hubCard.querySelector('#rnd-h'); if (title) title.textContent = n ? 'Open something you saved' : 'Nothing to pick from';
+    const box = hubCard.querySelector('.rnd-chips'); if (box) box.replaceChildren(...(chips.length ? chips : ['No filters']).map((c) => h('span', { class: ['rnd-chip', !chips.length && 'is-quiet'], role: 'listitem', text: c })));
+    for (const b of hubCard.querySelectorAll('.rnd-go, .rnd-die')) b.disabled = n === 0;
+    let warn = hubCard.querySelector('.rnd-warn');
+    if (n === 0) { if (!warn) { warn = h('p', { class: 'rnd-warn' }); hubCard.appendChild(warn); } warn.textContent = engine.listLinks().length ? 'The filters leave no links. Loosen the filters (on the right, or below on a phone).' : 'Add links to a folder first. Random Discover picks from your own library.'; } else if (warn) warn.remove();
+  }
+
   // ---- picking and opening --------------------------------------------------------------------------------------------------------------------
   async function next(fromHub = false) {
     if (picking || disposed) return;
@@ -158,9 +173,12 @@ export async function mount(container, ctx) {
   }
 
   async function openPreview(lid) {
-    stopAuto();
+    // v2.6.6 (owner): the "Next in 15s" badge shows its timer AT ONCE, when the link is chosen, not after the preview has finished loading. The old stop repainted "Auto next off" between two links and the
+    //   countdown only started after the page had mounted (a second or more later). A quiet reset (no repaint) and an immediate start fix both.
+    clearInterval(timer); timer = 0; paused = false;
     try { stopPreview && stopPreview(); } catch { /* ignore */ }
     stage.replaceChildren(); hub.hidden = true; stage.hidden = false; strip.hidden = false; mini.sync();
+    startAuto(); paintStrip();
     document.documentElement.dataset.rnd = '1'; setBar(false);
     // v2.5.1 (owner): Back from the playing preview returns to the Random hub, not to the page before Random. The playing view is a back layer, like a popup.
     if (!playLayer) playLayer = pushLayer(() => { playLayer = null; if (cameFrom) leaveToFolder(); else showHub(); });   // v2.6.0: started from a folder = Back returns to that folder
@@ -176,7 +194,7 @@ export async function mount(container, ctx) {
     // v2.5.0 (owner): deleting the link that is open in Random does not close the preview: the next random link opens (onGone). Only when nothing is left does it return to the hub.
     const embedded = { src: 'random', onClose: cameFrom ? leaveToFolder : showHub, onGone: () => { next(); }, onBlocked: () => next(), bar: () => [], float: () => fab };   // v2.6.2: no toast (the next link opening is the answer); a link blocked from Random also moves on   // v2.4.2: the action bar keeps its normal single line
     stopPreview = await m.mount(stage, { params: { lid }, query: {}, router, embedded });
-    fabEl = fab; paintStrip(); placeStrip(); paintRecent(); startAuto();
+    fabEl = fab; placeStrip(); paintRecent();   // v2.6.6: the countdown already runs (see the top of this function)
   }
 
   let playLayer = null;
@@ -272,5 +290,7 @@ export async function mount(container, ctx) {
   paintCard(); paintQuick(); paintRecent();
   if (presetFolder) next(true);   // "Random from this folder": no panel stop, a link opens straight away
   document.title = 'Random Discover | Linkivo';
+  // v2.6.6 (owner): coming back with Back from "Show in its folder" reopens the same Random preview (any other way in forgets the note)
+  { const back = takeReturn(!!ctx.pop); if (back && engine.getLink(back) && !engine.getLink(back).del) openPreview(back); }
   return () => { disposed = true; trail.length = 0; clearTimeout(liveT); offLive.forEach((o) => o()); mini.destroy(); if (playLayer) { const l = playLayer; playLayer = null; l.remove(); } stopAuto(); off(); document.removeEventListener('keydown', onKey); wideMq.removeEventListener && wideMq.removeEventListener('change', placeStrip); try { stopPreview && stopPreview(); } catch { /* ignore */ } try { filterSheet && filterSheet.close(); } catch { /* ignore */ } try { optSheet && optSheet.close(); } catch { /* ignore */ } delete document.documentElement.dataset.rnd; setBar(true); };
 }

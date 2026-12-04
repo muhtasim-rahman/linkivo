@@ -11,7 +11,8 @@
 .imp-files { display: grid; gap: var(--s1); margin-top: var(--s2); } .imp-file { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-control); background: var(--surface-2); }
 .imp-fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; } .imp-fmeta { color: var(--sub); font-size: var(--fs-sm); white-space: nowrap; }
 .imp-formats { margin-top: var(--s2); } .imp-formats summary { cursor: pointer; color: var(--accent-text); font-weight: 560; min-height: 32px; display: flex; align-items: center; } .imp-fmt { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s2) 0; }
-.imp-opts { display: grid; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); } .imp-target { display: grid; gap: var(--s1); } .imp-folder { justify-content: flex-start; gap: var(--s2); } .imp-folder span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.imp-opts { display: grid; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); } .imp-target { display: grid; gap: var(--s1); } .imp-folder { justify-content: flex-start; gap: var(--s2); } .imp-folder > span:not(.ftile) { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-folder .ftile { flex: none; }   /* v2.6.6 (owner): the folder icon was stretched into a wide pill on phones and squeezed to nothing on wide screens: the old rule gave EVERY span flex: 1, the tile included */
 .imp-sw { display: flex; align-items: center; gap: var(--s3); min-height: 36px; cursor: pointer; } .imp-sw input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .imp-warn { display: grid; gap: var(--s1); } .imp-note { display: flex; gap: var(--s2); align-items: flex-start; margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-control); background: color-mix(in srgb, var(--warning) 14%, transparent); font-size: var(--fs-sm); } .imp-note svg { flex: none; margin-top: 2px; color: var(--warning); }
 .imp-backup { padding: var(--s3) var(--s4); border: 1px solid var(--accent); border-radius: var(--r-group); background: var(--accent-soft); display: grid; gap: var(--s2); } .imp-backup[hidden] { display: none; } .imp-backup p { margin: 0; } .imp-restore { display: grid; gap: var(--s1); }
@@ -131,3 +132,43 @@
 
 /* v2.6.3: Background jobs toolbar (Clear all) */
 .jobs-toolbar { display: flex; justify-content: flex-end; margin: 0 0 var(--s2); }
+
+/* v2.6.6: Advanced options of the Import popup: one CSS transition for both directions (grid row 0fr <-> 1fr) */
+.imp-adv { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; text-align: left; }
+.imp-adv > span:not(.imp-adv-chev) { flex: 1; }
+.imp-adv-chev { display: inline-grid; transition: transform 220ms var(--ease); }
+.imp-opts.is-open .imp-adv-chev { transform: rotate(180deg); }
+@media (hover: hover) { .imp-adv:hover { background: var(--surface-2); } }
+.imp-opts.is-collapsible { gap: 0; }
+.imp-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 240ms var(--ease), opacity 200ms ease, visibility 0s linear 240ms; }
+.imp-opts.is-open .imp-collapse { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows 240ms var(--ease), opacity 200ms ease, visibility 0s; padding-top: var(--s2); }
+.imp-collapse > .imp-opts-body { overflow: hidden; min-height: 0; }
+@media (prefers-reduced-motion: reduce) { .imp-collapse, .imp-adv-chev { transition: none; } }
+
+/* v2.6.6: Recycle Bin. Folder rows look different from link rows; Restore and Delete forever sit side by side. */
+.bin-row.is-folder { background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.bin-row.is-folder.is-selected { background: var(--accent-soft); }
+.bin-chip { display: inline-flex; align-items: center; gap: 3px; flex: none; margin-right: 6px; padding: 1px 7px 1px 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 700; vertical-align: 1px; }
+.bin-row .ltitle { display: flex; align-items: center; min-width: 0; } .bin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.bin-empty:disabled, .bin-restore-all:disabled { opacity: .45; cursor: default; }
+.bin-headrow .bin-restore-all { margin-right: var(--s1); }
+@media (max-width: 640px) { .bin-restore-all .bin-empty-t { display: none; } }
+
+/* v2.6.6: Show more under Recent imports */
+.imp-more { display: block; margin: var(--s2) auto 0; min-height: 44px; } .imp-more[hidden] { display: none; }
+
+/* v2.6.6 (owner item 13): the duplicate scan page */
+.dup-scope, .dup-group { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); }
+.dup-results { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.dup-scope-tools, .dup-bar, .dup-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.dup-bar { justify-content: space-between; }
+.dup-flist, .dup-copies { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.dup-flist { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-control); padding: var(--s1); }
+.dup-f, .dup-copy label { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s2); border-radius: 8px; cursor: pointer; }
+.dup-f input, .dup-copy input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.dup-fn, .dup-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dup-url { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; } .dup-key { margin: 0; overflow-wrap: anywhere; }
+.dup-copy.is-remove { background: var(--danger-soft); }
+.dup-best { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 700; }
+@media (hover: hover) { .dup-f:hover, .dup-copy label:hover { background: var(--surface-2); } }

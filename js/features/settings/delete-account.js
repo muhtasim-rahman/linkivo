@@ -35,6 +35,8 @@ import app from '../../core/app-info.js';
 import { getLock } from '../../core/lock.js';
 import { securePost } from '../../core/worker-client.js';
 import { signOutUser, freshIdToken } from '../auth/auth-service.js';
+import { sendAllowed as startAllowed, recordSend as recordStart } from '../../core/send-limit.js';   // v2.6.6: the start of this flow has a growing wait
+import { confirmDialog } from '../../ui/confirm.js';
 
 export const PHRASE = 'DELETE ACCOUNT';
 export const REQUEST_TO = 'linkivo.web@gmail.com';
@@ -57,13 +59,18 @@ const STEP_NAMES = ['Verify', 'Review', 'Confirm', 'Delete'];
 
 export async function openDeleteAccount() {
   const s = getSession(); if (s.mode !== 'account') return;
+  // v2.6.6 (owner): the link asks first, and starting the flow again and again waits longer each time (1 min up to 3 days). Nothing is deleted by this question.
+  const gate = startAllowed('delete', 'account');
+  if (!gate.ok) { toast(`You started this a moment ago. You can start again in ${friendlyWait(gate.waitMs)}.`); return; }
+  if (!(await confirmDialog({ title: 'Delete your account?', message: 'Next you confirm it is you and read what happens. Nothing is deleted yet.', confirmLabel: 'Continue', danger: true }))) return;
+  recordStart('delete', 'account');
   await loadCss('/css/pages/settings.css');
   const user = s.user, usesPassword = hasPassword(user);
   const body = h('div', { class: 'da' });
   let sheet = null, facts = null, verifiedAt = 0, working = false, finished = false;
   const err = h('p', { class: 'help is-error', role: 'alert' });
 
-  /** A button that is text + icon on wide popups and icon only on narrow phones (CSS hides .da-bt under 480px; label stays for screen readers and the tooltip). */
+  /** A button with text + icon (v2.6.6: also on narrow phones, they were icon-only before). */
   const btn = (ic, label, fn, { primary = false, tag = 'button', attrs = {} } = {}) => h(tag, { type: tag === 'button' ? 'button' : null, class: ['btn', 'da-btn', primary && 'btn-primary'], 'aria-label': label, 'data-tip': label, on: fn ? { click: fn } : null, ...attrs }, icon(ic, { size: 18 }), h('span', { class: 'da-bt', text: label }));
   const foot = (left, right) => h('div', { class: 'da-foot' }, left || h('span'), right);
 
@@ -101,6 +108,8 @@ export async function openDeleteAccount() {
     };
     const forgot = h('button', { type: 'button', class: 'link', text: 'Forgot password?', on: { click: async () => {
       const g = sendAllowed('reset', user.email); if (!g.ok) { err.textContent = `A link was sent recently. Try again in ${friendlyWait(g.waitMs)}.`; return; }
+      // v2.6.6 (owner): ask before the email goes out (the wait grows with every email to the same address)
+      if (!(await confirmDialog({ title: 'Send a password reset email?', message: `A link to choose a new password will be sent to ${maskEmail(user.email)}.`, confirmLabel: 'Send email' }))) return;
       try { await sendReset(user.email); toast(`Reset link sent to ${maskEmail(user.email)}.`); } catch (e) { err.textContent = friendlyAuthError(e) || ''; }
     } } });
     frame(1, 'Delete your account', 'First confirm it is you.', [

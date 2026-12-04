@@ -7,6 +7,7 @@
  */
 import { pickTile, faviconFace, syncPick } from '../../ui/pick-tile.js';
 import { selBarContent } from '../../ui/sel-bar.js';   // v2.2.2
+import { enableDragSelect } from '../../ui/drag-select.js';   // v2.6.6 (owner item 7)
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
@@ -46,24 +47,35 @@ export async function mount(container, ctx) {
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search the Recycle Bin', 'aria-label': 'Search the Recycle Bin', autocomplete: 'off' });
   const sub = h('p', { class: 'page-sub' }), body = h('div', { class: 'fp-body' }), bar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selected items', hidden: true });
   const emptyBtn = h('button', { type: 'button', class: 'btn btn-sm btn-danger bin-empty', 'aria-label': 'Empty bin', on: { click: emptyBin } }, icon('trash', { size: 16 }), h('span', { class: 'bin-empty-t', text: 'Empty bin' }));
+  // v2.6.6 (owner): Restore all sits beside Empty bin; both are switched off while something is selected (the bar acts on the selection then)
+  const restoreAllBtn = h('button', { type: 'button', class: 'btn btn-sm bin-restore-all', 'aria-label': 'Restore all', on: { click: () => restoreAll() } }, icon('restore', { size: 16 }), h('span', { class: 'bin-empty-t', text: 'Restore all' }));
   // v2.6.2 (owner): on a small screen the caption used to drop to a row of its own under the arrow; it now sits right under the title, and Empty bin shrinks to an icon
-  page.append(h('header', { class: 'page-head is-stack' }, h('div', { class: 'lib-headrow bin-headrow' }, h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back to settings', on: { click: () => { if (st.sel.size) { guard.ask(); return; } ctx.router.navigate('/settings'); }   /* v2.6.5: back closes a selection first */ } }, icon('arrow-left', { size: 20 })), h('div', { class: 'bin-titles' }, h('h1', { class: 'page-title', text: 'Recycle Bin' }), sub), refreshButton(), emptyBtn)),
+  page.append(h('header', { class: 'page-head is-stack' }, h('div', { class: 'lib-headrow bin-headrow' }, h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back to settings', on: { click: () => { if (st.sel.size) { guard.ask().then((ok) => { if (ok) ctx.router.navigate('/settings'); }); return; } ctx.router.navigate('/settings'); }   /* v2.6.6: with items picked, back asks, then closes the selection AND goes back */ } }, icon('arrow-left', { size: 20 })), h('div', { class: 'bin-titles' }, h('h1', { class: 'page-title', text: 'Recycle Bin' }), sub), refreshButton(), restoreAllBtn, emptyBtn)),
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search)), body);
   const unDock = mountDock(bar);
   let vl = null, lastQ = '';
   const pager = createPager({ scroller, noun: 'items', onGrow: () => update() });
-  const guard = createSelGuard({ count: () => st.sel.size, drop: () => { st.sel.clear(); paintBar(); patchSel(); }, noun: 'item' });   // v2.6.5 (owner items 11, 49): this page is "selecting" while at least one row is ticked
+  const guard = createSelGuard({ count: () => st.sel.size, drop: () => { st.sel.clear(); paintBar(); patchSel(); }, noun: 'item', router: ctx.router });   // v2.6.5 (owner items 11, 49): this page is "selecting" while at least one row is ticked; v2.6.6: another tab or page asks first
   const stopHold = attachLongPress(body, { selector: '.bin-row', onPress: (row) => { const r = st.rows.find((x) => x.id === row.dataset.id); if (r && r.kind) { st.sel.add(r.id); paintBar(); patchSel(); } } });   // v2.6.5 (owner)   // v2.4.3: 100 rows at a time
 
   const pick = () => { const folderIds = [], linkIds = []; for (const r of st.rows) if (st.sel.has(r.id) && r.kind) (r.kind === 'folder' ? folderIds : linkIds).push(r.id); return { folderIds, linkIds }; };
-  async function restore() {
-    const { folderIds, linkIds } = pick(); const parentFolders = new Set();
+  /** v2.6.6 (owner): Restore asks first when it acts on the selection or on everything (a single row's icon does not ask: its Undo toast is the safety net). Every restore offers Undo,
+   *  which puts the same items back into the bin (a single item follows the Toast time, several stay at least 5 s). */
+  async function restoreIds(folderIds, linkIds, { ask = false, all = false } = {}) {
+    const n = folderIds.length + linkIds.length; if (!n) return;
+    if (ask && !(await confirmDialog({ title: all ? 'Restore everything?' : `Restore ${plural(n, 'item')}?`, message: all ? 'Every folder and link in the Recycle Bin goes back to your library.' : 'The selected items go back to your library.', confirmLabel: 'Restore' }))) return;
+    const parentFolders = new Set();
     for (const id of linkIds) { const l = engine.listLinks({ deleted: true }).find((x) => x.id === id); const f = l && engine.getFolder(l.fid); if (f && f.del && !folderIds.includes(f.id)) parentFolders.add(f.id); }
-    if (folderIds.length || parentFolders.size) await engine.restoreFolders([...folderIds, ...parentFolders]);
+    const folderAll = [...folderIds, ...parentFolders];
+    if (folderAll.length) await engine.restoreFolders(folderAll);
     if (linkIds.length) await engine.restoreLinks(linkIds);
     await logActivity(engine, 'restore', `${folderIds.length} folders, ${linkIds.length} links`);
-    toast(`Restored ${plural(folderIds.length + linkIds.length, 'item')}${parentFolders.size ? ' and their folder' : ''}.`); st.sel.clear(); update();
+    st.sel.clear(); update();
+    toast(`Restored ${plural(n, 'item')}${parentFolders.size ? ' and their folder' : ''}.`, { many: n > 1, action: { label: 'Undo', onClick: async () => { if (linkIds.length) await engine.deleteLinks(linkIds); if (folderAll.length) await engine.deleteFolders(folderAll); update(); } } });
   }
+  const restore = () => { const { folderIds, linkIds } = pick(); return restoreIds(folderIds, linkIds, { ask: true }); };
+  const restoreAll = () => restoreIds(st.rows.filter((r) => r.kind === 'folder').map((r) => r.id), st.rows.filter((r) => r.kind === 'link').map((r) => r.id), { ask: true, all: true });
+  const restoreOne = (r) => restoreIds(r.kind === 'folder' ? [r.id] : [], r.kind === 'link' ? [r.id] : []);
   async function purge(all = false) {
     const { folderIds, linkIds } = all ? { folderIds: st.rows.filter((r) => r.kind === 'folder').map((r) => r.id), linkIds: st.rows.filter((r) => r.kind === 'link').map((r) => r.id) } : pick();
     return purgeIds(folderIds, linkIds, all);
@@ -84,16 +96,20 @@ export async function mount(container, ctx) {
     // v2.4.2 (owner): the picture of a row becomes the check box on hover (ui/pick-tile.js), like the folder lists; a click anywhere on the row toggles it
     const toggle = () => { st.sel.has(r.id) ? st.sel.delete(r.id) : st.sel.add(r.id); paintBar(); patchSel(); };   // v2.6.3: patched in place, no blink
     const face = f ? folderTile(r.rec, 32) : faviconFace(r.rec.host, faviconUrl(r.rec.host));
-    return h('div', { class: ['bin-row', 'pk-row', on && 'is-selected'], role: 'listitem', 'data-id': r.id, title: f ? null : (r.rec.url || null), 'data-native-title': '', on: { click: toggle } },   /* v2.6.5 (owner): the address shows in the browser's HTML tooltip */
+    return h('div', { class: ['bin-row', 'pk-row', f && 'is-folder', on && 'is-selected'], role: 'listitem', 'data-id': r.id, title: f ? null : (r.rec.url || null), 'data-native-title': '', on: { click: toggle } },   /* v2.6.5 (owner): the address shows in the browser's HTML tooltip */
 
       pickTile({ face, on, selecting: false, label: `Select ${r.name}`, onToggle: toggle }),   // v2.6.2 (owner): site icons stay icons while others are ticked; the box shows on hover and on ticked rows only
-      h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: r.name }), h('span', { class: 'lsub', text: f ? `Folder, ${plural(r.n, 'link')}  \u00b7  ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
+      // v2.6.6 (owner): a deleted FOLDER row looks different from a link row: a Folder chip in front of the name, a tinted row with an accent edge, and the number of links inside
+      h('span', { class: 'ltext' }, h('span', { class: 'ltitle' }, ...(f ? [h('span', { class: 'bin-chip' }, icon('folder', { size: 12 }), 'Folder')] : []), h('span', { class: 'bin-name', text: r.name })), h('span', { class: 'lsub', text: f ? `${plural(r.n, 'link')} inside  \u00b7  deleted ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
       h('span', { class: ['badge', daysLeft(r.del) <= 2 && 'is-warn'], text: `${daysLeft(r.del)} d left` }),
-      h('button', { type: 'button', class: 'icon-btn is-sm bin-del', 'aria-label': `Delete ${r.name} forever`, 'data-tip': 'Delete forever', on: { click: (e) => { e.stopPropagation(); purgeOne(r); } } }, icon('trash', { size: 18 })));
+      // v2.6.6 (owner): Restore and Delete forever side by side
+      h('span', { class: 'bin-acts' },
+        h('button', { type: 'button', class: 'icon-btn is-sm bin-res', 'aria-label': `Restore ${r.name}`, 'data-tip': 'Restore', on: { click: (e) => { e.stopPropagation(); restoreOne(r); } } }, icon('restore', { size: 18 })),
+        h('button', { type: 'button', class: 'icon-btn is-sm bin-del', 'aria-label': `Delete ${r.name} forever`, 'data-tip': 'Delete forever', on: { click: (e) => { e.stopPropagation(); purgeOne(r); } } }, icon('trash', { size: 18 }))));
   };
   function patchSel() { if (!vl) return; for (const row of vl.el.querySelectorAll('.bin-row')) { const on = st.sel.has(row.dataset.id); row.classList.toggle('is-selected', on); syncPick(row.querySelector('.pk'), { on, selecting: false }); } }
   function paintBar() {
-    const n = st.sel.size; bar.hidden = n === 0; page.classList.toggle('has-dock', n > 0); if (n > 0) guard.start(); else guard.stop(); if (!n) return;
+    const n = st.sel.size; emptyBtn.disabled = n > 0; restoreAllBtn.disabled = n > 0; bar.hidden = n === 0;   // v2.6.6: no Empty bin / Restore all while selecting page.classList.toggle('has-dock', n > 0); if (n > 0) guard.start(); else guard.stop(); if (!n) return;
     const pickable = st.rows.filter((r) => r.kind), allOn = pickable.length > 0 && pickable.length === st.sel.size;
     // v2.2.2: icon based like the folder page (ui/sel-bar.js): count pill in the corner, select all as an icon, Restore and Delete forever as icons
     bar.replaceChildren(...selBarContent({
@@ -104,7 +120,7 @@ export async function mount(container, ctx) {
   }
   function update() {
     const all = binItems(engine), q = st.q.trim().toLowerCase(), shown = all.filter((r) => !q || r.name.toLowerCase().includes(q) || (r.rec.url || '').toLowerCase().includes(q));
-    sub.textContent = all.length ? `${plural(all.length, 'item')}. Items are deleted forever after ${KEEP_DAYS} days.` : `Deleted folders and links stay here for ${KEEP_DAYS} days.`; emptyBtn.hidden = !all.length;
+    sub.textContent = all.length ? `${plural(all.length, 'item')}. Items are deleted forever after ${KEEP_DAYS} days.` : `Deleted folders and links stay here for ${KEEP_DAYS} days.`; emptyBtn.hidden = !all.length; restoreAllBtn.hidden = !all.length;
     const rows = []; let last = '';
     for (const r of shown) { const g = dayGroup(r.del); if (g !== last) { rows.push({ head: g }); last = g; } rows.push(r); }
     if (st.q !== lastQ) { lastQ = st.q; pager.reset(); }
@@ -120,7 +136,7 @@ export async function mount(container, ctx) {
     { keys: 'mod+a', desc: 'Select everything', run: () => { st.sel = new Set(st.rows.filter((r) => r.kind).map((r) => r.id)); paintBar(); patchSel(); } },
     { keys: 'escape', desc: 'Clear the selection (asks first)', run: () => { if (st.sel.size) guard.ask(); } },
     { keys: 'delete', desc: 'Delete the selected items forever', run: () => { if (st.sel.size) purge(false); } },
-    { keys: 'r', desc: 'Restore the selected items', run: () => { if (st.sel.size) restore(); } },
+    { keys: 'r', desc: 'Restore the selected items (asks first)', run: () => { if (st.sel.size) restore(); } },
     { keys: 'backspace', desc: 'Back to Settings', run: () => ctx.router.navigate('/settings') },
     { keys: '/', desc: 'Search the Recycle Bin', run: () => search.focus() },
     { keys: 'mod+f', desc: 'Search the Recycle Bin', run: () => search.focus() },
@@ -131,5 +147,7 @@ export async function mount(container, ctx) {
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; update(); }, 120); });
   let raf = 0; const off = engine.subscribe((e) => { if (e.type === 'change') { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
   update();
-  return () => { guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
+  // v2.6.6 (owner item 7): a mouse drag on empty space selects the rows it touches (Ctrl / Shift adds)
+  const stopDrag = enableDragSelect({ root: page, rowSelector: '.bin-row', idOf: (r) => r.dataset.id, getSelected: () => st.sel, scroller, onBegin: () => {}, onPick: (ids) => { st.sel.clear(); for (const i of ids) { const r = st.rows.find((x) => x.id === i); if (r && r.kind) st.sel.add(i); } paintBar(); patchSel(); } });
+  return () => { stopDrag(); guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
 }

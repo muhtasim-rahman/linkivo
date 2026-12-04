@@ -12,6 +12,10 @@
  *          Add links, Random, Refresh and list/grid outside, phones only list/grid; the single "Add a link" popup is gone (Import does it); the scroll-to-top button is in <body> and shows after 700px;
  *          every domain can be reached (All sites popup); Ctrl+C / Ctrl+X / Ctrl+V between folders; Back, header back, Esc and reload ask before a selection is dropped (ui/sel-guard.js);
  *          the header three-dot becomes "Close selection" while selecting; bulk actions show Unpin / Unfavourite / ... when every picked link already has the flag; Move and Copy open the target folder.
+ * v2.6.6 (owner round): "Rename folder" left the menu: a pencil at the end of the title turns the title into an input in the same place (Enter or a click elsewhere saves, Esc cancels);
+ *          Favourite / Pin / Read later / Block / Add tags keep the selection (only Move and Delete end it; Move and Copy open the target folder when the setting `lib.openTarget` is on);
+ *          Ctrl+C / Ctrl+X end the selection and a CUT shows its links muted until the page is left, refreshed or something else is cut or copied; leaving the page (sidebar, bottom bar,
+ *          Back) while links are picked asks first; the three-dot menu of a locked folder has the same items (Export is greyed out for it); Show in folder marks the link for 5 seconds.
  * Page module: mount(container, ctx) -> unmount;  refresh(ctx)
  */
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.4
@@ -45,7 +49,9 @@ import { linkMenuItems, bulk, openInPreview, moveLinksTo, copyLinksTo } from './
 import { runCheck } from '../check/check-sheet.js';
 import { runFetchDetails, runFetchMissing, runRefreshDetails } from './fetch-missing.js';   // v2.6.0; v2.6.1: + runRefreshDetails
 import { setPreviewQueue } from '../preview/preview-queue.js';   // v2.6.0
-import { renameFolder, deleteFolder } from './folder-actions.js';   // v2.6.5: the folder page has its own, shorter menu
+import { enableDragSelect } from '../../ui/drag-select.js';   // v2.6.6 (owner item 7): mouse drag rectangle
+import { fileKind } from '../preview/preview-model.js';   // v2.6.6
+import { renameInline, deleteFolder } from './folder-actions.js';   // v2.6.5: the folder page has its own, shorter menu; v2.6.6: the name is changed in the title itself (renameInline)
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5
 import { openDomainPicker } from './domain-picker.js';   // v2.6.5
 import { setClip, liveClip, clearClip } from './link-clip.js';   // v2.6.5
@@ -57,7 +63,7 @@ import { savePageState, takePageState } from '../../core/page-state.js';   // v2
 export const lenClass = (name) => { const n = [...String(name || '')].length; return n > 40 ? 'xs' : n > 25 ? 's' : n > 15 ? 'm' : 'l'; };
 export const TOP_AT = 700;   // v2.6.5 (owner): the scroll-to-top button shows after 700px of scrolling (v2.6.3 used 320) and hides again inside the first 700px
 const SORTS = { new: 'Newest first', old: 'Oldest first', title: 'Title A to Z', domain: 'Domain', 'pts-hi': 'Points high to low', 'pts-lo': 'Points low to high', random: 'Random' };   // v2.4.3: Random
-const SCOPES = { all: 'All links', fv: 'Favourites', rl: 'Read later', pn: 'Pinned', bl: 'Blocked', dd: 'Dead links' };   // v2.3.0: dd = flagged by the link checker
+const SCOPES = { all: 'All links', fv: 'Favourites', rl: 'Read later', pn: 'Pinned', bl: 'Blocked', dd: 'Dead links', photo: 'Photos', video: 'Videos', pdf: 'PDFs' };   // v2.6.6 (owner item 23): photo / video / pdf = what the address itself is (by file extension)   // v2.3.0: dd = flagged by the link checker
 const text = (l) => `${l.title || ''} ${l.url} ${l.host || ''} ${l.desc || ''} ${l.tags || ''} ${l.kw || ''}`.toLowerCase();
 
 /** v2.4.3 (owner): a stable shuffle for ONE seed. The same seed gives the same order (so a list does not jump while it is edited); a new seed (a new open, a reload, Refresh)
@@ -68,9 +74,10 @@ export function sortLinks(list, sort, seed = 0) {
   const by = { folder: (a, b) => b.ts - a.ts, new: (a, b) => b.ts - a.ts, old: (a, b) => a.ts - b.ts, title: (a, b) => (a.title || a.host || a.url).localeCompare(b.title || b.host || b.url), domain: (a, b) => (a.host || '').localeCompare(b.host || '') || b.ts - a.ts, 'pts-hi': (a, b) => (b.pt ?? 100) - (a.pt ?? 100), 'pts-lo': (a, b) => (a.pt ?? 100) - (b.pt ?? 100), random: (a, b) => shuffleKey(a.id, seed) - shuffleKey(b.id, seed) }[sort] || ((a, b) => b.ts - a.ts);
   return [...list].sort((a, b) => (b.pn ? 1 : 0) - (a.pn ? 1 : 0) || by(a, b));
 }
+const FILE_SCOPES = new Set(['photo', 'video', 'pdf']);
 export function filterLinks(list, { q = '', domain = null, scope = 'all' }) {
   const needle = q.trim().toLowerCase();
-  return list.filter((l) => (!domain || l.host === domain) && (scope === 'all' || !!l[scope]) && (!needle || text(l).includes(needle)));
+  return list.filter((l) => (!domain || l.host === domain) && (scope === 'all' || (FILE_SCOPES.has(scope) ? fileKind(l.url) === scope : !!l[scope])) && (!needle || text(l).includes(needle)));
 }
 
 export async function mount(container, ctx) {
@@ -79,7 +86,7 @@ export async function mount(container, ctx) {
   const engine = getEngine(), queue = getQueue(), router = ctx.router;
   const fid = ctx.params.fid, isFav = fid === FAV_ID;
   const scroller = document.getElementById('page-root') || document.scrollingElement;
-  const st = { q: '', domain: null, scope: 'all', sort: pref(LIB.fsort) === 'folder' ? 'new' : pref(LIB.fsort), view: pref(LIB.fview), selecting: ctx.query.select === '1', selected: new Set(), last: -1, rows: [], seed: Math.random().toString(36).slice(2), limitKey: '' };
+  const st = { q: '', domain: null, scope: 'all', sort: pref(LIB.fsort) === 'folder' ? 'new' : pref(LIB.fsort), view: pref(LIB.fview), selecting: ctx.query.select === '1', selected: new Set(), cut: new Set(), renaming: false, last: -1, rows: [], seed: Math.random().toString(36).slice(2), limitKey: '' };
   // v2.4.1 (owner): after Back or Forward the folder comes back as it was left (search, domain row, scope, sort, view and scroll); a fresh visit starts clean
   const stateKey = `folder:${isFav ? 'fav' : fid}`;
   const saved = takePageState(stateKey, { pop: ctx.pop === true });
@@ -115,11 +122,11 @@ export async function mount(container, ctx) {
   const closeSelBtn = h('button', { type: 'button', class: 'btn-icon fp-closesel', 'aria-label': 'Close selection', 'data-tip': 'Close selection', hidden: true, on: { click: () => guard.ask() } }, icon('select-off', { size: 20 }));
   // v2.6.5 (owner item 2): the single \"Add a link\" popup is deleted; every way to add links opens the Import popup for this folder
   const openImportHere = () => { if (!isFav) import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })); };
-  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'link' });   // v2.6.5 (items 11, 49)
+  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'link', router });   // v2.6.5 (items 11, 49)
 
   page.append(
     h('header', { class: 'fp-head' },
-      h('button', { type: 'button', class: 'btn-icon fp-back', 'aria-label': 'Back to library', on: { click: () => { if (st.selecting) { guard.ask(); return; } router.navigate('/library'); } } }, icon('arrow-left', { size: 20 })),   // v2.6.5: while selecting, back closes the selection first (after a question when something is picked)
+      h('button', { type: 'button', class: 'btn-icon fp-back', 'aria-label': 'Back to library', on: { click: () => { if (st.selecting) { guard.ask().then((ok) => { if (ok) router.navigate('/library'); }); return; } router.navigate('/library'); } } }, icon('arrow-left', { size: 20 })),   // v2.6.6 (owner): while selecting, back asks first (when something is picked); a yes closes the selection AND goes back (v2.6.5 only closed it)
       tile, h('div', { class: 'fp-titles' }, title, sub),
       h('div', { class: 'page-actions fp-actions' }, !isFav && h('button', { type: 'button', class: 'btn btn-sm fp-add', on: { click: openImportHere } }, icon('plus', { size: 18 }), h('span', { class: 'fp-add-t', text: 'Add links' })), !isFav && isEnabled('randomFromFolder') && h('button', { type: 'button', class: 'btn-icon fp-rand', 'aria-label': 'Random preview', 'data-tip': 'Random preview', on: { click: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) } }, icon('random', { size: 20 })), refreshBtn, viewBtn, moreBtn, closeSelBtn)),   // v2.6.3 (owner): the refresh icon is OUTSIDE the three-dot menu on wide screens, and "Select multiple" moved INTO the menu   // v2.4.3 (owner): Refresh and Folder settings moved into the three-dot menu
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search), scopeSel, sortBtn), chipRow, info, body);
@@ -131,10 +138,29 @@ export async function mount(container, ctx) {
   const onTopScroll = () => { const show = scroller.scrollTop > TOP_AT; if (show !== topBtn.classList.contains('is-on')) { topBtn.classList.toggle('is-on', show); topBtn.tabIndex = show ? 0 : -1; } };
   scroller.addEventListener('scroll', onTopScroll, { passive: true });
 
+  // v2.6.6 (owner): inline rename. The pencil sits at the END of the title; the title becomes an input in the same place. Enter or a click elsewhere saves, Esc cancels.
+  const editBtn = h('button', { type: 'button', class: 'fp-edit', 'aria-label': 'Rename folder', 'data-tip': 'Rename folder', on: { click: () => startRename() } }, icon('edit', { size: 16 }));
+  function startRename() {
+    const f = folder(); if (!f || isFav || st.renaming) return;
+    st.renaming = true;
+    const input = h('input', { class: 'fp-rename', value: f.name, maxlength: '80', 'aria-label': 'Folder name', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    let done = false;
+    const finish = async (save) => {
+      if (done) return; done = true; st.renaming = false;
+      const name = input.value.trim();
+      if (save && name && name !== f.name) { const r = await renameInline(engine, f, name); if (!r.ok) toast(r.reason, { type: 'error' }); }
+      paintHead();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } });
+    input.addEventListener('blur', () => finish(true));
+    title.replaceChildren(input); input.focus(); input.select();
+  }
+
   let vl = null;
   const paintHead = () => {
     const f = folder(); if (!f) return;
-    title.textContent = f.name; if (f.lk) title.append(h('span', { class: 'fp-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 16 }))); title.dataset.len = lenClass(f.name); title.title = f.name; document.title = `${f.name} - Folder | Linkivo`;   // v2.2.2
+    if (!st.renaming) { title.replaceChildren(h('span', { class: 'fp-nm', text: f.name })); if (f.lk) title.append(h('span', { class: 'fp-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 16 }))); if (!isFav) title.append(editBtn); }   // v2.6.6: name, lock mark, pencil
+    title.dataset.len = lenClass(f.name); title.title = f.name; document.title = `${f.name} - Folder | Linkivo`;   // v2.2.2
     tile.replaceChildren(folderTile(f, 44)); page.style.setProperty('--fc', colorOf(f));
     sub.textContent = plural(sourceLinks().length, 'link');
     viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid');
@@ -157,10 +183,10 @@ export async function mount(container, ctx) {
 
   const show = () => ({ url: pref(LIB.showUrl), points: pref(LIB.showPoints),   // v2.5.3: the points display is a testing aid: admins only
      added: pref(LIB.showAdded) });
-  const renderRow = (l) => createLinkRow(l, { card: st.view === 'grid', selecting: st.selecting, selected: st.selected.has(l.id), show: show(), engine });
+  const renderRow = (l) => { const r = createLinkRow(l, { card: st.view === 'grid', selecting: st.selecting, selected: st.selected.has(l.id), show: show(), engine }); if (st.cut.has(l.id)) r.classList.add('is-cut'); return r; };   // v2.6.6: a cut link is muted
 
   // v2.6.3: a selection change patches the rows on screen (no rebuild, no flicker); `vl.refresh()` stays for real data changes
-  const patchSel = () => { if (vl) for (const r of vl.el.querySelectorAll('.lrow')) patchRowSelection(r, { selecting: st.selecting, selected: st.selected.has(r.dataset.id) }); };
+  const patchSel = () => { if (vl) for (const r of vl.el.querySelectorAll('.lrow')) { patchRowSelection(r, { selecting: st.selecting, selected: st.selected.has(r.dataset.id) }); r.classList.toggle('is-cut', st.cut.has(r.dataset.id)); } };
 
   /** Opens the export popup for exactly these links. Never fails silently. */
   function exportSelection(lids) {
@@ -171,9 +197,12 @@ export async function mount(container, ctx) {
     const n = st.selected.size;
     bar.hidden = !st.selecting; if (!st.selecting) return;
     const ids = () => [...st.selected];
-    const done = (promise) => promise.then((c) => { if (c) { st.selected.clear(); paintBar(); patchSel(); } });
+    // v2.6.6 (owner): after an action the links STAY selected (the bar and the rows just repaint). Only a delete or a move ends the selection (the links left this folder).
+    const keep = (promise) => promise.then((c) => { if (c) { paintBar(); patchSel(); } });
+    const gone = (promise) => promise.then((c) => { if (c) setSelecting(false); });
     // v2.6.5 (owner item 10): after Move or Copy the selection closes and the TARGET folder opens (the links are there now)
-    const toTarget = (call) => { let target = null; return call({ onTarget: (f) => { target = f; } }).then((c) => { if (c) { setSelecting(false); if (target && target !== fid) router.navigate(`/folder/${encodeURIComponent(target)}`); } }); };
+    // v2.6.6 (owner): Move ends the selection; Copy keeps it. The target folder opens only when the setting "Open the folder after Move or Copy" is on (default on), and opening it ends the selection too.
+    const toTarget = (call, { ends = false } = {}) => { let target = null; return call({ onTarget: (f) => { target = f; } }).then((c) => { if (!c) return; const go = !!target && target !== fid && pref(LIB.openTarget) !== false; if (ends || go) setSelecting(false); else { paintBar(); patchSel(); } if (go) router.navigate(`/folder/${encodeURIComponent(target)}`); }); };
     // v2.6.5 (owner item 9): the actions say what they will do NOW: Unpin when every picked link is pinned, and so on (the same rule the bulk actions already used for the toast)
     const every = (k) => n > 0 && ids().every((i) => engine.getLink(i)?.[k]);
     const allFv = every('fv'), allRl = every('rl'), allPn = every('pn'), allBl = every('bl');
@@ -183,18 +212,18 @@ export async function mount(container, ctx) {
       count: n, hidden, allOn, closeLabel: 'Done selecting', onClose: () => setSelecting(false),
       onAll: () => { if (allOn) st.selected.clear(); else for (const l of st.rows) st.selected.add(l.id); paintBar(); patchSel(); },   // v2.6.1: select all ADDS the visible links (hidden selected ones stay)
       actions: [
-        { icon: 'folder', label: 'Move', onClick: () => toTarget((o) => bulk.move(engine, ids(), o)) },
-        { icon: 'heart', label: allFv ? 'Unfavourite' : 'Favourite', onClick: () => done(bulk.favourite(engine, ids())) },
-        { icon: 'trash', label: 'Delete', danger: true, onClick: () => done(bulk.remove(engine, ids())) }],
+        { icon: 'folder', label: 'Move', onClick: () => toTarget((o) => bulk.move(engine, ids(), o), { ends: true }) },
+        { icon: 'heart', label: allFv ? 'Unfavourite' : 'Favourite', onClick: () => keep(bulk.favourite(engine, ids())) },
+        { icon: 'trash', label: 'Delete', danger: true, onClick: () => gone(bulk.remove(engine, ids())) }],
       more: () => [
         // v2.6.1 (owner: \"export from a multi-select does not work\"): Export is the FIRST item of the menu, and a failure to open the popup is shown instead of being swallowed.
         { label: 'Export selection', icon: 'download', onSelect: () => exportSelection(ids()) },
         { label: 'Fetch details', icon: 'download', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
-        { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
+        { label: 'Add tags', icon: 'tag', onSelect: () => keep(bulk.addTags(engine, ids())) },
         { label: 'Copy to folder', icon: 'copy', onSelect: () => toTarget((o) => bulk.copy(engine, ids(), o)) },
-        { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-off' : 'clock', onSelect: () => done(bulk.readLater(engine, ids())) },
-        { label: allPn ? 'Unpin' : 'Pin', icon: allPn ? 'pin-off' : 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
-        { label: allBl ? 'Unblock from Random' : 'Block from Random', icon: allBl ? 'unblock' : 'block', onSelect: () => done(bulk.block(engine, ids())) }]
+        { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-off' : 'clock', onSelect: () => keep(bulk.readLater(engine, ids())) },
+        { label: allPn ? 'Unpin' : 'Pin', icon: allPn ? 'pin-off' : 'pin', onSelect: () => keep(bulk.pin(engine, ids())) },
+        { label: allBl ? 'Unblock from Random' : 'Block from Random', icon: allBl ? 'unblock' : 'block', onSelect: () => keep(bulk.block(engine, ids())) }]
     }));
   }
 
@@ -247,8 +276,9 @@ export async function mount(container, ctx) {
       [phone && { label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } },
        phone && canRandom && { label: 'Random preview', icon: 'random', onSelect: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) },
        { label: 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(true) }],
-      [{ label: 'Rename folder', icon: 'edit', onSelect: () => renameFolder(engine, f) }, fetchAll, phone && { label: 'Add links here', icon: 'plus', onSelect: openImportHere }],
-      [!f.lk && { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
+      [fetchAll, phone && { label: 'Add links here', icon: 'plus', onSelect: openImportHere }],   // v2.6.6 (owner): "Rename folder" is the pencil in the title now
+      [{ label: 'Find duplicate links', icon: 'search', onSelect: () => router.navigate(`/duplicates?fid=${encodeURIComponent(f.id)}`) }],   // v2.6.6 (owner item 13): scan this folder
+      [f.lk ? { label: 'Export (not for locked folders)', icon: 'download', disabled: true } : { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
        { label: 'Delete', icon: 'trash', danger: true, onSelect: async () => { if (await deleteFolder(engine, f)) router.navigate('/library', { replace: true }); } }],
       [{ label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }]
     ];
@@ -265,7 +295,7 @@ export async function mount(container, ctx) {
   body.addEventListener('click', (e) => {
     const row = e.target.closest('.lrow'); if (!row) return;
     const id = row.dataset.id, act = e.target.closest('[data-act]')?.dataset.act, l = engine.getLink(id); if (!l) return;
-    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l }); if (isFav && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
+    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l, router }); if (isFav && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
       a._m = openMenu(a, items); return; }
     if (act === 'toggle' && !st.selecting) {   // v2.2.2: the favicon turned into a checkbox on hover: a click on it starts selecting
       e.preventDefault(); setSelecting(true); st.byBox = true; st.selected.add(id); st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel(); return;   // v2.6.5: st.byBox = started by the hover box, so unticking the LAST one ends the selection again
@@ -288,11 +318,12 @@ export async function mount(container, ctx) {
   const textSelected = () => { const g = typeof getSelection === 'function' ? getSelection() : null; return !!g && String(g).length > 0; };   // Ctrl+C on selected TEXT must stay the browser's copy
   const canClip = () => st.selecting && st.selected.size > 0 && !textSelected();
   // v2.6.5 (owner item 5): Ctrl+C / Ctrl+X remember the picked links (memory only), Ctrl+V in a folder page copies or moves them there
-  const clipFrom = (mode) => { const ids = [...st.selected]; setClip(ids, mode, isFav ? null : fid); toast(mode === 'cut' ? `${plural(ids.length, 'link')} cut. Open a folder and press Ctrl+V to move them.` : `${plural(ids.length, 'link')} copied. Open a folder and press Ctrl+V to paste them.`, { duration: 4000 }); };
+  // v2.6.6 (owner): after Ctrl+C / Ctrl+X the selection ends; a CUT shows its links muted (st.cut) until the page is left or refreshed, something else is cut or copied, or they are pasted
+  const clipFrom = (mode) => { const ids = [...st.selected]; setClip(ids, mode, isFav ? null : fid); st.cut = new Set(mode === 'cut' ? ids : []); setSelecting(false); toast(mode === 'cut' ? `${plural(ids.length, 'link')} cut. Open a folder and press Ctrl+V to move them.` : `${plural(ids.length, 'link')} copied. Open a folder and press Ctrl+V to paste them.`, { duration: 4000 }); };
   const pasteHere = async () => {
     const c = liveClip(engine); if (!c || isFav) return;
     try {
-      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); if (!ids.length) { toast('These links are already in this folder.'); return; } await moveLinksTo(engine, ids, fid); }
+      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); st.cut = new Set(); if (!ids.length) { toast('These links are already in this folder.'); return; } await moveLinksTo(engine, ids, fid); }
       else await copyLinksTo(engine, c.ids, fid);
     } catch (e) { log.warn('folder', 'paste failed', String(e && e.message || e)); toast('The links could not be pasted. Try again.', { type: 'error' }); }
   };
@@ -326,13 +357,15 @@ export async function mount(container, ctx) {
     if (pager.limit() <= idx) { pager.setLimit(idx + 21); update(); }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       vl.scrollToIndex(idx);
-      requestAnimationFrame(() => flashRow(vl.el.querySelector(`.lrow[data-id="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`), { ms: 3000 }));   // v2.6.5 (owner): the mark stays 3 seconds
+      requestAnimationFrame(() => flashRow(vl.el.querySelector(`.lrow[data-id="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`), { ms: 5000 }));   // v2.6.6 (owner): the mark stays 5 seconds (v2.6.5: 3)
     }));
   }
   const showId = ctx.query.show;
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
-  return () => { guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  // v2.6.6 (owner item 7): on a PC, press on empty space and drag a rectangle over the links to select them (Ctrl / Shift adds to the selection)
+  const stopDrag = enableDragSelect({ root: page, rowSelector: '.lrow', idOf: (r) => r.dataset.id, getSelected: () => st.selected, scroller, onBegin: () => { if (!st.selecting) setSelecting(true); }, onPick: (ids) => { st.selected.clear(); for (const i of ids) st.selected.add(i); paintBar(); patchSel(); } });
+  return () => { stopDrag(); guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let reshuffle = null;   // set by the mounted page: a Refresh gives the Random sort a new order (owner)

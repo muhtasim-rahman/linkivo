@@ -29,6 +29,7 @@ import { initBackupReminder } from './features/export/backup-reminder.js';
 import { initClipboardSuggest } from './features/import/clipboard-suggest.js';
 import { forgetThumbs } from './ui/thumb.js';   // v2.5.6
 import { refreshServerDefaults } from './core/app-defaults.js';   // v2.5.6
+import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
 import { subscribeVault, closeStaleVaultSession } from './core/vault.js';   // v2.5.5
 
 /**
@@ -92,6 +93,7 @@ export async function boot() {
 
   const container = document.getElementById('page-root');
   router = createRouter({ routes: ROUTES, container, getSession, isWide: () => (shell ? shell.isWide() : false), onHint: (m) => toast(m, { duration: 2000 }) });
+  setNavigator((p) => router.navigate(p));   // v2.6.7: code without a router in hand (link menu Move / Copy) can open a page
   shell = mountShell({ router });
   installSensitiveGate();
   startLockWatch({ router, reinit: async () => { await applySession(getSession()); startProfileLook(getSession()); await router.reevaluate({ keepScroll: true }); } });

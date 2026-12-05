@@ -17,13 +17,7 @@ import { flagsOf } from '../core/sensitive-lists.js';   // v2.6.5   // v2.6.1
 const web = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
 export const SHOT_W = 320;
 export const shotFallback = (url) => (web(url) ? `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${SHOT_W}` : '');
-// v2.6.6 (owner): a link that HAS a thumbnail (a saved page image) never shows a screenshot instead, not even when the picture fails to load (the site icon shows then).
-//   A screenshot is only for links with no page image at all.
-export const thumbSources = (meta, url = '') => {
-  const img = meta ? web(meta.image) : '';
-  if (img) return [img];
-  return [meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot) ? meta.shot : '', shotFallback(url)].filter(Boolean);
-};
+export const thumbSources = (meta, url = '') => [meta ? web(meta.image) : '', meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot) ? meta.shot : '', shotFallback(url)].filter(Boolean);
 export const thumbsOn = () => prefs.get('ui.thumbs', true) !== false;
 
 // the saved extra data is read once per link (a short memory); "no picture yet" is only remembered for a few seconds, so a picture saved by a preview shows up soon

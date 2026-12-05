@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.6';
+const VERSION = '2.6.7';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -132,6 +132,7 @@ const PRECACHE = [
   '/js/core/meta-fallback.js',
   '/js/core/meta-key.js',
   '/js/core/microlink.js',
+  '/js/core/nav-bridge.js',
   '/js/core/nav-stack.js',
   '/js/core/overlay-registry.js',
   '/js/core/page-meta.js',
@@ -225,8 +226,6 @@ const PRECACHE = [
   '/js/features/jobs/jobs-panel.js',
   '/js/features/legal/legal-page.js',
   '/js/features/library/domain-picker.js',
-  '/js/features/library/dupes-page.js',
-  '/js/features/library/dupes.js',
   '/js/features/library/fetch-missing.js',
   '/js/features/library/folder-actions.js',
   '/js/features/library/folder-page.js',
@@ -238,7 +237,6 @@ const PRECACHE = [
   '/js/features/library/link-row.js',
   '/js/features/library/pickers.js',
   '/js/features/library/recycle-bin-page.js',
-  '/js/features/library/tag-field.js',
   '/js/features/lock/forgot-pin.js',
   '/js/features/lock/lock-actions.js',
   '/js/features/lock/lock-controller.js',
@@ -268,7 +266,6 @@ const PRECACHE = [
   '/js/features/random/random-filters.js',
   '/js/features/random/random-page.js',
   '/js/features/random/random-range.js',
-  '/js/features/random/random-return.js',
   '/js/features/search/search-core.js',
   '/js/features/search/search-page.js',
   '/js/features/search/search-pages.js',
@@ -323,7 +320,6 @@ const PRECACHE = [
   '/js/ui/browser-history-note.js',
   '/js/ui/confirm.js',
   '/js/ui/dock.js',
-  '/js/ui/drag-select.js',
   '/js/ui/edge-fade.js',
   '/js/ui/empty-state.js',
   '/js/ui/float-scroll.js',
@@ -339,6 +335,7 @@ const PRECACHE = [
   '/js/ui/refresh-button.js',
   '/js/ui/scroll-fade.js',
   '/js/ui/scroll-row.js',
+  '/js/ui/secret-field.js',
   '/js/ui/sel-bar.js',
   '/js/ui/sel-guard.js',
   '/js/ui/select.js',
@@ -347,6 +344,7 @@ const PRECACHE = [
   '/js/ui/shortcut-help.js',
   '/js/ui/skeleton.js',
   '/js/ui/smooth-details.js',
+  '/js/ui/tag-input.js',
   '/js/ui/task-chip.js',
   '/js/ui/thumb.js',
   '/js/ui/toast.js',

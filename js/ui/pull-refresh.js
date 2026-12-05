@@ -22,11 +22,10 @@ import { hardLayerCount } from '../core/nav-stack.js';   // v2.6.5
 import { log } from '../core/logger.js';
 
 // v2.6.4 (owner): a LONGER pull is needed (about twice as far as before) so a small drag no longer refreshes by accident
-export const THRESHOLD = 140, REST = 72, MAX = 240;
-/** v2.6.6 (owner: "a small pull already refreshes"): v2.6.4 doubled THRESHOLD but the rubber band still reached it after only about 130px of finger travel. The first DEAD pixels now move nothing, so a refresh needs about 210px and a reload about 390px (the extra pull for a reload stays as it was, about 180px). */
-export const DEAD = 80;
+// v2.6.7 (owner: a small pull already refreshed): a normal refresh needs a longer pull (THRESHOLD 140 -> 180); the extra pull for the app reload stays as it was (FULL - THRESHOLD = 70), so FULL and MAX move with it
+export const THRESHOLD = 180, REST = 72, MAX = 290;
 /** v2.5.6: "pulled all the way" (the ordinary refresh needs only THRESHOLD), how far the finger may come back before the countdown is cancelled, and how long to hold. */
-export const FULL = 210, SLACK = 12, HOLD_MS = 3500;
+export const FULL = 250, SLACK = 12, HOLD_MS = 3500;
 /**
  * The hold rule as a pure function. `pull` = current pull distance, `holding` = a countdown is running, `elapsed` = ms since it started.
  * Starts when pull reaches FULL; is cancelled when pull falls below FULL - SLACK (a small raise); `done` when HOLD_MS has passed while still held.
@@ -45,10 +44,10 @@ export function holdState({ pull, holding = false, elapsed = 0 }) {
 }
 const CHIP = 30, HIDDEN = -(CHIP + 12);
 /** Resistance curve: close to 1:1 at the start, then it stiffens and never passes `max`. */
-export const pullDistance = (dy, max = MAX) => (dy <= DEAD ? 0 : Math.min(max, max * (1 - Math.exp(-(dy - DEAD) / 150))));
+export const pullDistance = (dy, max = MAX) => (dy <= 0 ? 0 : Math.min(max, max * (1 - Math.exp(-dy / 150))));
 /** Vertical position of the indicator for a pull of `d` pixels: hidden above the screen at 0, below the status bar at the threshold. */
 // v2.6.4: the finger now travels about twice as far (THRESHOLD 140), so the little indicator moves at about half the speed and ends where it always did
-export const indicatorY = (d, inset = 0) => HIDDEN + inset + d * 0.5;
+export const indicatorY = (d, inset = 0) => HIDDEN + inset + d * 0.39;   // v2.6.7: 0.5 -> 0.39, so with THRESHOLD 180 the indicator still ends at the same place
 
 export function initPullRefresh({ scroller, onRefresh, onReload = () => location.reload(), enabled = () => true, holdEnabled = () => true }) {
   const ring = h('span', { class: 'ptr-ring' });

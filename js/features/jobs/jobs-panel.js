@@ -97,7 +97,7 @@ export function openJobsPanel({ queue, engine }) {
 
   function localRow(j) {
     const acts = [];
-    if (j.status === 'running' || j.status === 'queued') acts.push(btn('Pause', () => queue.pause(j.id)), j.stopping ? Object.assign(btn('Stopping...', () => {}), { disabled: true }) : btn('Stop', () => queue.stop(j.id)));   // v2.6.6: Stopping... at once
+    if (j.status === 'running' || j.status === 'queued') acts.push(btn('Pause', () => queue.pause(j.id)), btn('Stop', () => queue.stop(j.id)));
     if (j.status === 'paused') acts.push(btn('Resume', () => queue.resume(j.id), 'btn-primary'), btn('Stop', () => queue.stop(j.id)));
     if (j.status === 'failed' || j.status === 'stopped') acts.push(btn('Retry', () => queue.retry(j.id), 'btn-primary'), btn('Remove', () => queue.remove(j.id)));
     if (j.status === 'done') acts.push(btn('Remove', () => queue.remove(j.id)));

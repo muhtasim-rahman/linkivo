@@ -168,7 +168,9 @@
 .lrow:not(.is-selecting):not(.is-selected) .lcheck { display: none; }
 .lcheck { width: 24px; height: 24px; border-radius: 8px; left: calc(var(--s1) + 4px); top: calc(50% - 18px); translate: 0 0; }
 .lcheck::after { inset: -10px; }
-.lrow.is-selected .thb { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* v2.6.7 (owner): the selection mark is an inset ring drawn by a pseudo-element that copies the radius of its box (`border-radius: inherit`). The old `outline` with a negative offset did not follow the
+   rounded corners of cards, and on a card it drew a line between the picture and the text. */
+.lrow.is-selected .thb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
 /* cards: mid size, picture on top */
 .vlist.is-grid .lrow.is-card { display: block; padding: 0; gap: 0; }
 .vlist.is-grid .lrow.is-card .lmain { display: flex; flex-direction: column; align-items: stretch; gap: 0; height: 100%; padding: 0; }
@@ -176,7 +178,12 @@
 .vlist.is-grid .lrow.is-card .ltext { padding: var(--s2) var(--s3) var(--s3); }
 .vlist.is-grid .lrow.is-card .lmore { position: absolute; top: 6px; right: 6px; margin: 0; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .vlist.is-grid .lrow.is-card .lcheck { left: 8px; top: 8px; }
-.vlist.is-grid .lrow.is-card.is-selected .lcover { outline: 2px solid var(--accent); outline-offset: -2px; }
+.vlist.is-grid .lrow.is-card.is-selected { border-color: var(--accent); }
+.vlist.is-grid .lrow.is-card.is-selected::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }   /* v2.6.7: the WHOLE card is ringed (above the picture), so its corners always match */
+.vlist.is-grid .lrow.is-card.is-selected .lcover { border-bottom-color: transparent; }
+.vlist.is-grid .lrow.is-card.is-selected .thb::after { display: none; }
+/* v2.6.7 (owner): links cut with Ctrl+X look muted until they are pasted or the page is left */
+.lrow.is-cut { opacity: .45; transition: opacity var(--t-std) var(--ease); }
 
 /* v2.5.3: the small lock mark on locked folders (shown only while they are unlocked) */
 .fcard-lock { position: absolute; right: 46px; top: 36px; color: var(--accent); display: grid; }
@@ -218,38 +225,21 @@
   .lrow:not(.is-selecting):not(.is-selected):has(.thb:hover) .lcheck, .lrow:not(.is-selecting):not(.is-selected) .lcheck:hover { opacity: 1; pointer-events: auto; }
 }
 
-/* ======================= v2.6.6 (owner round) ======================= */
-/* A selected card shows ONE border around the whole card (an outline follows the card's corners); the old outline sat on the square picture and did not match the rounded corners.
-   The thin line between the picture and the text is hidden while the card is selected. */
-.vlist.is-grid .lrow.is-card.is-selected { outline: 2px solid var(--accent-edge); outline-offset: -2px; border-color: var(--accent-edge); }
-.vlist.is-grid .lrow.is-card.is-selected .lcover { outline: none; border-bottom-color: transparent; }
-.lrow.is-selected .thb { outline-offset: -2px; }
-.lrow.is-card.is-flash { border-radius: var(--r-group); --flash-bg: var(--surface); }
-/* a CUT link (Ctrl+X) is muted until it is pasted or the cut is forgotten */
-.lrow { transition: opacity var(--t-std, 180ms) ease; }
-.lrow.is-cut { opacity: .42; }
-/* inline rename: the pencil at the end of the title and the input that replaces the title text */
-.fp-name { display: flex; align-items: center; flex-wrap: wrap; column-gap: 2px; }
-.fp-nm { min-width: 0; overflow-wrap: anywhere; }
-.fp-edit { position: relative; display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: 4px; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; }
-.fp-edit::after { content: ''; position: absolute; inset: -8px; }   /* 44px touch target without a big pencil */
-@media (hover: hover) { .fp-edit:hover { background: var(--surface-2); color: var(--text); } }
-.fp-rename { width: 100%; min-width: 0; font: inherit; color: inherit; background: transparent; border: 0; border-bottom: 2px solid var(--accent-edge); border-radius: 0; padding: 0 0 2px; outline: none; }
-/* the paged footer: three dots while the next part of a long folder loads */
-.pg-dots { display: none; justify-content: center; gap: 6px; padding: var(--s2) 0; }
-.pg.is-loading .pg-dots { display: flex; } .pg.is-loading .pg-l, .pg.is-loading .pg-b { display: none; }
-.pg-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: pg-dot 900ms ease-in-out infinite; }
-.pg-dots i:nth-child(2) { animation-delay: 150ms; } .pg-dots i:nth-child(3) { animation-delay: 300ms; }
-@keyframes pg-dot { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .pg-dots i { animation: none; opacity: .7; } }
+/* v2.6.7 (owner): inline folder rename (a pencil after the title swaps the title for an input in the same place) */
+.fp-trow { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
+.fp-trow .fp-name { flex: 0 1 auto; min-width: 0; }
+.fp-edit { flex: none; width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 8px; color: var(--sub); opacity: .85; }   /* the tap area is padded to 44px below on touch screens */
+@media (pointer: coarse) { .fp-edit { position: relative; } .fp-edit::before { content: ''; position: absolute; inset: -6px; } }
+@media (hover: hover) { .fp-edit:hover { color: var(--text); background: var(--surface-2); opacity: 1; } }
+.fp-rename { flex: 1; min-width: 0; height: 40px; font: 700 var(--fs-lg) var(--font-brand); }
+.fp-closesel-t { display: none; }
+@media (min-width: 900px) { .fp-closesel-t { display: inline; } }
+@media (max-width: 899px) { .fp-closesel { width: 40px; padding: 0; justify-content: center; } }
 
-/* v2.6.6: the tag editor (badges in one box). Press a badge to change it, the cross removes it. */
-.tagf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 48px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); cursor: text; }
-.tagf:focus-within { border-color: var(--accent-edge); box-shadow: 0 0 0 3px var(--accent-soft); }
-.tagf-chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; }
-.tagf-t, .tagf-x { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; }
-.tagf-t { min-height: 32px; padding: 0 4px 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
-.tagf-x { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 3px; border-radius: 50%; }
-.tagf-x::after { content: ''; position: absolute; inset: -8px -4px; }   /* a 44px touch target around the small cross */
-@media (hover: hover) { .tagf-x:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
-.tagf-in { flex: 1 1 120px; min-width: 100px; min-height: 32px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; padding: 0 4px; }
+/* v2.6.7 (owner): Recycle Bin rows: the two icons sit side by side; a deleted FOLDER row has its own look so it is not mistaken for a link */
+.bin-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.bin-row.is-folder { background: var(--surface-2); border-radius: 12px; }
+.bin-row.is-folder .ltitle { font-weight: 700; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.bin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-kind { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: 700 11px/18px var(--font-brand); letter-spacing: .04em; text-transform: uppercase; }
+.bin-empty:disabled { opacity: .45; cursor: not-allowed; }

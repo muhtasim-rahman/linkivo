@@ -33,15 +33,15 @@ import { faviconUrl, linkTitle, safeHref } from '../library/folder-style.js';
 import { bulk, linkMenuItems, copyText, pointsStepper } from '../library/link-actions.js';
 import { relatedBlock } from './preview-related.js';   // v2.6.2
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
-import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks, fileKind } from './preview-model.js';
+import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks } from './preview-model.js';
 import { buildPanel } from './preview-tabs.js';
-import { ensureMeta, fetchStatus, wantsMicrolink } from './preview-meta.js';
-import { rememberReturn } from '../random/random-return.js';   // v2.6.6   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
+import { ensureMeta, fetchStatus } from './preview-meta.js';   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
 import { setInRandom } from './preview-ctx.js';
 import { fullscreenPlan, canFullscreen, requestFull, exitFull } from './preview-fullscreen.js';   // v2.6.3
 import { installState } from '../../core/install.js';
 import { neighbours } from './preview-queue.js';   // v2.6.0
-import { isAdminView } from '../../core/admin.js';
+import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
+import { shotQuota, isAdminView } from '../../core/admin.js';
 
 const K_LAST = 'preview.tab', K_USE = 'preview.tabUse', K_DEF = 'preview.defaultTab', K_SIDE = 'preview.sideOpen';
 const revealedUrls = new Set();   // v2.6.2: links the person chose "See anyway" for. v2.6.5: cleared when the preview closes, so "See anyway" is for ONE visit; one choice opens every tab of that link
@@ -117,8 +117,6 @@ export async function mount(container, ctx) {
     const n = around(); if (n) stepTo(e.key === 'ArrowLeft' ? n.prev : n.next);
   };
   document.addEventListener('keydown', onKey);
-  // v2.6.6 (owner): on a wide screen the header row has a Hide / Show suggestions button, left of Fullscreen (the slim rail button stays too)
-  const sideBtn = h('button', { type: 'button', class: 'btn-icon pv-side-hdr', hidden: true, on: { click: () => { prefs.set(K_SIDE, !(prefs.get(K_SIDE, true) !== false)); paintSide(); } } }, icon('panel', { size: 20 }));
   const fsBtn = h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Fullscreen', 'data-tip': 'Fullscreen', on: { click: toggleFull } }, icon('expand', { size: 20 }));
   // v2.6.3 (owner): no Fullscreen button in the installed phone app; a phone's browser gets REAL fullscreen (not CSS); a browser without element fullscreen (iPhone Safari) has no button
   const fsPlan = fullscreenPlan({ touch: mq('(pointer: coarse)').matches, standalone: !!(installState.get() || {}).standalone, supported: canFullscreen() });
@@ -131,7 +129,7 @@ export async function mount(container, ctx) {
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back', 'data-tip': 'Back', on: { click: back } }, icon('arrow-left', { size: 22 })),
       fav,
       h('div', { class: 'pv-id' }, h('h1', { class: 'pv-title', text: linkTitle(l) }), h('p', { class: 'pv-url', text: l.url })),
-      h('div', { class: 'pv-head-actions' }, ...stepButtons(), sideBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
+      h('div', { class: 'pv-head-actions' }, ...stepButtons(), fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
     document.title = `${linkTitle(l)} | Linkivo`;
   }
 
@@ -144,15 +142,19 @@ export async function mount(container, ctx) {
     more.addEventListener('click', () => {
       const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 600px)').matches;   // Read later and Refresh are in the bar from this width
       const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', ...(wide ? ['Read later', 'Remove from read later'] : [])]);
-      // v2.6.6 (owner): no Microlink / thum.io on-off lines in this menu any more. The switches live in Settings; with Microlink OFF the Details tab has "Extract URL with Microlink", with thum.io OFF the Screenshot tab has its own button.
-      let items = linkMenuItems({ engine, link: link(), router }).filter((it) => !SHOWN.has(it.label));
+      const q = mlQuota(), s = shotQuota();
+      const svc = [
+        { label: mlEnabled() ? `Turn off Microlink (${q.left}/${q.limit} left)` : 'Turn on Microlink', icon: 'zap', onSelect: () => { prefs.set('meta.microlink', !mlEnabled()); /* v2.6.1: no toast, the screen already shows the result */ } },
+        { label: prefs.get('preview.thum', true) !== false ? `Turn off thum.io${s.limit === null ? '' : ` (${s.left}/${s.limit} left)`}` : 'Turn on thum.io', icon: 'monitor', onSelect: () => { prefs.set('preview.thum', prefs.get('preview.thum', true) === false); /* v2.6.1: no toast, the screen already shows the result */ } }
+      ];
+      let items = linkMenuItems({ engine, link: link() }).filter((it) => !SHOWN.has(it.label));
       // v2.5.0 (owner review): the Random preview keeps what helps while you browse (block from Random, tags, read later, check, delete, and a way to the folder) and drops the
       // organising actions (pin, move, copy to a folder), which belong to the Library. The normal Preview keeps the full list.
       if (emb && emb.src === 'random') {
         const DROP = new Set(['Pin to top', 'Unpin', 'Move to folder', 'Copy to folder']), block = items.find((it) => /Random$/.test(it.label));
         // v2.6.2 (owner): blocking the link that is open in Random moves on to the next random link
         if (block && emb.onBlocked && block.label === 'Block from Random') { const orig = block.onSelect; block.onSelect = async () => { await orig(); const x = link(); if (x && x.bl) emb.onBlocked(); }; }
-        const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder', onSelect: () => { rememberReturn(l1.id); router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`); } } : null;   // v2.6.6 (owner): Back from that folder reopens this same Random preview   // v2.6.3 (owner): the folder scrolls to this link and marks it for 5 seconds
+        const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder', onSelect: () => { if (emb.beforeFolder) emb.beforeFolder(); router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`); } } : null;   // v2.6.3 (owner): the folder scrolls to this link and marks it for 5 seconds; v2.6.7: Back returns to this Random link
         items = [...(block ? [block, { separator: true }] : []), ...items.filter((it) => it !== block && !DROP.has(it.label)), ...(where ? [{ separator: true }, where] : [])];
       } else {
         // v2.6.3 (owner): the normal Preview has \"Show in its folder\" too (it matters when the link was opened from Search, History or a shared address)
@@ -163,7 +165,7 @@ export async function mount(container, ctx) {
         }
       }
       if (!wide) items.unshift({ label: 'Refresh data', icon: 'refresh', onSelect: () => load(true) }, { separator: true });
-      more._m = openMenu(more, tidy(items));
+      more._m = openMenu(more, tidy([...items, { separator: true }, ...svc]));
     });
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
     // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
@@ -176,7 +178,6 @@ export async function mount(container, ctx) {
 
   // ---- tabs ---------------------------------------------------------------------------------------------------------
   const avail = () => availableTabs(link(), meta);
-  const tabLabel = (t) => (t === 'photo' && fileKind(link().url) === 'photo' ? 'Photo' : TAB_LABELS[t]);   // v2.6.6: a picture file's tab is called Photo, not Thumbnail
   // v2.6.2 (owner): the suggested list is a column on a wide screen (1100px and up) and the LAST tab (after Details) everywhere else
   const sideWide = mq('(min-width: 1100px)');
   const relWanted = () => !emb && prefs.get('preview.related', true) !== false;
@@ -188,17 +189,17 @@ export async function mount(container, ctx) {
     const ids = [...TABS.filter((t) => a.includes(t)), ...(relTab() ? ['related'] : [])];
     // v2.6.2 (owner): Open in new tab is the FIRST button of the tab row (css moves it to the far end on a wide screen)
     tabsEl.replaceChildren(h('a', { class: 'pv-tab pv-tab-open', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), h('span', { text: 'Open in new tab' })),
-      ...ids.map((t) => h('button', { type: 'button', role: 'tab', class: 'pv-tab', 'aria-selected': String(t === tab), 'data-tab': t, on: { click: () => choose(t, true) } }, icon(TAB_ICONS[t], { size: 18 }), h('span', { text: tabLabel(t) }))));
+      ...ids.map((t) => h('button', { type: 'button', role: 'tab', class: 'pv-tab', 'aria-selected': String(t === tab), 'data-tab': t, on: { click: () => choose(t, true) } }, icon(TAB_ICONS[t], { size: 18 }), h('span', { text: TAB_LABELS[t] }))));
   }
-  const onSideMq = () => { paintTabs(); paintSide(); if (tab === 'related' && !relTab()) choose(firstTab(avail()), false); };
+  const onSideMq = () => { paintTabs(); if (tab === 'related' && !relTab()) choose(firstTab(avail()), false); };
   sideWide.addEventListener && sideWide.addEventListener('change', onSideMq);
   function choose(t, user) {
     if (user) { prefs.set(K_LAST, t); const use = { ...(prefs.get(K_USE, {}) || {}) }; use[t] = (use[t] || 0) + 1; prefs.set(K_USE, use); }
     tab = t; paintTabs();
     panelNode?.dispose?.();
-    const built = t === 'related' ? { el: h('div', { class: 'pv-tabbody pv-relbody' }, relatedBlock(engine, link())) } : buildPanel(t, { link: link(), meta, engine, refetch: (o) => load(true, o || {}), fullscreen: () => full, onSafe: () => paintVeil() });
+    const built = t === 'related' ? { el: h('div', { class: 'pv-tabbody pv-relbody' }, relatedBlock(engine, link())) } : buildPanel(t, { link: link(), meta, engine, refetch: () => load(true), fullscreen: () => full, onSafe: () => paintVeil() });
     panelNode = built; panel.replaceChildren(built.el);
-    panel.setAttribute('aria-label', tabLabel(t));
+    panel.setAttribute('aria-label', TAB_LABELS[t]);
     root.dataset.tab = t;
     paintVeil();
   }
@@ -232,21 +233,17 @@ export async function mount(container, ctx) {
   function paintSide() {
     const l = link(); if (!l) return;
     const showRel = relWanted();   // setting "Show related links"
-    side.hidden = !showRel; root.classList.toggle('no-side', !showRel);
-    sideBtn.hidden = !(showRel && sideWide.matches);   // v2.6.6: only where the column exists
-    if (!showRel) return;
+    side.hidden = !showRel; root.classList.toggle('no-side', !showRel); if (!showRel) return;
     // v2.6.2 (owner): the column can be hidden (a slim rail with the show button stays) and shown again; the choice is remembered on this device
     const open = prefs.get(K_SIDE, true) !== false;
-    { const t = open ? 'Hide suggested links' : 'Show suggested links'; sideBtn.setAttribute('aria-label', t); sideBtn.setAttribute('data-tip', t); sideBtn.setAttribute('aria-pressed', String(open)); }
     root.classList.toggle('side-collapsed', !open);
     side.replaceChildren(relatedBlock(engine, l, { limit: 20, collapse: { open, onToggle: () => { prefs.set(K_SIDE, !(prefs.get(K_SIDE, true) !== false)); paintSide(); } } }));
   }
 
   // ---- metadata: opened from the cache, fetched once when the link was never looked up ------------------------------------------------------
-  async function load(force = false, { manualMl = false } = {}) {
-    // v2.5.7: a link that was looked up before is not fetched again on open; v2.6.6 (owner): except for ONE automatic Microlink answer while its switch is on (wantsMicrolink); Details > Fetch details does the rest on request
-    if (!force && !manualMl && !needsFetch(link(), meta) && !wantsMicrolink(meta, lid)) return;
-    const res = await ensureMeta(engine, lid, { force, manualMl });
+  async function load(force = false) {
+    if (!force && !needsFetch(link(), meta)) return;   // v2.5.7 (owner): a link that was looked up before is never fetched again on open; Details > Refresh details does it on request
+    const res = await ensureMeta(engine, lid, { force });
     if (disposed) return;
     if (res.error) { toast(res.error, { type: 'error' }); panelNode?.update?.({ link: link(), meta, error: res.error }); return; }
     if (res.cached && !force) return;               // nothing new arrived

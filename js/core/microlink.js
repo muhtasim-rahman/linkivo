@@ -76,10 +76,8 @@ async function isConcurrency(res) { try { const j = await (res.clone ? res.clone
 
 let inflight = 0, attempt = { ok: false, reason: 'off', ms: 0 };
 export const lastAttempt = () => attempt;
-/** v2.6.6: the person pressed "Extract URL with Microlink" themselves: the Settings switch (automatic use) does not matter, only a recent real limit answer does. */
-export const canUseMicrolinkManual = (now = Date.now()) => now >= coolUntil;
-export async function microlinkMeta(url, { fetch: f = (typeof fetch === 'function' ? fetch : null), now = Date.now(), manual = false } = {}) {
-  if (!f || !(manual ? canUseMicrolinkManual(now) : canUseMicrolink(now))) { attempt = { ok: false, reason: mlEnabled() ? 'limit' : 'off', ms: 0 }; return null; }
+export async function microlinkMeta(url, { fetch: f = (typeof fetch === 'function' ? fetch : null), now = Date.now() } = {}) {
+  if (!f || !canUseMicrolink(now)) { attempt = { ok: false, reason: mlEnabled() ? 'limit' : 'off', ms: 0 }; return null; }
   // (v2.4.1) a stored window that says "25 of 25 used" does not stop the call: the count is a reminder
   const q = quota(now), t0 = Date.now();
   inflight++;

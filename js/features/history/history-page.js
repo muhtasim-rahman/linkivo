@@ -33,7 +33,6 @@ import { copyText } from '../library/link-actions.js';
 import { keepMs } from '../../core/history.js';
 import { isAdminView } from '../../core/admin.js';
 import { plural } from '../../core/format.js';
-import { enableDragSelect } from '../../ui/drag-select.js';   // v2.6.6 (owner item 7)
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / Esc / reload ask before a selection is dropped
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
 import { registerShortcuts } from '../../core/shortcuts.js';
@@ -68,7 +67,7 @@ export async function mount(container, ctx) {
   const st = { q: '', src: 'all', shown: PAGE, selecting: false, selected: new Set() };
   const pager = createPager({ scroller: document.getElementById('page-root'), noun: 'entries', onGrow: () => paint() });
   const list = h('div', { class: 'hs-list' });
-  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'item' });   // v2.6.5 (owner items 11, 49)
+  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'item', back: () => { if (typeof history !== 'undefined') history.back(); } });   // v2.6.5 (owner items 11, 49); v2.6.7: Back asks, then goes back
   const info = h('p', { class: 'hs-info', role: 'status' });
   const bar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selected entries', hidden: true });
   const removeDock = mountDock(bar);
@@ -181,7 +180,5 @@ export async function mount(container, ctx) {
   const offKeys = registerShortcuts([{ keys: 'escape', desc: 'Close the selection (asks first when items are selected)', run: () => { if (st.selecting) guard.ask(); } }]);
   hist.load().then(() => hist.prune()).catch(() => {});   // reads the chosen store again (the account list may have grown on another device) and applies the keep time
   paint();
-  // v2.6.6 (owner item 7): a mouse drag on empty space selects the entries it touches (Ctrl / Shift adds); it also turns select mode on
-  const stopDrag = enableDragSelect({ root: container, rowSelector: '.hs-item', idOf: (r) => r.dataset.id, getSelected: () => st.selected, scroller: document.getElementById('page-root'), onBegin: () => { if (!st.selecting) setSelecting(true); }, onPick: (ids) => { st.selected = new Set(ids); patchSelection(); paintBar(); } });
-  return () => { stopDrag(); guard.stop(); stopHold(); offKeys(); off(); removeDock(); clearTimeout(t); pager.destroy(); };
+  return () => { guard.stop(); stopHold(); offKeys(); off(); removeDock(); clearTimeout(t); pager.destroy(); };
 }

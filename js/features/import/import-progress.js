@@ -50,17 +50,15 @@ export function openJobDetails({ queue, engine, router = null, jobId, autoClose 
     if (j.status === 'done' && sawWork) startCount(); else if (j.status !== 'done') stopCount();
     const pct = j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : j.status === 'done' ? 100 : 0;
     bar.firstChild.style.width = pct + '%'; bar.setAttribute('aria-valuenow', String(pct));
-    state.textContent = j.stopping ? 'Stopping...' : `${LABEL[j.status] || j.status}${j.total ? `: ${j.done} of ${j.total} (${pct}%)` : ''}`;   // v2.6.6: Stop answers at once
+    state.textContent = `${LABEL[j.status] || j.status}${j.total ? `: ${j.done} of ${j.total} (${pct}%)` : ''}`;
     eta.textContent = j.status === 'running' && j.startedAt ? etaText(j.done, j.total, j.startedAt) : '';
-    err.textContent = j.error || j.note || '';   // v2.6.6: "Stopped by user"
+    err.textContent = j.error || '';
     const s = j.stats;
     stats.replaceChildren(...(s ? [['Saved', s.saved], ['Skipped duplicates', s.skipped], ['Invalid', s.invalid]] : [['Done', j.done], ['Failed', j.failed || 0]]).map(([l, n]) => h('div', { class: 'jp-stat' }, h('strong', { text: String(n) }), h('span', { text: l }))));
     live.replaceChildren(...(j.status === 'running' && j.live ? j.live.map((u) => h('li', { text: u })) : []));
     const b = (label, fn, cls = '') => h('button', { type: 'button', class: ['btn', cls], on: { click: fn } }, label);
-    // v2.6.6 (owner): after the question the Stop button turns into a loading button (spinner, "Stopping...", disabled) until the job has really ended
-    const stopBtn = (job) => { const sb = b(job.stopping ? 'Stopping...' : 'Stop', async () => { if (sb.disabled) return; if (await confirmDialog({ title: 'Stop this import?', message: 'Links already saved stay. You can undo them afterwards.', confirmLabel: 'Stop', danger: true })) { sb.disabled = true; sb.classList.add('is-loading'); sb.textContent = 'Stopping...'; queue.stop(job.id); } }); if (job.stopping) { sb.disabled = true; sb.classList.add('is-loading'); } return sb; };
     const items = [];
-    if (j.status === 'running') items.push(b('Pause', () => queue.pause(j.id)), stopBtn(j), b('Minimize', () => sheet.close(), 'btn-primary'));
+    if (j.status === 'running') items.push(b('Pause', () => queue.pause(j.id)), b('Stop', async () => { if (await confirmDialog({ title: 'Stop this import?', message: 'Links already saved stay. You can undo them afterwards.', confirmLabel: 'Stop', danger: true })) queue.stop(j.id); }), b('Minimize', () => sheet.close(), 'btn-primary'));
     else if (j.status === 'paused' || j.status === 'queued') items.push(b('Resume', () => queue.resume(j.id), 'btn-primary'), b('Stop', () => queue.stop(j.id)), b('Minimize', () => sheet.close()));
     else {
       if ((j.status === 'failed' || j.status === 'stopped') && j.type !== 'enrich') items.push(b('Retry', () => queue.retry(j.id), 'btn-primary'));
@@ -71,7 +69,7 @@ export function openJobDetails({ queue, engine, router = null, jobId, autoClose 
     btns.replaceChildren(...items);
   }
   const off = queue.subscribe((j) => { if (j.id === jobId) render(j); });
-  const sheet = openSheet({ title: first.title || 'Task', wide: false, body, actions: [], onClose: () => { off(); stopCount(); } });
+  const sheet = openSheet({ title: first.title || 'Background task', wide: false, body, actions: [], onClose: () => { off(); stopCount(); } });
   render(first);
   return sheet;
 }

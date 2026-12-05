@@ -15,13 +15,12 @@ import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
 import { logActivity } from '../../core/activity.js';
 import * as P from '../../engine/points.js';
-import { openFolderPicker, openTextPrompt } from './pickers.js';
+import { openFolderPicker, openTextPrompt, openTagsSheet } from './pickers.js';
+import { createTagInput } from '../../ui/tag-input.js';   // v2.6.7
 import { safeHref } from './folder-style.js';
 import { prefs } from '../../core/local-prefs.js';
-import { createTagField } from './tag-field.js';   // v2.6.6
-import { flagsOf, announceSensChange } from '../../core/sensitive-lists.js';   // v2.6.6: Blur / Do not blur in the link menu
-import { setOverride } from '../../core/sensitive-reports.js';
-import { pref, LIB } from './lib-prefs.js';   // v2.6.6: the setting that decides whether Move / Copy open the target folder
+import { LIB } from './lib-prefs.js';   // v2.6.7
+import { goTo } from '../../core/nav-bridge.js';   // v2.6.7
 import { pushUndo, undoEntry } from '../../core/undo-stack.js';   // v2.6.2: Ctrl+Z / Ctrl+Shift+Z
 
 /** v2.3.0: a plain click on a link opens the Preview (setting "Open links in"); Ctrl, Cmd, Shift, a middle click or the setting "New tab" keep the normal browser link. Returns true when it handled the click. */
@@ -75,6 +74,9 @@ function noChange(engine, ids, dir) {
   return dir === 'up' ? `Already at the highest points (${P.MAX}).` : 'Already at the lowest points.';
 }
 /** v2.6.5: move links to a folder and offer Undo (the menu items and Ctrl+X / Ctrl+V share this). Returns how many moved. */
+// v2.6.7 (owner): after Move or Copy the target folder opens, unless the setting `lib.goTarget` is off (default on). core/nav-bridge.js holds the router's navigate function.
+export const willOpenTarget = (fid) => !!fid && prefs.get(LIB.goTarget, true) !== false && (typeof location === 'undefined' || location.pathname !== `/folder/${encodeURIComponent(fid)}`);
+export const openTarget = (fid) => { if (willOpenTarget(fid)) goTo(`/folder/${encodeURIComponent(fid)}`); };
 export async function moveLinksTo(engine, ids, fid) {
   const from = new Map(ids.map((i) => [i, engine.getLink(i)?.fid]));
   await engine.moveLinks(ids, fid);
@@ -96,18 +98,16 @@ export const bulk = {
   async readLater(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.rl); return patchWithUndo(engine, ids, (l) => (all ? P.unreadLater(l) : P.readLater(l)), (n) => `${all ? 'Removed from' : 'Added to'} read later: ${plural(n, 'link')}.`); },
   async pin(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.pn); return patchWithUndo(engine, ids, () => ({ pn: all ? null : true }), (n) => `${all ? 'Unpinned' : 'Pinned'}: ${plural(n, 'link')}.`); },
   async addTags(engine, ids) {
-    // v2.6.6 (owner): the one tag popup (badges, Enter adds, a badge can be changed or removed)
-    const { openTagSheet } = await import('./tag-field.js');
-    const got = await openTagSheet({ title: ids.length > 1 ? `Add tags to ${plural(ids.length, 'link')}` : 'Add tags', confirmLabel: 'Add tags' });
-    const add = got ? normalizeTags(got.join(',')) : ''; if (!add) return 0;
+    // v2.6.7 (owner): one tag editor everywhere (badges with a close icon, tap a badge to edit it)
+    const text = await openTagsSheet({ title: ids.length > 1 ? `Add tags to ${plural(ids.length, 'link')}` : 'Add tags', confirmLabel: 'Add tags' });
+    const add = normalizeTags(text); if (!add) return 0;
     return patchWithUndo(engine, ids, (l) => ({ tags: normalizeTags(`${l.tags || ''},${add}`) || null }), (n) => `Tags added to ${plural(n, 'link')}.`, { quiet: false });
   },
   async editTags(engine, ids) {
     const l = engine.getLink(ids[0]); if (!l) return 0;
-    const { openTagSheet } = await import('./tag-field.js');   // v2.6.6: the same popup as Add tags
-    const got = await openTagSheet({ title: 'Edit tags', tags: (l.tags || '').split(',').filter(Boolean) });
-    if (got == null) return 0;
-    return patchWithUndo(engine, ids, () => ({ tags: normalizeTags(got.join(',')) || null }), () => 'Tags saved.', { quiet: false });
+    const text = await openTagsSheet({ title: 'Edit tags', value: l.tags || '', confirmLabel: 'Save' });
+    if (text == null) return 0;
+    return patchWithUndo(engine, ids, () => ({ tags: normalizeTags(text) || null }), () => 'Tags saved.', { quiet: false });
   },
   // ! Unused since v2.2.1: replaced by editLink() (title and address in one sheet). Kept, not deleted; safe to remove in a later cleanup.
   async editTitle(engine, ids) {
@@ -126,8 +126,7 @@ export const bulk = {
       const url = h('input', { class: 'input', value: l.url, maxlength: '2048', inputmode: 'url', 'aria-label': 'Address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
       // v2.3.0: the same sheet now also edits the description and the tags (Preview > Details > Edit link)
       const desc = h('textarea', { class: 'input', rows: '3', maxlength: '300', value: l.desc || '', 'aria-label': 'Description', placeholder: 'Add a short note about this link' });
-      const tagsField = createTagField({ tags: (l.tags || '').split(',').filter(Boolean) });   // v2.6.6: badges, the same editor as the tag popup
-      const tags = tagsField.el;
+      const tags = createTagInput({ value: l.tags || '', label: 'Tags' });   // v2.6.7: the same tag editor as Add tags
       const note = h('p', { class: 'help is-error', role: 'alert' });
       const save = async () => {
         const nextUrl = url.value.trim(); const parsed = parseUrl(nextUrl, { assumeHttps: true });
@@ -138,11 +137,11 @@ export const bulk = {
         if (href !== l.url) { patch.url = href; patch.host = hostOf(href); }
         if (t !== (l.title || '')) { if (t) { patch.title = t; patch.tEdit = true; } else { patch.title = null; patch.tEdit = null; } }
         const d = desc.value.trim(); if (d !== (l.desc || '')) patch.desc = d || null;
-        const tg = normalizeTags(tagsField.tags().join(',')) || null; if (tg !== (l.tags || null)) patch.tags = tg;
+        const tg = normalizeTags(tags.getValue()) || null; if (tg !== (l.tags || null)) patch.tags = tg;
         if (Object.keys(patch).length) { done = await patchWithUndo(engine, ids, () => patch, () => 'Link saved.', { quiet: false }); }
         return true;
       };
-      const sheet = openSheet({ title: 'Edit link', body: h('div', { class: 'form' }, h('label', { class: 'label', text: 'Title' }), title, h('label', { class: 'label', text: 'Address' }), url, h('label', { class: 'label', text: 'Description' }), desc, h('label', { class: 'label', text: 'Tags' }), tags, note, h('p', { class: 'help', text: 'Your title and description are kept when details are fetched again.' })),
+      const sheet = openSheet({ title: 'Edit link', body: h('div', { class: 'form' }, h('label', { class: 'label', text: 'Title' }), title, h('label', { class: 'label', text: 'Address' }), url, h('label', { class: 'label', text: 'Description' }), desc, h('label', { class: 'label', text: 'Tags' }), tags.el, note, h('p', { class: 'help', text: 'Your title and description are kept when details are fetched again.' })),
         actions: [{ label: 'Cancel', variant: 'quiet' }, { label: 'Save', variant: 'primary', onClick: async () => (await save()) }], onClose: () => resolve(done) });
       for (const i of [title, url]) i.addEventListener('keydown', async (e) => { if (e.key === 'Enter') { e.preventDefault(); if (await save()) sheet.close(); } });
       setTimeout(() => title.focus(), 60);
@@ -158,6 +157,7 @@ export const bulk = {
     if (!fid) return 0;
     const n = await moveLinksTo(engine, ids, fid);
     if (onTarget) onTarget(fid);
+    openTarget(fid);
     return n;
   },
   async copy(engine, ids, { onTarget = null } = {}) {
@@ -165,6 +165,7 @@ export const bulk = {
     if (!fid) return 0;
     const n = await copyLinksTo(engine, ids, fid);
     if (onTarget) onTarget(fid);
+    openTarget(fid);
     return n;
   },
   async remove(engine, ids, { ask = false } = {}) {
@@ -196,10 +197,8 @@ export function pointsStepper(engine, id, { compact = false, link = null } = {})
 
 /** v2.2.1: shorter menu in four groups (v2.2.2: separated by plain rules, no group names). "Open in new tab" moved next to the three dots (and the row itself opens the link) and "Select" left the
  *  menu because the folder page has a select button. Edit title and Edit tags became Edit link plus Tags. */
-export function linkMenuItems({ engine, link: l, router = null }) {
+export function linkMenuItems({ engine, link: l }) {
   const ids = [l.id];
-  // v2.6.6 (owner): after Move or Copy the target folder opens when the setting "Open the folder after Move or Copy" is on (default on). Pages without a router keep the old behaviour.
-  const onTarget = (fid) => { if (router && fid && fid !== l.fid && pref(LIB.openTarget) !== false) router.navigate(`/folder/${encodeURIComponent(fid)}`); };
   return [
     // v2.6.3 (owner): the Points row (point down, the number, point up) is the FIRST row of the menu
     { label: 'Points', node: h('div', { class: 'pop-row' }, h('span', { class: 'pop-row-l', text: 'Points' }), pointsStepper(engine, l.id, { link: l })) },
@@ -212,12 +211,10 @@ export function linkMenuItems({ engine, link: l, router = null }) {
     { label: l.fv ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', onSelect: () => bulk.favourite(engine, ids) },
     { label: l.rl ? 'Remove from read later' : 'Read later', icon: l.rl ? 'clock-off' : 'clock', onSelect: () => bulk.readLater(engine, ids) },
     { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: l.bl ? 'unblock' : 'block', onSelect: () => bulk.block(engine, ids) },
-    // v2.6.6 (owner): blur / unblur this one link from the menu (the same personal choice as Preview > Details > Sensitive content?)
-    { label: flagsOf(l) !== '' ? 'Do not blur' : 'Blur', icon: flagsOf(l) !== '' ? 'eye' : 'eye-off', onSelect: async () => { await setOverride({ link: l, value: flagsOf(l) !== '' ? 's' : 'b', adapter: engine.adapter || null, uid: engine.uid || '' }); announceSensChange(); } },
     { label: l.dd ? 'Check link again' : 'Check link', icon: 'refresh', onSelect: () => import('../check/check-sheet.js').then((m) => import('../../core/app-data.js').then((d) => m.runCheck({ engine, queue: d.getQueue(), router: null, ids }))) },   // v2.3.0
     { separator: true },
-    { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids, { onTarget }) },
-    { label: 'Copy to folder', icon: 'copy', onSelect: () => bulk.copy(engine, ids, { onTarget }) },
+    { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids) },
+    { label: 'Copy to folder', icon: 'copy', onSelect: () => bulk.copy(engine, ids) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, onSelect: () => bulk.remove(engine, ids) }
   ];

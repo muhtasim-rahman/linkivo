@@ -15,7 +15,7 @@ a { color: var(--accent-text); text-decoration: none; -webkit-tap-highlight-colo
 @media (hover: hover) { a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 img, svg { display: block; max-width: 100%; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 2px solid var(--accent-edge, var(--accent)); outline-offset: 2px; }   /* v2.6.6: --accent-edge keeps the ring visible with every accent */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* v2.6.4 (owner): the ring appears only while the keyboard is in use (js/core/input-mode.js), and it sits INSIDE rows, menu items and grouped controls so a parent with overflow hidden can no longer crop it */
 :root:not([data-input='key']) :focus-visible { outline: none; }
 .row:focus-visible, .group > :focus-visible, .pop-item:focus-visible, .fcard:focus-visible, .lrow :focus-visible, summary:focus-visible, [role='menuitem']:focus-visible, [role='option']:focus-visible, .seg button:focus-visible { outline-offset: -3px; border-radius: inherit; }

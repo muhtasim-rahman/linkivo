@@ -12,7 +12,7 @@
  * API: KEEP_OPTIONS  keepMs(value, isAdmin) -> ms | Infinity | 0 (0 = history is off)   MAX_ENTRIES
  *      createHistory({ db, adapter?, uid?, now, getKeep, getWhere, isAdmin }) -> service:
  *        record({ link, src }) -> Promise<entry|null>   (v2.5.4: a locked link is kept in memory only)     wipeLocked()     list() -> entry[] (newest first)     load() -> Promise<void> (re-reads the active store)
- *        mergeLocal() -> Promise<number> (v2.6.6: this device's entries into the account)     loadLocked() -> Promise<void> (vault opened)     restoreLinks(lids) (links unlocked)     dispose()     remove(ids) -> Promise<void>     clear() -> Promise<void>     prune() -> Promise<number>     subscribe(fn) -> off     where() -> 'local'|'account'
+ *        loadLocked() -> Promise<void> (vault opened)     restoreLinks(lids) (links unlocked)     dispose()     remove(ids) -> Promise<void>     clear() -> Promise<void>     prune() -> Promise<number>     subscribe(fn) -> off     where() -> 'local'|'account'
  * Rules for the schema live in engine/schema.js (HISTORY) and the database rules (history/$uid/$hid), both from v2.1.0.
  */
 import { newId } from './utils.js';
@@ -83,18 +83,6 @@ export function createHistory({ db, adapter = null, uid = null, now = () => Date
       sortNew(); loaded = true; emit();
       if (where() === 'account') startWatch();
     } catch (e) { log.warn('history', 'could not read history', e); if (!loaded) { items = []; loaded = true; } }
-  }
-  /** v2.6.6 (owner): when "Where history is kept" is switched from this device to My account, the entries of THIS device are merged into the account in the background (entries the account already
-   *  has are skipped by id, so doing it twice adds nothing). The device copy stays. Returns how many entries were added. */
-  async function mergeLocal() {
-    if (where() !== 'account') return 0;
-    try {
-      const have = new Set(items.map((e) => e.id));
-      const add = (await db.getAll('history')).filter((e) => valid(e) && !have.has(e.id));
-      for (let i = 0; i < add.length; i += 200) { const upd = {}; for (const e of add.slice(i, i + 200)) { const { id, ...rest } = e; upd[path(id)] = rest; } await adapter.update(upd); }
-      if (add.length) { items = [...items, ...add]; sortNew(); emit(); await prune(); }
-      return add.length;
-    } catch (e) { log.warn('history', 'could not merge this device\'s history into the account', e); return 0; }
   }
   /** v2.5.7: the vault's own history (entries about locked links), read when the locked folders open. Entries made while they were open stay (memory copies are replaced by the stored ones). */
   async function loadLocked() {
@@ -215,7 +203,7 @@ export function createHistory({ db, adapter = null, uid = null, now = () => Date
   }
 
   return {
-    where, load, mergeLocal, prune, record, remove, clear, forgetLinks, restoreLinks, loadLocked,
+    where, load, prune, record, remove, clear, forgetLinks, restoreLinks, loadLocked,
     /** v2.5.7: stops the live listener (logout, account switch). */
     dispose() { disposed = true; stopWatch(); subs.clear(); },
     /** v2.5.4/2.5.7: the locked folders were locked again: their entries leave the screen and memory (they stay stored in the vault until it opens again). */

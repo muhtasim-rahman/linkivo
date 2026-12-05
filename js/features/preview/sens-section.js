@@ -2,7 +2,6 @@
  * Linkivo — js/features/preview/sens-section.js  (v2.6.3, owner request)
  * Purpose: the "Sensitive content" block of the Preview Details tab: what Linkivo thinks of this link, the person's own choice for it (Automatic / Blur / Do not blur, kept in the account),
  *          and the two reports ("Report as sensitive", "Report not sensitive", the same steps, see report-flow.js) with "Cancel report" once a report exists (v2.6.5: only ONE of the two report buttons is shown, by what the lists say).
- * v2.6.6 (owner): the title is "Sensitive content?", the block is always shown, and no stray `null` text.
  * API: sensitiveSection({ link, engine, onChange }) -> Element
  */
 import { h } from '../../core/dom.js';
@@ -23,8 +22,10 @@ export function sensitiveSection({ link, engine, onChange = () => {} }) {
     const state = ov === 'b' ? 'You chose to blur this link.' : ov === 's' ? 'You chose not to blur this link.' : flagged ? 'Linkivo treats this link as sensitive.' : 'Linkivo does not treat this link as sensitive.';
     const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Blur this link for me' }, CHOICES.map(([v, label]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(ov === v), on: { click: async () => { if (ov === v) return; await setOverride({ link, value: v, adapter, uid }); changed(); } } }, label)));
     root.replaceChildren(
-      h('h3', { class: 'pv-h3', text: 'Sensitive content?' }),   // v2.6.6 (owner): a question mark
+      h('h3', { class: 'pv-h3', text: 'Sensitive content?' }),   // v2.6.7 (owner): the heading is a question
       h('p', { class: 'pv-hint', text: state }),
+      // v2.6.7 (owner): this block is ALWAYS shown. With the global switch off nothing is blurred, so say that once instead of hiding the block.
+      document.documentElement.dataset.blur === 'on' ? null : h('p', { class: 'pv-hint', text: 'Blur sensitive content is off in Settings, so nothing is blurred now. Your choice below applies when it is on.' }),
       seg,
       h('p', { class: 'pv-hint', text: uid ? 'Your choice is saved in your account and only you see it.' : 'Your choice is saved on this device.' }),
       // v2.6.5 (owner): ONE report button, chosen by what the lists (the database) say about this address: listed as sensitive -> only "Report not sensitive", not listed -> only "Report as sensitive".
@@ -32,8 +33,7 @@ export function sensitiveSection({ link, engine, onChange = () => {} }) {
       mine
         ? h('div', { class: 'pv-det-actions' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: async () => { const r = await undoReport({ link, adapter, uid }); if (r.undone) { toast('Report cancelled.'); changed(); } } } }, icon('flag', { size: 16 }), 'Cancel report'))
         : h('div', { class: 'pv-det-actions' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => openReportFlow({ link, t: listed ? 'n' : 's', engine, onChange: changed }) } }, icon('flag', { size: 16 }), listed ? 'Report not sensitive' : 'Report as sensitive')),
-      // v2.6.6: no `null` child (replaceChildren turns null into the word "null", which showed under the block)
-      ...(mine ? [h('p', { class: 'pv-hint pv-reported' }, `You reported this link as ${mine.t === 's' ? 'sensitive' : 'not sensitive'} (${reasonLabel(mine.t, mine.c, mine.o)}). Your report is saved; cancel it any time.`)] : [])
+      mine ? h('p', { class: 'pv-hint pv-reported' }, `You reported this link as ${mine.t === 's' ? 'sensitive' : 'not sensitive'} (${reasonLabel(mine.t, mine.c, mine.o)}). Your report is saved; cancel it any time.`) : null
     );
   }
   paint();

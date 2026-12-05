@@ -54,7 +54,7 @@ export async function initData(session) {
     registerImportJobs({ queue, engine, fetchMeta }); // v2.2.0: import and title-fetch handlers must exist before start() resumes interrupted jobs
     await queue.start();
     pruneJobs(queue).catch(() => {});
-    importLog = createImportLog({ adapter: session.mode === 'account' ? engine.adapter : null, uid: session.mode === 'account' ? session.user.uid : null, queue, autoDays: () => (prefs.get('import.autoClear', true) ? 3 : 0) }); // v2.2.2: Recent imports follow the account
+    importLog = createImportLog({ adapter: session.mode === 'account' ? engine.adapter : null, uid: session.mode === 'account' ? session.user.uid : null, queue, autoDays: () => (prefs.get('import.autoClear', false) ? 7 : 0) }); // v2.2.2: Recent imports follow the account
     prefs.onChange('import.autoClear', (v) => { if (v) importLog?.purgeOld().catch(() => {}); });   // v2.2.3: turning the setting on cleans the list at once
     startHistory(session);   // v2.4.1
     engine.purgeExpired().catch((e) => log.warn('data', 'recycle bin purge failed', e)); // v2.2.0: items deleted more than 15 days ago go for good
@@ -72,7 +72,7 @@ function startHistory(session) {
       getKeep: () => prefs.get('history.keep', '7d'), getWhere: () => prefs.get('history.where', 'local'), isAdmin: () => isAdminView() });
     const h = history;
     h.load().then(() => h.prune()).catch(() => {});
-    prefs.onChange('history.where', (v) => { if (history === h) h.load().then(() => (v === 'account' ? h.mergeLocal() : 0)).catch(() => {}); });   // v2.6.6: switching to the account merges this device's entries into it   // another store is shown: read it
+    prefs.onChange('history.where', () => { if (history === h) h.load().catch(() => {}); });   // another store is shown: read it
     prefs.onChange('history.keep', () => { if (history === h) h.prune().catch(() => {}); });
     subscribeVault((v) => { if (history !== h) return; if (!v.open || v.quiet) h.wipeLocked(); else h.loadLocked().catch(() => {}); });   // v2.5.4/2.5.7: the history of locked links is stored in the vault; it is on screen only while they are unlocked
   } catch (e) { log.warn('data', 'history did not start', e); history = null; }

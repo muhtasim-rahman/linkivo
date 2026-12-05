@@ -12,7 +12,7 @@
  *            optional: export async function refresh(ctx) -> reload the page's data in place (pull-to-refresh, v2.1.3). Only routes with
  *            `refresh: true` take part; the page is NOT re-mounted, no splash, no reload.
  * API:     compileRoutes(table) resolveGuard(route, session) createRouter(options) -> router
- *   router: start() navigate(path, {from}) setLeaveGuard(fn) (v2.6.6) back() reevaluate() suspend() refreshCurrent() canRefresh() current() destroy() on(event, fn)   events: 'route' 'mounted'
+ *   router: start() navigate(path, {from}) back() reevaluate() suspend() refreshCurrent() canRefresh() current() destroy() on(event, fn)   events: 'route' 'mounted'
  */
 import { isPublicPath, openPublic } from './public-paths.js';
 import { resolveBack } from './back-logic.js';
@@ -21,6 +21,7 @@ import { closeAllOverlays } from './overlay-registry.js';   // v2.5.2: the lock 
 import { createEmitter } from './events.js';
 import { pageMeta, applyPageMeta } from './page-meta.js';
 import { log } from './logger.js';
+import { canLeavePage } from './leave-guard.js';   // v2.6.7
 
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
@@ -128,12 +129,7 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
       return go(redirect, { from, depth: depth + 1 });
     }
     if (!force && current && current.path === path && current.search === url.search) return;
-    // v2.6.6 (owner): a page may hold a LEAVE GUARD (select mode with links picked asks before another tab or page opens). Back / Forward are covered by their own soft back layer
-    //   (core/nav-stack.js), a programmatic `replace` is the page's own decision, and `force` is a rebuild of the same page.
-    if (!force && !pop && !replace && current && typeof current.guard === 'function') {
-      let ok = true; try { ok = (await current.guard({ path, search: url.search })) !== false; } catch { ok = true; }   // a broken guard never traps the person
-      if (!ok) return;
-    }
+    if (current && !force && !pop && !initial && !(await canLeavePage(path))) return;   // v2.6.7 (owner): a page with unsaved picks (selection mode) asks before another page opens
 
     const mySeq = ++seq;
     // Load the page module FIRST and keep the old page on screen meanwhile: no blank flash between pages (v2.1.2).
@@ -155,7 +151,7 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
     // v2.4.1: `replace` swaps the current entry (a preview that jumps to a related link must not add one more step to Back)
     if (pop || replace || !current || same) history.replaceState(hist, '', path + url.search + url.hash); else history.pushState(hist, '', path + url.search + url.hash);
     const query = Object.fromEntries(url.searchParams);
-    current = { route, params, path, search: url.search, from, unmount: null, mod: null, guard: null };
+    current = { route, params, path, search: url.search, from, unmount: null, mod: null };
     bus.emit('route', { route, params, path, query });
 
     try {
@@ -200,8 +196,6 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
       return go(first, { initial: true });
     },
     navigate(path, opts = {}) { return go(path, { from: current ? fullPath() : null, ...opts }); },
-    /** v2.6.6: the page on screen asks to be asked before it is left (fn({ path, search }) -> boolean | Promise<boolean>); pass null to remove it. It dies with the page. */
-    setLeaveGuard(fn) { if (current) current.guard = typeof fn === 'function' ? fn : null; },
     back() { history.back(); },
     reevaluate(opts = {}) { return reevaluateKeeping(opts); },
     /** v2.5.0 (app lock): removes the page on screen from the DOM at once (nothing of the library may stay in it while the app is locked). The path is kept: reevaluate() after the

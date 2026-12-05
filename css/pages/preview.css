@@ -51,7 +51,7 @@
   .pv { padding: var(--s4) var(--s5); height: auto; min-height: 100%; max-width: calc(var(--w-wide) + var(--s5) * 2); margin-inline: auto; }
   /* v2.3.2 (owner): a fixed, sensible height (between 560px and 880px, following the window); the preview and the related list each scroll INSIDE it, so a tall
      list or a long Details tab never stretches the card */
-  .pv-wrap { width: 100%; margin: 0 auto; flex: none; height: clamp(380px, calc(100dvh - var(--s4) * 2 - 8px), 880px);   /* v2.6.6 (owner): was 560px minimum, so a zoomed browser scrolled the page too early; now only very small heights scroll */ border: 1px solid var(--line); border-radius: var(--r-sheet); overflow: hidden; box-shadow: var(--shadow-float); }
+  .pv-wrap { width: 100%; margin: 0 auto; flex: none; height: clamp(560px, calc(100dvh - var(--s4) * 2 - 8px), 880px); border: 1px solid var(--line); border-radius: var(--r-sheet); overflow: hidden; box-shadow: var(--shadow-float); }
   .pv-head { padding-top: 8px; } .pv-bar { padding-bottom: 6px; }
   .pv-main { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
   .pv-col, .pv-side { min-height: 0; }
@@ -158,10 +158,3 @@ html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
 
 /* v2.6.5: the "All folders / This folder" switch of the suggested links */
 .pv-rel-scope { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }
-
-/* v2.6.6: suggested links with thumbnails, the +20 button, the header Hide/Show button, the iframe stays inside its frame */
-.pv-side-item .thb { flex: none; width: 56px; height: 40px; border-radius: 8px; }
-.pv-rel-more { display: inline-flex; align-items: center; gap: 6px; margin: var(--s2) auto 0; min-height: 44px; }
-.pv-side-hdr[hidden] { display: none; }
-.pv-frame { contain: layout paint; }
-.pv-frame iframe { max-width: 100%; max-height: 100%; }

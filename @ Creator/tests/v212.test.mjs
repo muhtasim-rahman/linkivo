@@ -33,11 +33,11 @@ test('shouldBlockContext: blocked everywhere except text fields and .selectable'
 });
 
 test('pullDistance is a damped, capped rubber band', async () => {
-  const { pullDistance, DEAD } = await import(new URL('js/ui/pull-refresh.js', root));
-  assert.equal(pullDistance(-20), 0); assert.equal(pullDistance(0), 0); assert.equal(pullDistance(DEAD), 0, 'v2.6.6: the first DEAD pixels move nothing');
-  const a = pullDistance(DEAD + 60), b = pullDistance(DEAD + 120), c = pullDistance(DEAD + 180); // equal finger steps: each gains less
+  const { pullDistance } = await import(new URL('js/ui/pull-refresh.js', root));
+  assert.equal(pullDistance(-20), 0); assert.equal(pullDistance(0), 0);
+  const a = pullDistance(60), b = pullDistance(120), c = pullDistance(180); // equal finger steps: each gains less
   assert.ok(a > 0 && a < b && b < c, 'keeps growing'); assert.ok(a > 60 * 0.6, 'close to the finger at the start'); assert.ok(c - b < b - a, 'resistance grows');
-  assert.ok(pullDistance(100000) <= 240 && pullDistance(100000) > 239, 'capped at MAX (240 since v2.6.4, was 130)'); assert.equal(pullDistance(100000, 50) <= 50, true, 'custom max'); // v2.1.4 curve
+  assert.ok(pullDistance(100000) <= 290 && pullDistance(100000) > 289, 'capped at MAX (290 since v2.6.7, 240 in v2.6.4, was 130)'); assert.equal(pullDistance(100000, 50) <= 50, true, 'custom max'); // v2.1.4 curve
 });
 
 test('settings scroll-spy picks the section at the top; the last one at the bottom', async () => {

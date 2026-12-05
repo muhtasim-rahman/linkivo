@@ -52,7 +52,6 @@ export async function mount(container, ctx = {}) {
         h('div', { class: 'group' }, themeRow(), hide && renderControl(hide), linkRow('database', 'Import and export', 'Backup, restore, export formats', '/settings/data'))),
       settingsCard(),   // v2.4.2 (owner): a distinct filled card, so it clearly reads as Settings (was a plain row)
       historyCard(),   // v2.4.2 (owner): directly above the Recycle Bin card
-      h('div', { class: 'group' }, linkRow('copy', 'Find duplicate links', 'Scan the whole library or chosen folders', '/duplicates')),   // v2.6.6 (owner item 13): on phones the scan lives in the Menu
       binCard(),
       appInfoCard(),
       appLinkButtons(),

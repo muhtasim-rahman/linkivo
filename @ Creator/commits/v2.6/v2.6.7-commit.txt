@@ -1,0 +1,24 @@
+feat(v2.6.7): owner round (built from v2.6.5; v2.6.6 was skipped by the owner): details, lock screen, tags, selection, recycle bin, small fixes
+
+- Details tab: the stray word "null" is gone everywhere (js/core/dom.js makes replaceChildren/append/prepend skip null, undefined and false); the block is titled "Sensitive content?" and is always shown
+- Lock screen (phone): reason under the dots, tighter icon/title/name/dots gaps, a little air above the icon, slightly wider keypad, whole block centred
+- Import: the folder tile in "Import into" is no longer stretched into a bar on phones (one shared form for page and popup)
+- Link rows: flag icons (favourite, blocked, read later) no longer show the address tooltip on top of their own tip
+- Advanced options (Import): button + grid-rows block that eases open AND closed (ui/smooth-details.js disclosure)
+- Toast: an Undo toast stays at least 2 s
+- Folder page: rename inline (pencil after the title, Enter or tap elsewhere saves, Esc cancels; menu item removed); labelled Close button on wide screens; menu max height +20px
+- Selection: picks stay after favourite, pin, tags and similar actions; only Delete and Move end the selection; Ctrl+X / Ctrl+C end it and cut links look muted until pasted
+- Leaving: opening another page, header Back and browser Back ask "Leave and unselect?" when links are picked; YES leaves (core/leave-guard.js page guards, router, ui/sel-guard.js)
+- New setting "Open the folder after Move or Copy" (default on) for link menus and selections (core/nav-bridge.js)
+- Selection ring and Show in folder mark are pseudo-element rings that follow the card corners; the mark lasts 5 s and waits for the row; no line between picture and text on selected cards
+- Show in its folder from the Random preview, then Back, returns to the same Random link and session
+- Tags: one tag editor everywhere (ui/tag-input.js): Enter makes a badge with a close icon, a tap edits it; Add tags, Edit tags, Edit link
+- Recycle Bin: Empty is disabled while selecting; Restore from the bar asks first; Restore + Delete forever side by side per row; Undo after restore; a deleted folder row has its own look
+- Password managers: export passphrase, backup passphrase and the delete-account PIN get a hidden username and ignore hints (ui/secret-field.js), so the account password is never offered for replacement
+- Library: the folder three-dot closes its open menu on a second press; locked folders keep Import and Export in the menu
+- Lists: "..." loading animation before the next page is added by scrolling; the image menu (download etc.) only on real pictures in the Preview
+- Pull to refresh: a longer pull for a normal refresh (the extra pull for the app reload is unchanged)
+- Settings: Blur sensitive content shows its (i) note (how it works, limits); rows with only an info note get the button too
+- Docs: @ Creator/docs/PRIVACY-RULES.md (no private values); pack.sh also leaves out "@ Test"
+- Tests: tests/v267.test.mjs and the old tests updated where behaviour changed on purpose
+- Moved to v2.6.8: see "Next" of the v2.6.7 entry in Contexts/CONTEXT-v2.6.md

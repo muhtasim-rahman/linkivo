@@ -81,8 +81,7 @@ test('settings: the wide category column has no edge fade (the phone bar keeps i
 test('thumbnails: page image, then screenshot, then a free screenshot of the page; the favicon stays underneath; a row built before it is attached still loads', async () => {
   const T = await import('../../js/ui/thumb.js');
   const list = T.thumbSources({ image: 'https://a/i.jpg', shot: 'https://s/x.png' }, 'https://site.test/page');
-  assert.deepEqual(list, ['https://a/i.jpg'], 'v2.6.6: with a page image there is no screenshot in the list');
-  const noImg = T.thumbSources({ shot: 'https://s/x.png' }, 'https://site.test/page'); assert.equal(noImg.length, 2); assert.equal(noImg[0], 'https://s/x.png'); assert.match(noImg[1], /^https:\/\/s\.wordpress\.com\/mshots\/v1\/https%3A%2F%2Fsite\.test%2Fpage\?w=320$/);
+  assert.equal(list.length, 3); assert.equal(list[0], 'https://a/i.jpg'); assert.equal(list[1], 'https://s/x.png'); assert.match(list[2], /^https:\/\/s\.wordpress\.com\/mshots\/v1\/https%3A%2F%2Fsite\.test%2Fpage\?w=320$/);
   assert.deepEqual(T.thumbSources(null, 'https://site.test/'), [T.shotFallback('https://site.test/')]); assert.deepEqual(T.thumbSources(null, ''), []); assert.equal(T.shotFallback('javascript:alert(1)'), '');
   const el = T.createThumb({ engine: { peekLinkMeta: async () => ({ image: 'https://a/i.jpg' }) }, id: 'L1', host: 'site.test', url: 'https://site.test/', favicon: 'https://f/x.ico' });
   assert.ok(el.querySelector('.thb-img') === null, 'not on the page yet: nothing requested in the same tick');
@@ -108,7 +107,7 @@ test('locked records: lists, links and menus show a lock mark; folder menu offer
 
 test('search box: Enter with a complete code unlocks (symbol + six digits), anything else is an ordinary search; the box is emptied; the unlock animation is on this page', () => {
   const s = read('js/features/search/search-page.js');
-  assert.match(s, /e\.key !== 'Enter'/); assert.match(s, /vaultCodeMatch\(input\.value, getLock\(\)\.vaultPrefix\)/); assert.match(s, /playUnlockBurst\(slot, \{ inline: true \}\)/); assert.match(s, /toast\('Locked folders are open\.', \{ lead: slot/); assert.match(s, /input\.value = ''/);   // v2.6.6: the animation plays INSIDE a toast (v2.5.4: inside the placeholder)
+  assert.match(s, /e\.key !== 'Enter'/); assert.match(s, /vaultCodeMatch\(input\.value, getLock\(\)\.vaultPrefix\)/); assert.match(s, /playUnlockBurst\(nf\.ic, \{ inline: true \}\)/); assert.match(s, /input\.value = ''/);   // v2.5.4: the animation plays INSIDE the "Nothing found" placeholder
   assert.match(s, /out\.replaceChildren\(nf\.el\)/, 'a code shows the same placeholder as any search without results');
   assert.doesNotMatch(s, /openVault\(/, 'the page does not call the vault directly: only the shared flow does');
   assert.match(read('js/features/vault/vault-unlock.js'), /catch \{ return false; \}/, 'a wrong code is silent');

@@ -30,7 +30,7 @@ export async function mount(container, ctx) {
   const clearBtn = h('button', { type: 'button', class: 'btn btn-sm', hidden: true, on: { click: clearAll } }, 'Clear all');   // v2.2.2
   // v2.4.3 (owner): the header carries the settings icon every other page has
   page.append(
-    h('header', { class: 'page-head is-stack' }, h('div', { class: 'imp-headrow' }, h('h1', { class: 'page-title', text: 'Import links' }), settingsShortcut('data', 'Import settings')), h('p', { class: 'page-sub', text: 'Paste text or add files. Linkivo finds every link, skips duplicates and saves them. Keep Linkivo open while it works; an unfinished import carries on the next time you open the app.' })),
+    h('header', { class: 'page-head is-stack' }, h('div', { class: 'imp-headrow' }, h('h1', { class: 'page-title', text: 'Import links' }), settingsShortcut('data', 'Import settings')), h('p', { class: 'page-sub', text: 'Paste text or add files. Linkivo finds every link, skips duplicates and saves them in the background.' })),
     form.el,
     h('section', { 'aria-labelledby': 'imp-recent' }, h('div', { class: 'imp-h2-row' }, h('h2', { class: 'imp-h2 is-inline', id: 'imp-recent', text: 'Recent imports' }), clearBtn), list));
   const removeDock = mountDock(form.dockEl);
@@ -43,19 +43,14 @@ export async function mount(container, ctx) {
     if (!(await confirmDialog({ title: 'Clear recent imports?', message: 'The list is emptied on this account. Imported links stay in your library.', confirmLabel: 'Clear all', danger: true }))) return;
     await ilog?.clearAll();
   }
-  // v2.6.6 (owner): Recent imports lists only entries that have details (a job of this device, or a record with counts), 10 at first and "Show more" adds 15 each time.
-  //   Entries older than 3 days are removed by themselves (Settings > Data > Auto delete recent imports, now on by default).
-  let shown = 10; const moreBtn = h('button', { type: 'button', class: 'btn btn-sm imp-more', on: { click: () => { shown += 15; renderJobs(); } } }, 'Show more');
-  const hasDetails = (j) => !!j.local || Number(j.total) > 0;
   function renderJobs() {
-    const all = (ilog ? ilog.list() : []).filter(hasDetails), rows = all.slice(0, shown);
-    clearBtn.hidden = !all.some((r) => FINAL.includes(r.status));
+    const rows = (ilog ? ilog.list() : []).slice(0, 30);
+    clearBtn.hidden = !rows.some((r) => FINAL.includes(r.status));
     if (!rows.length) { list.replaceChildren(h('p', { class: 'help imp-none', text: 'Nothing imported yet. Your imports and title fetches will be listed here.' })); return; }
-    moreBtn.hidden = all.length <= shown; moreBtn.textContent = `Show more (${Math.min(15, all.length - shown)} more)`;
     list.replaceChildren(...rows.map((j) => h('div', { class: 'imp-job', role: 'listitem' }, icon(j.type === 'enrich' ? 'refresh' : 'import', { size: 20 }),
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: j.title || 'Task' }), h('span', { class: 'lsub', text: `${STATUS[j.status] || j.status}${j.total ? `  \u00b7  ${plural(j.done, 'item')} of ${j.total}` : ''}  \u00b7  ${relativeTime(j.createdAt)}` })),
       j.local && h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => openJobDetails({ queue, engine, router, jobId: j.id }) } }, 'Details'),
-      FINAL.includes(j.status) && h('button', { type: 'button', class: 'btn-icon is-sm', 'aria-label': 'Remove from the list', on: { click: () => ilog.remove(j.id) } }, icon('close', { size: 16 })))), moreBtn);
+      FINAL.includes(j.status) && h('button', { type: 'button', class: 'btn-icon is-sm', 'aria-label': 'Remove from the list', on: { click: () => ilog.remove(j.id) } }, icon('close', { size: 16 })))));
   }
   const offJob = queue.subscribe(() => renderJobs()), offRem = queue.onRemoved(() => renderJobs()), offLog = ilog?.subscribe(() => renderJobs());
   renderJobs();

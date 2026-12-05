@@ -21,7 +21,8 @@
 .pop-item.is-check { padding-left: var(--s2); }
 .pop-head { padding: 10px var(--s3) 4px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sub); }
 .pop-head:first-child { padding-top: 6px; }
-.pop { max-height: min(420px, calc(100dvh - 16px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; -webkit-overflow-scrolling: touch; }   /* v2.2.2: long menus scroll inside themselves */
+.pop { max-height: min(440px, calc(100dvh - 16px));   /* v2.6.7 (owner): 20px taller than 420px, so the folder-header menu on a phone no longer shows a scrollbar */
+   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; -webkit-overflow-scrolling: touch; }   /* v2.2.2: long menus scroll inside themselves */
 
 /* ---- left-right rows (ui/scroll-row.js) ---- */
 .srow { display: flex; align-items: center; gap: 6px; min-width: 0; }   /* v2.2.2: arrows are columns beside the row, never over the chips */
@@ -114,10 +115,14 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .icard.is-done.is-suggest .icard-note-ic { grid-area: logo; } .icard.is-done.is-suggest .icard-x { background: var(--surface-2); color: var(--sub); }
 
 /* ---- v2.3.1: "this is the row you were sent to" (Search > a setting): a calm inner outline that fades out after about 2.6 s ---- */
-/* v2.6.6 (owner: on a grid card only the bottom edge of the mark showed): the mark is an OUTLINE now. An inset shadow is painted under the children, so the picture hid it; an outline is painted above them and follows the corners. */
-@keyframes lk-flash { 0%, 65% { outline-color: var(--accent-edge); background-color: var(--accent-soft); } 100% { outline-color: transparent; background-color: var(--flash-bg, transparent); } }
-.is-flash { outline: 2px solid transparent; outline-offset: -2px; animation: lk-flash var(--flash-ms, 2600ms) var(--ease) both; border-radius: var(--r-control); }
-@media (prefers-reduced-motion: reduce) { .is-flash { animation: none; outline-color: var(--accent-edge); } }
+@keyframes lk-flash { 0%, 65% { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); } 100% { box-shadow: inset 0 0 0 2px transparent; background: transparent; } }
+.is-flash { animation: lk-flash var(--flash-ms, 2600ms) var(--ease) both; border-radius: var(--r-control); }
+/* v2.6.7 (owner): on a folder card the old inset shadow was painted UNDER the picture, so only the lower part of the border showed. A link row/card is now ringed by a pseudo-element above everything. */
+@keyframes lk-flash-ring { 0%, 65% { box-shadow: inset 0 0 0 3px var(--accent); } 100% { box-shadow: inset 0 0 0 3px transparent; } }
+.lrow.is-flash { animation: none; position: relative; }
+.lrow.is-flash::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; animation: lk-flash-ring var(--flash-ms, 2600ms) var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .lrow.is-flash::after { animation: none; box-shadow: inset 0 0 0 3px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .is-flash { animation: none; box-shadow: inset 0 0 0 2px var(--accent); } }
 
 /* ---- v2.4.2: pick tile. The picture of a row turns into a check box when a mouse hovers the row, while selecting, or when ticked (ui/pick-tile.js). ---- */
 .pk { position: relative; flex: none; width: 32px; height: 32px; display: block; }
@@ -156,6 +161,12 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 
 /* ---- v2.6.3: list footer (js/ui/paged.js). "Showing 100 of 840" with a button, or, once everything is shown, a muted "End of list" line (owner). ---- */
 .pg { display: flex; justify-content: center; align-items: center; gap: var(--s3); padding: var(--s4) 0 var(--s2); color: var(--sub); font-size: var(--fs-sm); }
+.pg-dots { display: none; gap: 6px; align-items: center; justify-content: center; min-height: 24px; }
+.pg-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--sub); animation: pg-dot 900ms var(--ease) infinite; }
+.pg-dots i:nth-child(2) { animation-delay: 140ms; } .pg-dots i:nth-child(3) { animation-delay: 280ms; }
+@keyframes pg-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+.pg.is-loading .pg-l, .pg.is-loading .pg-b { display: none; } .pg.is-loading .pg-dots { display: inline-flex; }   /* v2.6.7 (owner): a "..." animation while the next page is being added */
+@media (prefers-reduced-motion: reduce) { .pg-dots i { animation: none; opacity: .6; } }
 .pg.is-end { font-size: var(--fs-xs); letter-spacing: .02em; padding-bottom: var(--s5); opacity: .8; }
 
 /* ---- v2.6.4 (owner, screenshots) ---- */
@@ -163,12 +174,34 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .qa-multi { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); width: 100%; min-height: 44px; border-radius: 10px; color: var(--accent-text); font-weight: 600; }
 @media (hover: hover) { .qa-multi:hover { background: var(--accent-soft); } }
 /* Import popup: "Advanced options" as a button; the closed block takes no extra room */
-.imp-opts summary.imp-adv { list-style: none; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 600; cursor: pointer; }
-.imp-opts summary.imp-adv::-webkit-details-marker { display: none; }
-.imp-opts summary.imp-adv > span { flex: 1; }
-.imp-opts[open] summary.imp-adv > svg:last-child { rotate: 180deg; }
+/* v2.6.7: the Advanced options is a button + a grid-rows block (0fr -> 1fr), so it eases open AND closed (a native <details> opened with a hard cut) */
+.disc-btn { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: 600 var(--fs-sm) var(--font-brand); text-align: left; cursor: pointer; transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease); }
+.disc-btn > span { flex: 1; }
+.disc-btn > svg:last-child { transition: rotate var(--t-std, 220ms) var(--ease); }
+.disc.is-open .disc-btn > svg:last-child { rotate: 180deg; }
+.disc-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 240ms var(--ease), opacity 200ms var(--ease), visibility 0s linear 240ms; }
+.disc.is-open .disc-wrap { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows 240ms var(--ease), opacity 200ms var(--ease) 40ms, visibility 0s; }
+.disc-in { min-height: 0; overflow: hidden; }
+.disc.is-open .disc-in { padding-top: var(--s2); }
+@media (hover: hover) { .disc-btn:hover { background: var(--surface-2); } }
+@media (prefers-reduced-motion: reduce) { .disc-wrap, .disc-btn > svg:last-child { transition: none; } }
 .impf.is-compact .imp-opts { padding-top: var(--s2); }
 
-/* v2.6.6 (owner item 7): the selection rectangle of a mouse drag over a list (js/ui/drag-select.js) */
-.dsel { position: fixed; z-index: 40; pointer-events: none; border: 1px solid var(--accent-edge); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 4px; }
-html.is-dragsel, html.is-dragsel * { user-select: none !important; cursor: crosshair; }
+/* ---- tag editor (ui/tag-input.js, v2.6.7): badges with a close icon inside ONE field ---- */
+.tagin-wrap { display: grid; gap: 4px; min-width: 0; }
+.tagin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 46px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); cursor: text; transition: border-color var(--t-micro) var(--ease), box-shadow var(--t-micro) var(--ease); }
+.tagin:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tagin-chip { display: inline-flex; align-items: center; max-width: 100%; height: 32px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); animation: tagin-in var(--t-std) var(--ease); }
+.tagin-t { max-width: 220px; height: 100%; padding: 0 2px 0 12px; border: 0; background: none; color: inherit; font: 600 var(--fs-sm) var(--font-brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tagin-x { position: relative; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; opacity: .8; transition: background-color var(--t-micro) var(--ease), opacity var(--t-micro) var(--ease); }
+.tagin-x::before { content: ''; position: absolute; inset: -8px -4px; }   /* a 44px tap area without a bigger badge */
+@media (hover: hover) { .tagin-x:hover { background: var(--accent); color: var(--accent-fg); opacity: 1; } }
+.tagin-chip.is-editing { background: var(--surface-2); outline: 2px solid var(--accent); }
+.tagin-edit { width: 6ch; min-width: 4ch; max-width: 220px; height: 100%; padding: 0 12px; border: 0; outline: 0; background: transparent; color: var(--text); font: 600 var(--fs-sm) var(--font-brand); }
+.tagin-in { flex: 1 1 110px; min-width: 110px; height: 32px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
+.tagin-note { min-height: 0; color: var(--sub); font-size: var(--fs-xs); } .tagin-note:empty { display: none; }
+@keyframes tagin-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tagin-chip { animation: none; } }
+
+/* v2.6.7: the hidden username in front of a passphrase / PIN field (ui/secret-field.js); only the browser's password manager looks at it */
+.secret-user { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }

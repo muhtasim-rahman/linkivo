@@ -30,6 +30,8 @@ await engine.addLinks([
   { url: 'https://alpha.test/1', title: 'Alpha one' }, { url: 'https://alpha.test/2', title: 'Alpha two' },
   { url: 'https://beta.test/1', title: 'Beta one' }, { url: 'https://beta.test/2', title: 'Beta two' }, { url: 'https://gamma.test/1', title: 'Gamma one' }], { fid: A.id });
 
+// v2.6.7: with links picked, opening another page asks "Leave and unselect?"; these tests answer Leave so they can move on
+const leaveTo = async (path) => { const p = router.navigate(path); await tick(30); const ok = $('.sheet-foot .btn-primary'); if (ok) click(ok); await p; await tick(60); };
 const bar = (label) => $$('.selbtn').find((b) => b.getAttribute('aria-label') === label);
 const rowFor = (t) => $$('.lrow').find((r) => r.textContent.includes(t));
 
@@ -48,7 +50,7 @@ test('Export selection opens the export popup for the selected links only', asyn
 });
 
 test('a domain filter change keeps the selected links (also the hidden ones)', async () => {
-  await router.navigate('/library', { replace: true }); await tick(60);   // (v2.6.6: replace skips the leave guard) a fresh page: the first test left Alpha one selected
+  await leaveTo('/library');   // a fresh page: the first test left Alpha one selected (v2.6.7: leaving asks first)
   await router.navigate(`/folder/${A.id}?select=1`); await waitFor(() => $$('.lrow').length === 5);
   click(rowFor('Alpha one')); await tick(40); click(rowFor('Beta one')); await tick(40);
   assert.match($('.selcount').textContent, /2 selected/);
@@ -71,7 +73,7 @@ test('select all adds the visible links, selecting none clears everything, a del
 
 // ---- Export popup: the Copy card ----
 test('Copy card: links only, one per line, to the clipboard, no download', async () => {
-  await router.navigate('/library', { replace: true }); await tick(60);
+  await leaveTo('/library');
   const { openExport } = await import('../../js/features/export/export-sheet.js');
   let downloaded = 0, written = null;
   globalThis.URL.createObjectURL = () => { downloaded++; return 'blob:x'; }; globalThis.URL.revokeObjectURL = () => {};

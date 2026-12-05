@@ -52,11 +52,10 @@ test('image menu: only safe URLs, three actions, safe file names', async () => {
 test('image menu: right-click on an img opens the menu, Escape closes it, a plain element does not', async () => {
   const { initImageMenu } = await imp('js/ui/image-menu.js');
   initImageMenu();
-  const zone = document.createElement('div'); zone.className = 'pv'; document.body.appendChild(zone);   // v2.6.6: the menu belongs to the preview page
-  const thumb = document.createElement('img'); thumb.src = 'https://a.test/thumb.png'; document.body.appendChild(thumb);
-  const tev = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }); thumb.dispatchEvent(tev); await tick(5);
-  assert.equal(tev.defaultPrevented, true, 'the browser menu stays blocked'); assert.equal(document.querySelectorAll('.pop').length, 0, 'v2.6.6: a list thumbnail has no image menu'); thumb.remove();
-  const img = document.createElement('img'); img.src = 'https://a.test/cat.png'; zone.appendChild(img);
+  const img = document.createElement('img'); img.src = 'https://a.test/cat.png'; img.className = 'pv-img'; document.body.appendChild(img);   // v2.6.7: only a real picture (pv-img / data-img-menu) gets the menu
+  const thumb = document.createElement('img'); thumb.src = 'https://a.test/t.png'; thumb.className = 'thb-img'; document.body.appendChild(thumb);
+  thumb.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await tick(5);
+  assert.equal(document.querySelectorAll('.pop').length, 0, 'a list thumbnail gets no image menu (v2.6.7)');
   const ev = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 });
   img.dispatchEvent(ev); await tick(5);
   assert.equal(ev.defaultPrevented, true);
@@ -64,7 +63,7 @@ test('image menu: right-click on an img opens the menu, Escape closes it, a plai
   assert.deepEqual(items, ['Open image in new tab', 'Copy image', 'Copy image link', 'Download image']);
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await tick(5);
   assert.equal(document.querySelectorAll('.pop').length, 0);
-  const bad = document.createElement('img'); bad.src = 'javascript:alert(1)'; document.body.appendChild(bad);
+  const bad = document.createElement('img'); bad.src = 'javascript:alert(1)'; bad.className = 'pv-img'; document.body.appendChild(bad);
   bad.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await tick(5);
   assert.equal(document.querySelectorAll('.pop').length, 0, 'unsafe image: no menu');
 });

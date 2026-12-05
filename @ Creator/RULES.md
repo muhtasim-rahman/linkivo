@@ -82,7 +82,3 @@ The newest owner instruction in the chat wins over the documents; when it change
 - Every time one of them changes, save the SAME text as `worker/history/worker-vX.Y.Z.js` or `apps-script/history/Code-vX.Y.Z.gs` (version suffix, newest included). Never a history file that differs from its main file. A fix inside a version that is not released yet overwrites that version's snapshot. (gate: `check.mjs` compares them)
 - Keep both files as small as the job allows: only what the app needs, no code for features of other projects. The secrets table at the top of `worker.js` lists every secret, what needs it and whether it is required; keep it current.
 - Anything that shows the Worker's state to the owner shows words and yes/no only, never a secret value, and anything that calls other services is for administrators.
-
-## 11. Privacy (added v2.6.6)
-
-Read `@ Creator/docs/PRIVACY-RULES.md` before writing any text, fixture, document or commit message. Never write a real phone number, WhatsApp link, home address or map pin, personal e-mail, local path, secret or picture metadata; use the placeholders in that file. `check.mjs` enforces the main patterns. `@ Versions/`, `@ Extra files/` and `@ Test/` are local only and are never pushed, scanned or packed.

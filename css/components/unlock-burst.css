@@ -16,9 +16,3 @@
 .ub.is-inline { position: absolute; inset: -40px; z-index: 1; }
 .ub.is-inline .ub-svg { width: 64px; height: 64px; }
 .ub.is-inline .ub-ring { width: 64px; height: 64px; }
-
-/* v2.6.6 (owner): the unlock animation INSIDE a toast. The toast reserves a 36px slot; the padlock and rings fill it, and a tick stays when the animation has gone. */
-.toast-lead { position: relative; display: grid; place-items: center; flex: none; width: 36px; height: 36px; color: var(--accent); }
-.toast-lead-in { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
-.toast-lead-in .ub.is-inline { position: absolute; inset: 0; }
-.toast-lead-in .ub.is-inline .ub-svg { width: 32px; height: 32px; } .toast-lead-in .ub.is-inline .ub-ring { width: 32px; height: 32px; }

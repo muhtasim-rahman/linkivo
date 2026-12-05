@@ -30,12 +30,12 @@ const tried = new Set();   // links Microlink was asked about during this visit 
 export const wantsMicrolink = (meta, lid) => canUseMicrolink() && microlinkAllowed() && !(meta && meta.ml) && !tried.has(lid);   // v2.4.2: inside Random only when its own switch is on
 
 const REASON = { off: 'switched off', limit: 'daily limit reached', busy: 'busy, try again', error: 'no answer', empty: 'nothing readable' };
-async function defaultFetch(urls, lid, { mlOnly = false, force = false, vault = false, manualMl = false } = {}) {
+async function defaultFetch(urls, lid, { mlOnly = false, force = false, vault = false } = {}) {
   const url = urls[0];
   let skipped = null;
-  if (manualMl || (canUseMicrolink() && microlinkAllowed())) {   // v2.6.6: `manualMl` = the person pressed "Extract URL with Microlink" (works with the automatic switch off)
+  if (canUseMicrolink() && microlinkAllowed()) {
     fetchStatus.set({ lid, engine: 'Microlink' });
-    const ml = await microlinkMeta(url, { manual: manualMl });
+    const ml = await microlinkMeta(url);
     if (ml && !ml.empty) { contributeMeta([{ url, image: ml.image, video: ml.video, audio: ml.audio, title: ml.partial ? '' : ml.title, desc: ml.desc }], { vault, refresh: force }); return new Map([[url, ml]]); }   // v2.6.1: Microlink's picture, video and audio go to the shared list
     if (ml && ml.empty) { if (mlOnly) return new Map([[url, ml]]); skipped = ml.log; }
     else { const a = lastAttempt(); skipped = [{ engine: 'microlink', ok: false, ms: a.ms, error: REASON[a.reason] || 'no answer' }]; }
@@ -48,26 +48,24 @@ async function defaultFetch(urls, lid, { mlOnly = false, force = false, vault = 
   return out;
 }
 
-export function ensureMeta(engine, lid, { force = false, fetch = defaultFetch, manualMl = false } = {}) {
+export function ensureMeta(engine, lid, { force = false, fetch = defaultFetch } = {}) {
   if (inflight.has(lid)) return inflight.get(lid);
-  const p = run(engine, lid, force, fetch, manualMl).finally(() => { inflight.delete(lid); if (fetchStatus.get().lid === lid) fetchStatus.set({ lid: null, engine: '' }); });
+  const p = run(engine, lid, force, fetch).finally(() => { inflight.delete(lid); if (fetchStatus.get().lid === lid) fetchStatus.set({ lid: null, engine: '' }); });
   inflight.set(lid, p);
   return p;
 }
 
-async function run(engine, lid, force, fetch, manualMl = false) {
+async function run(engine, lid, force, fetch) {
   const link = engine.getLink(lid);
   if (!link) return { ok: false, error: 'This link is no longer here.' };
   const cur = await engine.getLinkMeta(lid);
   const looked = !!(cur && cur.checkedAt);
-  // v2.6.6 (owner): with the Microlink switch ON the preview asks Microlink once for a link it never answered for (no `ml` yet), even when the normal chain looked it up before (v2.5.7 stopped that).
-  //   Everything else stays final until the person asks (Details > Fetch details, or Extract URL with Microlink).
-  if (!force && looked && !manualMl && !wantsMicrolink(cur, lid)) return { ok: true, cached: true };
-  const mlOnly = manualMl || (!force && looked);                  // already looked up by the normal chain: only Microlink's extra answer is wanted
+  if (!force && looked) return { ok: true, cached: true };   // v2.5.7: stored data is final until the person asks for a refresh (was: also asked Microlink once for links it never answered)
+  const mlOnly = !force && looked;                  // already looked up by the normal chain: only Microlink's extra answer is wanted
   if (mlOnly) tried.add(lid);
   let r;
-  try { r = (await fetch([link.url], lid, { mlOnly, force, vault: !!link.lk, manualMl })).get(link.url); } catch (e) { log.warn('preview', 'metadata fetch failed', { message: e && e.message }); return { ok: false, error: 'Could not load the page details. Check your connection and try again.' }; }
-  if (!r) return manualMl ? { ok: false, error: 'Microlink gave no answer (limit reached, busy, or nothing readable). Try again later.' } : mlOnly ? { ok: true, cached: true } : { ok: false, error: 'Could not load the page details. Try again.' };
+  try { r = (await fetch([link.url], lid, { mlOnly, force, vault: !!link.lk })).get(link.url); } catch (e) { log.warn('preview', 'metadata fetch failed', { message: e && e.message }); return { ok: false, error: 'Could not load the page details. Check your connection and try again.' }; }
+  if (!r) return mlOnly ? { ok: true, cached: true } : { ok: false, error: 'Could not load the page details. Try again.' };
   if (r.empty) {                                    // Microlink answered but had nothing: remember that, change nothing else
     try { await engine.patchLinkMeta(lid, { ml: Date.now(), log: packLog([...(parseLog(cur && cur.log)), ...(r.log || [])]).slice(0, 2990) || 'microlink\t0\t0\t' }); } catch { /* retried next visit */ }
     return { ok: true, cached: true };

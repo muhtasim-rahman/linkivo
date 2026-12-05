@@ -10,6 +10,7 @@
  * API: openExport({ engine, scope, title? }) -> Promise<void>      downloadBlob(blob, name)
  */
 import { h } from '../../core/dom.js';
+import { secretUser, markSecret } from '../../ui/secret-field.js';   // v2.6.7
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
@@ -85,7 +86,8 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
   const secret = { on: false };
   const pass1 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Passphrase', placeholder: 'Passphrase (8 or more characters)' }), pass2 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Repeat passphrase', placeholder: 'Repeat passphrase' });
   const secretErr = h('p', { class: 'help is-error', role: 'alert', 'aria-live': 'polite' });
-  const secretFields = h('div', { class: 'ex-secret-fields', hidden: true }, pass1, pass2, secretErr, h('p', { class: 'help', text: 'The file is encrypted on this device. Linkivo cannot recover a lost passphrase, so keep it somewhere safe.' }));
+  const secretFields = h('div', { class: 'ex-secret-fields', hidden: true }, secretUser(), markSecret(pass1, { kind: 'new' }), markSecret(pass2, { kind: 'new' }),   // v2.6.7 (owner): a hidden username keeps the browser from offering to update the ACCOUNT password
+    secretErr, h('p', { class: 'help', text: 'The file is encrypted on this device. Linkivo cannot recover a lost passphrase, so keep it somewhere safe.' }));
   const secretBox = h('div', { class: 'ex-secret', hidden: true }, h('label', { class: 'ex-toggle' }, h('input', { type: 'checkbox', on: { change: (e) => { secret.on = e.target.checked; secretFields.hidden = !secret.on; secretErr.textContent = ''; if (secret.on) pass1.focus(); } } }), h('span', { text: 'Protect with a passphrase' })), secretFields);
   const wipeSecret = () => { pass1.value = ''; pass2.value = ''; };
   const folderBox = h('div', { class: 'ex-folders', role: 'group', 'aria-label': 'Folders to export', hidden: allFolders.length < 2 });

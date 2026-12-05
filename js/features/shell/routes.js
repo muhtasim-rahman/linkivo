@@ -23,7 +23,6 @@ export const ROUTES = [
 
   { id: 'library', pattern: '/library', title: 'Library', parent: null, guard: 'auth', tab: 'library', refresh: true, load: libraryPage },
   { id: 'folder', pattern: '/folder/:fid', title: 'Folder', parent: '/library', guard: 'auth', tab: 'library', refresh: true, load: folderPage },
-  { id: 'duplicates', pattern: '/duplicates', title: 'Duplicate links', parent: (p, env) => (env.isWide ? '/library' : '/menu'), guard: 'auth', tab: 'library', load: () => import('../library/dupes-page.js') },   // v2.6.6 (owner item 13)
   { id: 'import', pattern: '/import', title: 'Import links', parent: '/library', guard: 'auth', tab: 'import', load: importPage },
   { id: 'link', pattern: '/link/:lid', title: 'Preview', parent: (p, env, st) => st.from || '/library', guard: 'auth', tab: 'library', nobar: true, load: () => import('../preview/preview-page.js') },   // v2.3.0: real page; nobar hides the phone bottom bar
   { id: 'search', pattern: '/search', title: 'Search', parent: '/library', guard: 'auth', tab: 'search', load: () => import('../search/search-page.js') },   // v2.3.0

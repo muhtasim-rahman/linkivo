@@ -3,6 +3,8 @@
  * Purpose: safe element builder. Text is ALWAYS set as text nodes, never parsed as markup, so page titles,
  *          imported text and user input cannot inject HTML (RULES section 2).
  * API: h(tag, props, ...children) -> Element     svg(tag, props, ...children)     clear(el)     qs(sel, root) qsa(sel, root)
+ *   v2.6.7: importing this file also makes `replaceChildren`, `append` and `prepend` skip null, undefined and false (the browser turns them into the TEXT "null"; that stray word showed up
+ *          three times in the app: Sites/Tags search, the Details tab). One fix for all 160+ call sites instead of one guard per call.
  *   props: class (string|array) text  attrs {k:v}  on {event: fn}  style {prop: value}  dataset {k:v}  plus plain attributes
  *          and the property-style keys value, checked, disabled, selected, hidden.
  */
@@ -44,3 +46,20 @@ export const svg = (tag, props, ...children) => h(tag, props, ...children);
 export const clear = (el) => { el.replaceChildren(); return el; };
 export const qs = (sel, root = document) => root.querySelector(sel);
 export const qsa = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+// v2.6.7: null-safe DOM insertion. Native replaceChildren(null) / append(undefined) insert the text "null" / "undefined"; builders write `cond && h(...)` or `cond ? h(...) : null` everywhere,
+//   so the stray word kept coming back. Skipping empty values here fixes every call site at once. Strings and nodes are passed through unchanged (the order is kept).
+const EMPTY = (v) => v == null || v === false;
+const domGlobal = (name) => (typeof globalThis[name] !== 'undefined' ? globalThis[name] : (globalThis.window && globalThis.window[name]) || null);   // a browser has them as globals; the jsdom test helper keeps them on `window`
+export function installNullSafeDom(proto = [domGlobal('Element'), domGlobal('DocumentFragment')].filter(Boolean).map((c) => c.prototype)) {
+  for (const target of proto) {
+    for (const name of ['replaceChildren', 'append', 'prepend']) {
+      const native = target[name];
+      if (typeof native !== 'function' || native.__nullSafe) continue;
+      const safe = function (...nodes) { return native.apply(this, nodes.filter((v) => !EMPTY(v))); };
+      safe.__nullSafe = true;
+      Object.defineProperty(target, name, { value: safe, configurable: true, writable: true });
+    }
+  }
+}
+installNullSafeDom();

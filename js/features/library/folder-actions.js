@@ -24,28 +24,22 @@ export async function togglePin(engine, f) { await engine.updateFolder(f.id, { p
 export const editFolder = (engine, f) => openFolderForm({ engine, folder: f });
 
 /** v2.6.5 (owner): \"Rename folder\" asks for the NAME only (colour and icon stay in the full form). A blank, unchanged or already used name changes nothing. Returns true when renamed. */
-export async function renameFolder(engine, f) {
-  const text = await openTextPrompt({ title: 'Rename folder', label: 'Folder name', value: f.name, placeholder: 'Folder name', confirmLabel: 'Rename', maxLength: 80 });
+/** v2.6.7: the rename rules in one place (the folder page renames INLINE now; the Library menu still asks in a popup). Returns true only when the name really changed. */
+export async function renameFolderTo(engine, f, text) {
   const name = String(text || '').trim();
   if (!name || name === f.name) return false;
   const dup = engine.listFolders().find((x) => x.id !== f.id && x.name.trim().toLowerCase() === name.toLowerCase());
   if (dup) { toast('A folder with this name already exists.', { type: 'error' }); return false; }
-  try { await engine.updateFolder(f.id, { name }); return true; } catch { toast('The folder could not be renamed.', { type: 'error' }); return false; }
+  try { await engine.updateFolder(f.id, { name: name.slice(0, 80) }); return true; } catch { toast('The folder could not be renamed.', { type: 'error' }); return false; }
 }
-
-/** v2.6.6 (owner): the inline rename in the folder page title. Same rules as renameFolder (no blank name, no name another folder already has) but it never opens a popup. Returns { ok, reason? }. */
-export async function renameInline(engine, f, raw) {
-  const name = String(raw || '').trim().slice(0, 80);
-  if (!name) return { ok: false, reason: 'The name cannot be empty.' };
-  if (name === f.name) return { ok: true };
-  const dup = engine.listFolders().find((x) => x.id !== f.id && x.name.trim().toLowerCase() === name.toLowerCase());
-  if (dup) return { ok: false, reason: 'A folder with this name already exists.' };
-  try { await engine.updateFolder(f.id, { name }); return { ok: true }; } catch { return { ok: false, reason: 'The folder could not be renamed.' }; }
+export async function renameFolder(engine, f) {
+  const text = await openTextPrompt({ title: 'Rename folder', label: 'Folder name', value: f.name, placeholder: 'Folder name', confirmLabel: 'Rename', maxLength: 80 });
+  return renameFolderTo(engine, f, text);
 }
 
 export async function duplicateFolder(engine, f) {
   const copy = await engine.duplicateFolder(f.id);
-  if (copy) { toast(copy.lk ? 'Duplicated. The copy is locked too.' : `Duplicated as "${copy.name}".`); await logActivity(engine, 'duplicate', nameFor(f)); }   // v2.6.6 (owner): the copy of a locked folder stays locked (and the toast does not name it)
+  if (copy) { toast(`Duplicated as "${copy.name}".`); await logActivity(engine, 'duplicate', nameFor(f)); }
 }
 
 function typedConfirm(f) {
@@ -102,9 +96,7 @@ export async function mergeFolder(engine, f) {
   const target = await openFolderPicker({ engine, title: `Merge "${f.name}" into`, exclude: [f.id], allowNew: false });
   if (!target) return;
   const t = engine.getFolder(target);
-  // v2.6.6 (owner): the merged folder is NOT locked or unlocked on its own: the target the person picks decides. The question says so when the two differ.
-  const lockNote = !!f.lk === !!t.lk ? '' : (t.lk ? ' The links become locked.' : ' The links will no longer be locked.');
-  const ok = await confirmDialog({ title: 'Merge folders?', message: `All links of "${f.name}" move into "${t.name}". Links that are already there are dropped, and "${f.name}" goes to the Recycle Bin.${lockNote}`, confirmLabel: 'Merge', danger: true });
+  const ok = await confirmDialog({ title: 'Merge folders?', message: `All links of "${f.name}" move into "${t.name}". Links that are already there are dropped, and "${f.name}" goes to the Recycle Bin.`, confirmLabel: 'Merge', danger: true });
   if (!ok) return;
   const r = await engine.mergeFolders([f.id], target);
   await logActivity(engine, 'merge', `${nameFor(f)} into ${nameFor(t)}`);
@@ -116,13 +108,11 @@ export function folderMenuItems({ engine, router, folder: f }) {   // v2.6.5: th
   return [
     { label: f.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', onSelect: () => togglePin(engine, f) },
     { label: 'Rename, color and icon', icon: 'edit', onSelect: () => editFolder(engine, f) },
-    // v2.6.6 (owner): a locked folder has every item a normal one has. Import works (D-264: a volatile job); Export stays OFF for locked folders on purpose (a file would be an unlocked copy, v2.5.3),
-    // so it is shown greyed out with the reason instead of being hidden.
-    { label: 'Import links here', icon: 'plus', onSelect: () => import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid: f.id })) },
-    locked ? { label: 'Export (not for locked folders)', icon: 'download', disabled: true } : { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export "${f.name}"` })) },
+    { label: 'Import links here', icon: 'plus', onSelect: () => import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid: f.id })) },   // v2.5.3: an import job is kept on this device while it runs, so locked folders are not import targets
+    { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
     { separator: true },
-    { label: 'Duplicate', icon: 'copy', onSelect: () => duplicateFolder(engine, f) },
-    { label: 'Find duplicate links', icon: 'search', onSelect: () => router.navigate(`/duplicates?fid=${encodeURIComponent(f.id)}`) },   // v2.6.6 (owner item 13)   // v2.6.6: also for locked folders (the copy is locked)
+    // v2.6.7: Duplicate and the lock choice of Merge for a LOCKED folder need the copy to be created INSIDE the vault (no plaintext window); that is designed in v2.6.8, so they stay off for locked folders here
+    !locked && { label: 'Duplicate', icon: 'copy', onSelect: () => duplicateFolder(engine, f) },
     { label: 'Merge into...', icon: 'merge', onSelect: () => mergeFolder(engine, f) },
     vaultOn() && (locked ? { label: 'Remove lock', icon: 'unlock', onSelect: () => removeLockAction(engine, router, f) } : { label: 'Lock folder', icon: 'lock', onSelect: () => lockFolderAction(engine, router, f) }),   // v2.5.3: no separate page: the lock is a property of the folder
     { label: 'Delete', icon: 'trash', danger: true, onSelect: async () => { if (await deleteFolder(engine, f) && router.current()?.route.id === 'folder') router.navigate('/library', { replace: true }); } }

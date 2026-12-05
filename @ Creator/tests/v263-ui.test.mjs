@@ -104,7 +104,7 @@ test('E: lock reasons, phone keypad, symbol keys, lock screen waits for the app,
   const { lockReasonText } = await imp('js/features/lock/lock-controller.js');
   assert.match(lockReasonText('away', 300), /5 minutes/); assert.match(lockReasonText('away', 60), /1 minute\./); assert.match(lockReasonText('away', 45), /45 seconds/);
   assert.match(lockReasonText('session'), /another device/); assert.match(lockReasonText('left'), /left the app/); assert.equal(lockReasonText('nonsense'), '');
-  const css = read('css/pages/lock.css'); assert.match(css, /\.lock \.pin-grid \{ width: min\(100%, 264px\); margin-inline: auto; grid-template-columns: repeat\(3, 1fr\)/);   /* v2.6.5: compact pad */ assert.match(css, /\.lock \.pin-key \{ width: 100%; height: clamp\(52px, 8\.5vh, 58px\)/);   /* v2.6.5: smaller keys, still over 44px */
+  const css = read('css/pages/lock.css'); assert.match(css, /\.lock \.pin-grid \{ width: min\(100%, 316px\); margin-inline: auto; grid-template-columns: repeat\(3, 1fr\)/); assert.match(css, /\.lock \.pin-key \{ width: 100%; height: clamp\(54px, 8\.5vh, 62px\)/);   /* v2.6.7: a little wider pad (less empty space left and right), keys still over 44px */
   const vf = read('js/features/vault/vault-flows.js'); assert.match(vf, /ArrowLeft/); assert.match(vf, /e\.key === 'Enter'/); assert.match(vf, /removeEventListener\('keydown', onKey\)/);
   const ls = read('js/features/lock/lock-screen.js'); assert.match(ls, /await appReady\(\)/); assert.match(ls, /is-opening/);
   const lc = read('js/features/lock/lock-controller.js'); assert.match(lc, /closeVault\(\{ remote: true \}\)/); assert.match(lc, /closeStaleVaultSession\(\); await reinit\(\)/);

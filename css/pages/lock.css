@@ -47,33 +47,22 @@
 
 /* ---- v2.6.3 (owner): the lock screen on a phone uses the whole width. The keys are wide rounded keys that stretch edge to edge (they were small circles with big gaps on the sides), the heading stays
    at the top and the keypad sits low where the thumb is. Popups that carry a keypad (PIN gates) keep the compact circles. ---- */
-.lock-why { margin: -2px 0 0; color: var(--sub); font-size: var(--fs-xs); }
+.lock-why { margin: -4px 0 0; color: var(--sub); font-size: var(--fs-xs); text-align: center; }   /* v2.6.7: lives inside .pin, under the dots */
 @media (max-width: 640px) {
   .lock { align-items: stretch; padding-left: var(--s3); padding-right: var(--s3); }
-  .lock-card { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100%; align-content: space-between; gap: var(--s4); }
-  .lock .pin { gap: var(--s4); }
-  .lock .pin-dots { gap: 18px; } .lock .pin-dot { width: 16px; height: 16px; }
-  /* v2.6.5 (owner: the phone keys were far too big): a compact pad, centred, keys 56px round-cornered instead of full-width 60-86px slabs; still above the 44px touch minimum */
-  .lock .pin-grid { width: min(100%, 264px); margin-inline: auto; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .lock .pin-key { width: 100%; height: clamp(52px, 8.5vh, 58px); border-radius: 18px; font-size: 22px; }
+  /* v2.6.7 (owner): ONE balanced block. Icon, title, name and dots sit close together (the gaps were far too big), a little air above the icon, the keypad is a bit wider (less empty
+     space on its left and right) and the links sit right under it, all centred as a group so the free space is shared evenly above and below. */
+  .lock-card { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100%; align-content: center; gap: 6px; padding-block: var(--s4); }
+  .lock-mark { margin-top: clamp(12px, 4vh, 36px); margin-bottom: 4px; }
+  .lock-who { margin: 0 0 var(--s2); }
+  .lock .pin { gap: var(--s3); }
+  .lock .pin-dots { gap: 16px; } .lock .pin-dot { width: 15px; height: 15px; }
+  .lock .pin-msg { min-height: 0; } .lock .pin-msg:empty { display: none; }
+  .lock .pin-grid { width: min(100%, 316px); margin-inline: auto; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .lock .pin-key { width: 100%; height: clamp(54px, 8.5vh, 62px); border-radius: 18px; font-size: 22px; }
   .lock .pin-key svg { width: 22px; height: 22px; }
-  .lock-links { margin-top: 0; padding-bottom: var(--s2); }
+  .lock-links { margin-top: var(--s2); padding-bottom: var(--s2); }
 }
 
 /* v2.6.3: while the app behind is being put back after a correct PIN, the lock screen stays and does not take presses */
 .lock.is-opening { pointer-events: none; }
-
-/* ---- v2.6.6 (owner): phone lock screen, second pass. The five blocks were spread over the whole height (huge gaps between the icon, the title, the name and the dots) and the pad
-   left wide empty strips at its sides. Now: one tight stack (icon, title, account, dots, reason, pad, links) centred in the screen with a little more room above the icon than below the
-   links, and the pad uses almost the full width. ---- */
-@media (max-width: 640px) {
-  .lock-card { display: flex; flex-direction: column; align-items: center; justify-content: center; align-content: normal; gap: var(--s1); max-width: 380px; padding: var(--s6) 0 var(--s3); }
-  .lock-mark { margin-bottom: var(--s2); }
-  .lock-who { margin: 0 0 var(--s4); }
-  .lock .pin { display: grid; justify-items: center; width: 100%; gap: var(--s3); }
-  .lock .pin-msg { min-height: 18px; }
-  .lock .pin-grid { width: min(100%, 332px); gap: 10px; margin-top: var(--s1); }
-  .lock .pin-key { height: clamp(54px, 8.6vh, 62px); }
-  .lock-why { margin: 0; }
-  .lock-links { margin-top: var(--s1); padding-bottom: 0; }
-}

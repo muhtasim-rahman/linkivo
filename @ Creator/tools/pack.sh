@@ -3,7 +3,7 @@
 # Runs the quality gate, then zips the project ROOT CONTENTS (no wrapper folder) so the owner can
 # "Extract here" straight into the project root.
 #   INCLUDED : everything in the project, including the "@ Creator" folder (the AI workspace).
-#   EXCLUDED : the owner's private folders "@ Extra files" and "@ Versions" (and legacy "@ GitLogs"),
+#   EXCLUDED : the owner's private folders "@ Extra files", "@ Versions" and "@ Test" (and legacy "@ GitLogs"),   # v2.6.7: "@ Test" added
 #              plus .git, node_modules, .firebase, .wrangler.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

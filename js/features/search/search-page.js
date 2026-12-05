@@ -18,7 +18,6 @@ import { getLock } from '../../core/lock.js';
 import { vaultOn, vaultCodeMatch, getVault, subscribeVault, VAULT_PREFIXES } from '../../core/vault.js';
 import { tryCode } from '../vault/vault-unlock.js';
 import { playUnlockBurst } from '../../ui/unlock-burst.js';
-import { toast } from '../../ui/toast.js';   // v2.6.6: the unlock animation lives in a toast
 import { plural } from '../../core/format.js';
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { faviconUrl, linkTitle, safeHref, folderTile } from '../library/folder-style.js';
@@ -119,8 +118,7 @@ export async function mount(container, ctx) {
   async function tryVaultCode(code) {
     const nf = nothingFound(); out.replaceChildren(nf.el); st.had = false;
     if (getVault().open) return;
-    // v2.6.6 (owner): the unlock animation now plays INSIDE a toast (padlock + rings in the toast's own slot), not in the placeholder. A wrong code still shows nothing at all.
-    if (await tryCode(code)) { const slot = h('span', { class: 'toast-lead-in' }); toast('Locked folders are open.', { lead: slot, duration: 2200 }); playUnlockBurst(slot, { inline: true }).then(() => { if (slot.isConnected) slot.append(icon('check', { size: 20 })); }); }
+    if (await tryCode(code) && nf.ic.isConnected) playUnlockBurst(nf.ic, { inline: true });
   }
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => setQuery(input.value), 70); clear.hidden = !input.value; });
   input.addEventListener('keydown', (e) => {

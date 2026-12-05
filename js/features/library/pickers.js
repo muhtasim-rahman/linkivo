@@ -11,6 +11,7 @@ import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
 import { FOLDER_COLORS, DEFAULT_COLOR, ACCENT_COLOR, folderTile, colorOf, followsAccent } from './folder-style.js';
 import { plural } from '../../core/format.js';
+import { createTagInput } from '../../ui/tag-input.js';   // v2.6.7
 
 export function openTextPrompt({ title, label = '', value = '', placeholder = '', confirmLabel = 'Save', multiline = false, maxLength = 300, help = '' }) {
   return new Promise((resolve) => {
@@ -21,6 +22,19 @@ export function openTextPrompt({ title, label = '', value = '', placeholder = ''
     const sheet = openSheet({ title, body: h('div', { class: 'form' }, label && h('label', { class: 'label', text: label }), input, help && h('p', { class: 'help', text: help })),
       actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }, { label: confirmLabel, variant: 'primary', closes: false, onClick: save }], onClose: () => resolve(result) });
     setTimeout(() => { input.focus(); input.select?.(); }, 60);
+  });
+}
+
+/** v2.6.7: the tag popup (badges with a close icon; a tap on a badge edits it). Resolves with the comma-joined tags (an empty string when all were removed), or null on Cancel / Back. */
+export function openTagsSheet({ title = 'Tags', value = '', confirmLabel = 'Save', help = 'Type a tag and press Enter. Tap a tag to change it.' } = {}) {
+  return new Promise((resolve) => {
+    let result = null;
+    const tagin = createTagInput({ value, label: 'Tags' });
+    const save = () => { result = tagin.getValue(); sheet.close(); };
+    tagin.field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); save(); } });   // Enter on an EMPTY field saves the popup
+    const sheet = openSheet({ title, body: h('div', { class: 'form' }, h('label', { class: 'label', text: 'Tags' }), tagin.el, help && h('p', { class: 'help', text: help })),
+      actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }, { label: confirmLabel, variant: 'primary', closes: false, onClick: save }], onClose: () => resolve(result) });
+    setTimeout(() => tagin.focus(), 60);
   });
 }
 

@@ -113,7 +113,7 @@ test('relatedLinks (v2.3.2): tags, then title, then description, then site; vari
 
 test('preview tabs: Audio and PDF only when they can work, order is Page, Photo, Screenshot, Video, Audio, PDF, Details', () => {
   assert.deepEqual(PM.availableTabs({ url: 'https://x.test/song.mp3' }, null), ['page', 'shot', 'audio', 'details']);
-  assert.deepEqual(PM.availableTabs({ url: 'https://x.test/doc.pdf' }, null), ['pdf', 'details'], 'a PDF is shown by the PDF tab only (v2.6.6: the address is sure, so no Screenshot tab)');
+  assert.deepEqual(PM.availableTabs({ url: 'https://x.test/doc.pdf' }, null), ['shot', 'pdf', 'details'], 'a PDF is shown by the PDF tab, not as a page');
   assert.deepEqual(PM.availableTabs({ url: 'https://x.test/a' }, { audio: 'https://x.test/a.mp3', image: 'https://x.test/i.png', frameable: true }), ['page', 'photo', 'shot', 'audio', 'details']);
   assert.ok(PM.thumUrl('https://x.test/a').startsWith('https://image.thum.io/get/')); assert.ok(PM.mshotUrl('https://x.test/a').includes('mshots'));
 });

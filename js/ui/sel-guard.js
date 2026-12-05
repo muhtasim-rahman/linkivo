@@ -4,36 +4,37 @@
  *          must not throw the picks away without asking. With nothing picked there is nothing to lose, so select mode simply closes.
  *          Back goes through a SOFT back layer (core/nav-stack.js): it owns the Back button but keyboard shortcuts and pull-to-refresh keep working.
  *          The reload / close-tab question is the browser's own box (core/leave-guard.js), shown only while at least one item is picked.
- * v2.6.6 (owner): (1) the Back button now asks and, when confirmed, closes the selection AND goes back (it used to stay on the page); (2) opening another tab or page (sidebar, bottom bar,
- *          any link) asks first through the router's leave guard (`router` option); Cancel keeps the selection exactly as it was.
- * API: createSelGuard({ count() -> number, drop(), noun?, router? }) -> { start(), stop(), ask() -> Promise<boolean> }
+ * v2.6.7 (owner): leaving is asked too. A tab / page change (router page guard) and the header Back ask once, and a YES drops the selection AND goes on; Back (browser) does the same
+ *          (`back` option). Cancel leaves the selection exactly as it was.
+ * API: createSelGuard({ count() -> number, drop(), noun?, back? }) -> { start(), stop(), ask({ leaving? }) -> Promise<boolean> }
  *        start()  select mode turned on          stop()  select mode turned off (always call it, also on unmount)
  *        ask()    for header back and Esc: closes select mode (after a question when something is picked); true = select mode is closed now
  */
 import { pushLayer } from '../core/nav-stack.js';
-import { addLeaveGuard } from '../core/leave-guard.js';
+import { addLeaveGuard, addPageLeaveGuard } from '../core/leave-guard.js';
 import { confirmDialog } from './confirm.js';
 import { plural } from '../core/format.js';
 
-export function createSelGuard({ count, drop, noun = 'link', router = null }) {
-  let layer = null, offLeave = null, asking = null, live = false;
+export function createSelGuard({ count, drop, noun = 'link', back = null }) {
+  let layer = null, offLeave = null, offPage = null, asking = null, live = false;
 
   /** Closes select mode, asking first when something is picked. Two quick calls share one question. */
-  function ask() {
+  function ask({ leaving = false } = {}) {
     const n = count();
     if (n <= 0) { drop(); return Promise.resolve(true); }
     if (asking) return asking;
-    asking = confirmDialog({ title: 'Close the selection?', message: `${plural(n, noun)} will be unselected.`, confirmLabel: 'Close selection', cancelLabel: 'Keep selecting' })
+    asking = confirmDialog(leaving
+      ? { title: 'Leave and unselect?', message: `${plural(n, noun)} will be unselected.`, confirmLabel: 'Leave', cancelLabel: 'Keep selecting' }
+      : { title: 'Close the selection?', message: `${plural(n, noun)} will be unselected.`, confirmLabel: 'Close selection', cancelLabel: 'Keep selecting' })
       .then((ok) => { asking = null; if (ok) drop(); return ok; });
     return asking;
   }
   // The browser Back button popped our layer already: ask, and when the person keeps selecting, put the layer back for the next Back press.
-  // v2.6.6: confirmed (or nothing picked) = the selection is off and the page goes back, as the person pressed Back
-  const onBack = () => { layer = null; ask().then((ok) => { if (!ok && live) layer = pushLayer(onBack, { soft: true }); else if (ok) { try { history.back(); } catch { /* no history */ } } }); };
+  const onBack = () => { layer = null; ask({ leaving: true }).then((ok) => { if (!ok && live) layer = pushLayer(onBack, { soft: true }); else if (ok && back) back(); }); };   // v2.6.7: a YES also goes back
 
   return {
-    start() { if (live) return; live = true; layer = pushLayer(onBack, { soft: true }); offLeave = addLeaveGuard(() => live && count() > 0); if (router && router.setLeaveGuard) router.setLeaveGuard(() => (live && count() > 0 ? ask() : true)); },
-    stop() { live = false; if (layer) { layer.remove(); layer = null; } if (offLeave) { offLeave(); offLeave = null; } if (router && router.setLeaveGuard) router.setLeaveGuard(null); },
+    start() { if (live) return; live = true; layer = pushLayer(onBack, { soft: true }); offLeave = addLeaveGuard(() => live && count() > 0); offPage = addPageLeaveGuard(() => (live && count() > 0 ? ask({ leaving: true }) : true)); },
+    stop() { live = false; if (layer) { layer.remove(); layer = null; } if (offLeave) { offLeave(); offLeave = null; } if (offPage) { offPage(); offPage = null; } },
     ask
   };
 }

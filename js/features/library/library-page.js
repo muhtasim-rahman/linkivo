@@ -70,9 +70,7 @@ export async function mount(container, ctx) {
   const body = h('div', { class: 'lib-body' });
   page.append(
     h('header', { class: 'page-head is-stack lib-head' }, h('div', { class: 'lib-headrow' }, h('h1', { class: 'page-title', text: 'Library' }),
-      h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn,
-        // v2.6.6 (owner item 13): on wide screens the duplicate scan has a visible place right here (phones have it in the Menu)
-        h('a', { class: 'btn-icon is-wide-only', href: '/duplicates', 'aria-label': 'Find duplicate links', 'data-tip': 'Find duplicate links' }, icon('copy', { size: 20 })), (() => { const a = settingsShortcut('library', 'Library settings'); a.classList.add('is-wide-only'); return a; })(),   // v2.4.4 (owner): not on small screens   // v2.4.2: settings icon in every page header
+      h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn, (() => { const a = settingsShortcut('library', 'Library settings'); a.classList.add('is-wide-only'); return a; })(),   // v2.4.4 (owner): not on small screens   // v2.4.2: settings icon in every page header
         // v2.5.4 (owner): on a phone the big "New folder" button is a round icon button (a folder with a plus in its top-right corner); wide screens keep the labelled button
         h('button', { type: 'button', class: 'btn btn-primary btn-sm is-wide-only', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 18 }), 'New folder'),   // v2.6.3: same folder-plus icon as on phones, with the text
         h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 22 })))), sub),
@@ -80,8 +78,7 @@ export async function mount(container, ctx) {
 
   function card(f, wide) {
     const virtual = f.id === FAV_ID;
-    const more = virtual ? null : h('button', { type: 'button', class: 'btn-icon fcard-more', 'aria-label': `Actions for ${f.name}`, 'aria-haspopup': 'menu', on: { click: (e) => { const b = e.currentTarget; if (b._m?.isOpen()) { b._m.close(); return; }   /* v2.6.6 (owner): pressing the three dot again CLOSES the menu (it only returned before) */
- b._m = openMenu(b, folderMenuItems({ engine, router, folder: engine.getFolder(f.id) || f })); } } }, icon('more', { size: 18 }));
+    const more = virtual ? null : h('button', { type: 'button', class: 'btn-icon fcard-more', 'aria-label': `Actions for ${f.name}`, 'aria-haspopup': 'menu', on: { click: (e) => { const b = e.currentTarget; /* v2.6.7 (owner): pressing the three-dot again CLOSES its open menu (openMenu does that); the old `if open return` blocked it */ b._m = openMenu(b, folderMenuItems({ engine, router, folder: engine.getFolder(f.id) || f })); } } }, icon('more', { size: 18 }));
     // v2.6.3 (owner: the flat tiles were boring): a folder that looks like a folder. A colored back panel with a tab, a neutral front panel with the name, and paper
     // sheets that peek out when the folder has links (one sheet from 1 link, two from 3) and rise a little on hover. The text sits on the neutral front panel, so
     // it is always readable, whatever the folder color. The list layout is one grouped list with a small folder glyph. Color = --fc (the accent when the folder has none).

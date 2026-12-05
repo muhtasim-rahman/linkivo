@@ -96,8 +96,8 @@ test('history: a locked link\'s entry is stored in the vault, leaves memory on l
 
 // ------------------------------------------------ 4. preview, Random card, History page
 test('preview: opening a link that was looked up never calls a fetch; only force does', () => {
-  assert.match(read('js/features/preview/preview-meta.js'), /if \(!force && looked && !manualMl && !wantsMicrolink\(cur, lid\)\) return \{ ok: true, cached: true \}/);   // v2.6.6: except one automatic Microlink answer
-  assert.match(read('js/features/preview/preview-page.js'), /if \(!force && !manualMl && !needsFetch\(link\(\), meta\) && !wantsMicrolink\(meta, lid\)\) return;/);
+  assert.match(read('js/features/preview/preview-meta.js'), /if \(!force && looked\) return \{ ok: true, cached: true \}/);
+  assert.match(read('js/features/preview/preview-page.js'), /if \(!force && !needsFetch\(link\(\), meta\)\) return;/);
 });
 test('thin Random card: follows the Surprise button; a missing button never shows it', async () => {
   const { createMiniCard } = await imp('js/features/random/mini-card.js');

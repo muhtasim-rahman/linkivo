@@ -35,7 +35,7 @@ export async function showLockScreen({ session, onUnlocked, router = null, reaso
   const el = h('div', { id: 'lock-screen', class: 'lock', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Linkivo is locked' },
     h('div', { class: 'lock-card' }, h('span', { class: 'lock-mark', 'aria-hidden': 'true' }, icon('lock', { size: 30 })), h('h1', { class: 'lock-title', text: 'Linkivo is locked' }), h('p', { class: 'lock-who', text: who }), pad.el,
       h('div', { class: 'lock-links' }, forgot, out)));
-  // v2.6.6 (owner): the reason ("Locked.", "Locked after 5 minutes"...) sits right UNDER the dots, between the dots and the message line, not above the pad.
+  // v2.6.7 (owner): the lock reason (\"Locked.\") sits right under the dots, not between the name and the dots
   if (reason) pad.el.insertBefore(h('p', { class: 'lock-why', role: 'status', text: reason }), pad.el.children[1] || null);
   document.body.appendChild(el);
   document.documentElement.dataset.locked = '1';

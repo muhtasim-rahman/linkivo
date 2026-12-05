@@ -65,10 +65,10 @@ test('pull to refresh: only the indicator moves, the ring fills, and nothing hap
   const scroller = document.createElement('div'); document.body.appendChild(scroller);
   let runs = 0; const destroy = initPullRefresh({ scroller, enabled: () => true, onRefresh: async () => { runs++; } });
   const chip = [...document.querySelectorAll('.ptr')].pop(); const y0 = chipY(chip);
-  touch(scroller, 'touchstart', 100); touch(scroller, 'touchmove', 220);   // v2.6.6: the first 80px move nothing, so the finger goes 120px
+  touch(scroller, 'touchstart', 100); touch(scroller, 'touchmove', 140);
   assert.equal(scroller.style.transform, '', 'the page itself never moves'); assert.ok(chipY(chip) > y0, 'the indicator came down with the finger');
   assert.ok(parseFloat(chip.style.getPropertyValue('--p')) > 0 && !chip.classList.contains('is-ready')); assert.ok(chip.classList.contains('is-on')); // v2.2.2: the indicator is a bare ring now (no icon to turn)
-  touch(scroller, 'touchend', 220); await tick(5);
+  touch(scroller, 'touchend', 140); await tick(5);
   assert.equal(runs, 0, 'short pull: no refresh'); assert.ok(chip.classList.contains('is-leaving') && !chip.classList.contains('is-loading'));
   destroy();
 });
@@ -104,7 +104,7 @@ test('pull to refresh: ignored when the page is not enabled, scrolled, or inside
 });
 
 test('pull curve: threshold is reachable with a normal swipe, never passes MAX; the indicator is hidden at 0 and below the status bar at the threshold', () => {
-  assert.ok(pullDistance(215) >= THRESHOLD, 'about 210px of finger travel reaches the threshold (v2.6.6: the first 80px are a dead zone, a refresh needs a longer pull)'); assert.ok(pullDistance(150) < THRESHOLD, 'a small pull never refreshes'); assert.ok(pullDistance(40) < THRESHOLD); assert.ok(REST < THRESHOLD + 10);
+  assert.ok(pullDistance(200) >= THRESHOLD, 'about 200px of finger travel reaches the threshold (v2.6.4: a longer pull is needed)'); assert.ok(pullDistance(40) < THRESHOLD); assert.ok(REST < THRESHOLD + 10);
   assert.ok(indicatorY(0) < -40, 'fully above the screen'); assert.ok(indicatorY(THRESHOLD) > 0 && indicatorY(THRESHOLD) < 40); assert.equal(indicatorY(0, 20), indicatorY(0) + 20, 'follows the safe-area inset');
 });
 

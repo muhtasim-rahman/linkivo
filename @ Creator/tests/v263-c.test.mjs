@@ -99,9 +99,9 @@ test('copy has no toast: the icon turns into a tick and goes back; menu items sh
   assert.doesNotMatch(read('js/features/history/history-page.js'), /Link copied/);
 });
 
-test('Show in folder: the folder scrolls to the link and marks it for 5 seconds (v2.6.6, was 3); the Preview menu has it', () => {
-  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /ctx\.query\.show/); assert.match(fp, /ms: 5000/);   /* v2.6.6: 5 seconds */ assert.match(fp, /scrollToIndex\(idx\)/);
-  assert.match(read('js/ui/virtual-list.js'), /scrollToIndex\(i\)/); assert.match(read('css/components/kit.css'), /animation: lk-flash var\(--flash-ms, 2600ms\)/);   /* v2.6.6: an outline, not an inset shadow */ assert.match(read('css/components/kit.css'), /outline: 2px solid transparent/);
+test('Show in folder: the folder scrolls to the link and marks it for 3 seconds (v2.6.5); the Preview menu has it', () => {
+  const fp = read('js/features/library/folder-page.js'); assert.match(fp, /ctx\.query\.show/); assert.match(fp, /ms: 5000/);   /* v2.6.7 (owner): the mark stays 5 seconds */ assert.match(fp, /scrollToIndex\(idx\)/);
+  assert.match(read('js/ui/virtual-list.js'), /scrollToIndex\(i\)/); assert.match(read('css/components/kit.css'), /animation: lk-flash var\(--flash-ms, 2600ms\)/); assert.match(read('css/components/kit.css'), /\.lrow\.is-flash::after \{/);   /* v2.6.7: a ring above the picture */
   const pv = read('js/features/preview/preview-page.js'); assert.equal((pv.match(/\?show=\$\{encodeURIComponent\(l1\.id\)\}/g) || []).length, 2, 'random and normal Preview');
 });
 

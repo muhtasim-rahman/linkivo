@@ -65,8 +65,6 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
       job.error = String(e && e.message ? e.message : e).slice(0, 200);
       if (!(e && e.pause)) log.error('jobs', `job ${job.type} failed`, e);
     }
-    if (job.status === 'stopped' && wants.get(job.id) === 'stop') job.note = 'Stopped by user';   // v2.6.6
-    delete job.stopping;
     wants.delete(job.id);
     await save(job);
     active--;
@@ -99,10 +97,8 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
     },
     pause(id) { const j = jobs.get(id); if (!j) return; if (j.status === 'running') wants.set(id, 'pause'); else if (j.status === 'queued') { j.status = 'paused'; save(j); } },
     resume(id) { const j = jobs.get(id); if (j && j.status === 'paused') { j.status = 'queued'; save(j).then(kick); } },
-    // v2.6.6 (owner): Stop answers AT ONCE. A running job can only stop between two chunks, so it is marked `stopping` right away (the UI shows "Stopping..." on the button) and the note
-    //   "Stopped by user" is kept when it ends. A waiting or paused job stops immediately.
-    stop(id) { const j = jobs.get(id); if (!j) return; if (j.status === 'running') { wants.set(id, 'stop'); j.stopping = true; emit(j); } else if (j.status === 'queued' || j.status === 'paused') { j.status = 'stopped'; j.note = 'Stopped by user'; save(j); } },
-    retry(id) { const j = jobs.get(id); if (j && (j.status === 'failed' || j.status === 'stopped')) { j.status = 'queued'; j.error = null; j.note = null; save(j).then(kick); } },
+    stop(id) { const j = jobs.get(id); if (!j) return; if (j.status === 'running') wants.set(id, 'stop'); else if (j.status === 'queued' || j.status === 'paused') { j.status = 'stopped'; save(j); } },
+    retry(id) { const j = jobs.get(id); if (j && (j.status === 'failed' || j.status === 'stopped')) { j.status = 'queued'; j.error = null; save(j).then(kick); } },
     async remove(id) { const j = jobs.get(id); if (j && FINAL.has(j.status)) { jobs.delete(id); await db.deleteMany(STORE, [id]); bus.emit('removed', id); } },
     get: (id) => (jobs.has(id) ? snapshot(jobs.get(id)) : null),
     list: () => [...jobs.values()].map(snapshot),

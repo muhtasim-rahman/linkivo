@@ -5,8 +5,7 @@
  *      v2.3.1: `points` (a number) adds a small diamond icon and the new points value after the text.
  *      v2.3.2 (owner): the SAME message shown again while its toast is still on screen does not add a second toast: the first one gets a count in brackets
  *      ("Points up. (3)"), shows the newest points and starts its timer again; when the toast is gone the count starts over. Every toast has a small close
- *      button and can be swiped away (left, right or down). The time on screen comes from the setting `toast.duration` (default 2 s); v2.6.5: a caller can only ask for LESS, and `many: true` (an Undo about several items) keeps it at least 5 s;
- *      v2.6.6 (owner): any toast with an Undo button stays at least 2 s (UNDO_MIN_MS).
+ *      button and can be swiped away (left, right or down). The time on screen comes from the setting `toast.duration` (default 2 s); v2.6.5: a caller can only ask for LESS, and `many: true` (an Undo about several items) keeps it at least 5 s.
  */
 import { h } from '../core/dom.js';
 import { prefs } from '../core/local-prefs.js';
@@ -15,17 +14,18 @@ import { icon } from './icons.js';
 const MAX = 2;
 // v2.6.1 (owner): on a phone one toast at a time (two would cover too much of the screen)
 const maxNow = () => (typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches ? 1 : MAX);
-export const UNDO_MIN_MS = 2000;   // v2.6.6 (owner): a toast with an Undo button stays at least 2 s, even when the person's Toast time is shorter
+const MIN_UNDO_MS = 2000;   // v2.6.7
 export const TOAST_DEFAULT_MS = 2000;   // v2.5.1 (owner): default 2 s (was 2.5 s)
 const SWIPE_X = 70, SWIPE_Y = 36;
 export const toastMs = () => { const v = Number(prefs.get('toast.duration', TOAST_DEFAULT_MS)); return v >= 500 && v <= 30000 ? v : TOAST_DEFAULT_MS; };
 
-export function toast(message, { type = 'info', action = null, duration = null, points = null, many = false, lead = null } = {}) {   // v2.6.6: `lead` = an element shown before the text (the vault unlock animation)
+export function toast(message, { type = 'info', action = null, duration = null, points = null, many = false } = {}) {
   const host = document.getElementById('toast-host');
   if (!host) return () => {};
   // v2.6.5 (owner: a toast set to 1 s stayed much longer). Two causes: about 20 callers passed their own long duration, and every Undo toast stayed 5 s at least.
   //   Now the person's Toast time is the CEILING of every toast (a caller may ask for LESS, never more), and only an Undo toast about SEVERAL things (`many: true`) stays at least 5 s.
-  const user = toastMs(), base = duration == null ? user : Math.min(duration, user), life = action ? (many ? Math.max(user, 5000) : Math.max(base, UNDO_MIN_MS)) : base, key = type + '|' + message;
+  const user = toastMs(), base = duration == null ? user : Math.min(duration, user), life = Math.max(action ? MIN_UNDO_MS : 0, action && many ? Math.max(user, 5000) : base),   // v2.6.7 (owner): a toast with an Undo button stays at least 2 s, even when Toast time is 1 s
+    key = type + '|' + message;
   // the same toast is still there: count it instead of stacking a copy
   const same = [...host.children].find((c) => c._key === key && !c.classList.contains('is-leaving'));
   if (same) { same._bump(points, action, life); return same._dismiss; }
@@ -40,7 +40,7 @@ export function toast(message, { type = 'info', action = null, duration = null, 
   const ringC = h('circle', { class: 'toast-ring-run', cx: '12', cy: '12', r: '10.5', pathLength: '1' });
   const ring = h('svg', { class: 'toast-ring', viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' }, h('circle', { class: 'toast-ring-track', cx: '12', cy: '12', r: '10.5' }), ringC);
   const close = h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Close', on: { click: () => dismiss() } }, ring, icon('close', { size: 13 }));
-  const el = h('div', { class: ['toast', type === 'error' && 'is-error'], role: type === 'error' ? 'alert' : 'status' }, ...(lead ? [h('span', { class: 'toast-lead', 'aria-hidden': 'true' }, lead)] : []), text, pts, actionBtn, close);
+  const el = h('div', { class: ['toast', type === 'error' && 'is-error'], role: type === 'error' ? 'alert' : 'status' }, text, pts, actionBtn, close);
   function dismiss(dir = 'down') {
     clearTimeout(timer);
     if (!el.isConnected || el.classList.contains('is-leaving')) return;

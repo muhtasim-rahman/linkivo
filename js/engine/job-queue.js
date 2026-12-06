@@ -37,7 +37,7 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
 
   async function run(job) {
     active++;
-    job.status = 'running'; job.error = null;
+    job.status = 'running'; job.error = null; delete job.stopping;
     log.info('jobs', `job ${job.type} started`, { total: job.total });   // v2.6.4: visible in Settings > Advanced > Debug log
     log.info('jobs', `job ${job.type} ${job.status}`, { done: job.done, total: job.total, failed: job.failed });
     wants.delete(job.id);
@@ -60,12 +60,13 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
       await handlers.get(job.type)(job, ctx);
       const want = wants.get(job.id);
       job.status = want === 'pause' ? 'paused' : want === 'stop' ? 'stopped' : 'done';
+      if (job.status === 'stopped') job.error = 'Stopped by user';   // v2.6.8 (owner): the row says who stopped it
     } catch (e) {
       job.status = wants.get(job.id) === 'stop' ? 'stopped' : e && e.pause ? 'paused' : 'failed';   // v2.5.3: a handler may ask to be paused (the locked folders must be unlocked first)
-      job.error = String(e && e.message ? e.message : e).slice(0, 200);
+      job.error = job.status === 'stopped' ? 'Stopped by user' : String(e && e.message ? e.message : e).slice(0, 200);
       if (!(e && e.pause)) log.error('jobs', `job ${job.type} failed`, e);
     }
-    wants.delete(job.id);
+    wants.delete(job.id); delete job.stopping;
     await save(job);
     active--;
     kick();
@@ -97,7 +98,8 @@ export function createJobQueue({ db, now = Date.now, concurrency = 1 }) {
     },
     pause(id) { const j = jobs.get(id); if (!j) return; if (j.status === 'running') wants.set(id, 'pause'); else if (j.status === 'queued') { j.status = 'paused'; save(j); } },
     resume(id) { const j = jobs.get(id); if (j && j.status === 'paused') { j.status = 'queued'; save(j).then(kick); } },
-    stop(id) { const j = jobs.get(id); if (!j) return; if (j.status === 'running') wants.set(id, 'stop'); else if (j.status === 'queued' || j.status === 'paused') { j.status = 'stopped'; save(j); } },
+    // v2.6.8 (owner): Stop answers at once: a running job is marked `stopping` right away (the panel shows a spinner on the button and "Stopping..."), a waiting or paused one is stopped on the spot. The note "Stopped by user" stays on the row.
+    stop(id) { const j = jobs.get(id); if (!j) return; if (j.status === 'running') { wants.set(id, 'stop'); j.stopping = true; emit(j); } else if (j.status === 'queued' || j.status === 'paused') { j.status = 'stopped'; j.error = 'Stopped by user'; save(j); } },
     retry(id) { const j = jobs.get(id); if (j && (j.status === 'failed' || j.status === 'stopped')) { j.status = 'queued'; j.error = null; save(j).then(kick); } },
     async remove(id) { const j = jobs.get(id); if (j && FINAL.has(j.status)) { jobs.delete(id); await db.deleteMany(STORE, [id]); bus.emit('removed', id); } },
     get: (id) => (jobs.has(id) ? snapshot(jobs.get(id)) : null),

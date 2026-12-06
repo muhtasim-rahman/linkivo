@@ -37,20 +37,20 @@ function favicon(l) {
 
 export function createLinkRow(l, { card = false, selecting = false, selected = false, cut = false, show = {}, engine = null } = {}) {
   const thumb = createThumb({ engine, id: l.id, host: l.host, url: l.url, favicon: faviconUrl(l.host), variant: card ? 'card' : 'row', fl: flagsOf(l) });   // v2.6.2: judged on this device by the domain and word lists (core/sensitive-lists.js)
-  // v2.6.7 (owner): the flag icons carry `title=""`: an EMPTY title switches off the address tooltip the row (`.lmain`) would show over them, so only the icon's own tip appears
+  // v2.6.8: the row address and the flag icons all use the app tooltip (data-tip); the nearest one wins, so only ONE tooltip shows (v2.6.7 used `title=""`, which tooltip.js removed again)
   const flags = h('span', { class: 'lflags' },
-    l.lk && h('span', { class: 'lflag', title: '', 'data-tip': 'Locked folder' }, icon('lock', { size: 14, label: 'In a locked folder' })),   // v2.5.3
-    l.pn && h('span', { class: 'lflag', title: '', 'data-tip': 'Pinned' }, icon('pin', { size: 14, label: 'Pinned' })),
-    l.fv && h('span', { class: 'lflag is-fav', title: '', 'data-tip': 'Favourite' }, icon('heart', { size: 14, label: 'Favourite' })),
-    l.rl && h('span', { class: 'lflag', title: '', 'data-tip': 'Read later' }, icon('clock', { size: 14, label: 'Read later' })),
-    l.dd && h('span', { class: 'lflag is-dead', title: '', 'data-tip': 'Dead link: the site says this page is gone' }, icon('x-circle', { size: 14, label: 'Dead link' })),   // v2.3.0
-    l.bl && h('span', { class: 'lflag is-block', title: '', 'data-tip': 'Blocked from Random' }, icon('block', { size: 14, label: 'Blocked from Random' })));
+    l.lk && h('span', { class: 'lflag', 'data-tip': 'Locked folder' }, icon('lock', { size: 14, label: 'In a locked folder' })),   // v2.5.3
+    l.pn && h('span', { class: 'lflag', 'data-tip': 'Pinned' }, icon('pin', { size: 14, label: 'Pinned' })),
+    l.fv && h('span', { class: 'lflag is-fav', 'data-tip': 'Favourite' }, icon('heart', { size: 14, label: 'Favourite' })),
+    l.rl && h('span', { class: 'lflag', 'data-tip': 'Read later' }, icon('clock', { size: 14, label: 'Read later' })),
+    l.dd && h('span', { class: 'lflag is-dead', 'data-tip': 'Dead link: the site says this page is gone' }, icon('x-circle', { size: 14, label: 'Dead link' })),   // v2.3.0
+    l.bl && h('span', { class: 'lflag is-block', 'data-tip': 'Blocked from Random' }, icon('block', { size: 14, label: 'Blocked from Random' })));
   const hasFlags = l.lk || l.pn || l.fv || l.rl || l.bl || l.dd;
   const meta = [show.url !== false ? l.host : '', show.added !== false ? relativeTime(l.ts) : '', show.points ? `${l.pt ?? 100} pts` : ''].filter(Boolean).join('  \u00b7  ');
   // ! Removed in v2.6.3 (owner): tags are NOT shown in lists or grids any more, only in the Preview Details tab (the old tag chips under the address are gone).
   return h('div', { class: `lrow${card ? ' is-card' : ''}${selected ? ' is-selected' : ''}${selecting ? ' is-selecting' : ''}${cut ? ' is-cut' : ''}`, role: 'listitem', 'data-id': l.id },
     h('button', { type: 'button', class: 'lcheck', 'data-act': 'toggle', role: 'checkbox', tabindex: selecting ? '0' : '-1', 'aria-checked': String(selected), 'aria-label': `Select ${linkTitle(l)}` }, icon('check', { size: 16 })),
-    h('a', { class: 'lmain', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', title: l.url, 'data-native-title': '' },   /* v2.6.5: the HTML tooltip, not the CSS one */
+    h('a', { class: 'lmain', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', 'data-tip': l.url },   /* v2.6.8 (owner, screenshot): ONE tooltip: the address is the app tooltip (data-tip), no native `title`, so it can no longer show together with the flag tip */
       card ? h('span', { class: 'lcover' }, thumb) : thumb,
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: linkTitle(l) }), h('span', { class: 'lsub', text: meta }), card && hasFlags && flags),
       !card && hasFlags && flags),

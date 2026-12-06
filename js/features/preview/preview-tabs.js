@@ -66,24 +66,28 @@ function imageTab(src, alt, extra = null, fl = '') {
 const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(meta.image, link.title || 'Page image', null, link.fl)) });
 function shotTab({ link, meta, engine }) {
   const body = h('div', { class: 'pv-tabbody' });
-  // v2.4.2 (owner): a thum.io screenshot is saved with the link details (linkMeta.shot) the first time it is taken, so the next visit shows it straight away
-  // and does not use today's allowance again. "Take a new screenshot" makes a fresh one and replaces the saved address.
-  const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };   // v2.6.1: the screenshot address is shared too (thum.io and mShots addresses only)
-  const showSaved = (src) => {
-    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl);
-    body.replaceChildren(h('p', { class: 'pv-hint', text: 'Saved screenshot (taken with thum.io).' }), wrap, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => show(true) } }, icon('refresh', { size: 16 }), 'Take a new screenshot'));
+  // v2.6.8 (owner): the tab starts with the FREE screenshot that has no limit (WordPress mShots) at once. Under it are two buttons that take another one: a free one, and thum.io (primary colour,
+  // with its daily allowance). thum.io never starts by itself and has no switch in Settings. A screenshot made with thum.io is saved with the link details (linkMeta.shot) and shows next time.
+  const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };
+  const hint = h('p', { class: 'pv-hint' }), box = h('div', { class: 'pv-shotbox' });
+  const thumBtn = h('button', { type: 'button', class: 'btn btn-sm btn-primary pv-thumshot' });
+  const paintBtn = () => {
+    const q = shotQuota(), ok = canUseThum();
+    thumBtn.disabled = !ok;
+    thumBtn.replaceChildren(icon('monitor', { size: 16 }), q.limit === null ? 'Screenshot with thum.io' : ok ? `Screenshot with thum.io (${q.left}/${q.limit} left today)` : 'thum.io limit reached for today');
   };
-  // thum.io while today's allowance lasts (counted once per new screenshot), then WordPress mShots; an image that fails to load also falls back to mShots
-  const show = (bust) => {
-    const thum = prefs.get('preview.thum', true) !== false && thumAllowed() && canUseThum(); if (thum) countThum();
-    const q = shotQuota(), src = thum ? thumUrl(link.url) : mshotUrl(link.url) + (bust ? `&v=${Date.now()}` : '');
-    if (thum) keep(src);
-    const hint = thum ? (q.limit === null ? 'Screenshot by thum.io.' : `Screenshot by thum.io. ${q.left} of ${q.limit} left today.`) : 'Screenshot by WordPress mShots (thum.io is off or its allowance for today is used).';
+  const place = (src, text, fallback = false) => {
+    hint.textContent = text;
     const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl);
-    if (thum) wrap.querySelector('img')?.addEventListener('error', () => { const img = wrap.querySelector('img'); if (img && !img.dataset.fb) { img.dataset.fb = '1'; img.src = mshotUrl(link.url); } }, { once: true });
-    body.replaceChildren(h('p', { class: 'pv-hint', text: hint }), wrap, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => show(true) } }, icon('refresh', { size: 16 }), 'Take a new screenshot'));
+    if (fallback) wrap.querySelector('img')?.addEventListener('error', () => { const img = wrap.querySelector('img'); if (img && !img.dataset.fb) { img.dataset.fb = '1'; img.src = mshotUrl(link.url); hint.textContent = 'thum.io did not answer; showing the free screenshot.'; } }, { once: true });
+    box.replaceChildren(wrap);
   };
-  if (meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot)) showSaved(meta.shot); else show(false);
+  const free = (bust) => place(mshotUrl(link.url) + (bust ? `&v=${Date.now()}` : ''), 'Free screenshot by WordPress mShots (no limit).');
+  const thum = () => { if (!canUseThum()) return; countThum(); const src = thumUrl(link.url); keep(src); place(src, 'Screenshot by thum.io.', true); paintBtn(); };
+  thumBtn.addEventListener('click', thum);
+  body.replaceChildren(hint, box, h('div', { class: 'pv-shot-actions' }, thumBtn, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => free(true) } }, icon('refresh', { size: 16 }), 'New free screenshot')));
+  paintBtn();
+  if (meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot)) place(meta.shot, 'Saved screenshot.'); else free(false);
   return { el: body };
 }
 
@@ -97,6 +101,21 @@ function pdfTab({ link }) {
   return { el: h('div', { class: 'pv-tabbody' }, wrap), dispose: () => { f.src = 'about:blank'; } };
 }
 
+/** v2.6.8 (owner): ONE \"Fetch details\" button (the same name and action as the folder menu). It shows a spinner while it works and gets its label back when it is done. */
+function actionBtn(ic, label, fn, { disabled = false } = {}) {
+  const b = h('button', { type: 'button', class: 'btn btn-sm' }, icon(ic, { size: 16 }), label);
+  b.disabled = disabled;
+  b.addEventListener('click', async () => {
+    if (b.disabled) return; b.disabled = true; b.classList.add('is-loading');
+    try { await fn(); } finally { if (b.isConnected) { b.disabled = disabled; b.classList.remove('is-loading'); } }
+  });
+  return b;
+}
+/** v2.6.8 (owner): Microlink for THIS link only, on a button press, with the estimated allowance (25 a day on this device). */
+function microBtn(ctx) {
+  const q = mlQuota();
+  return h('span', { class: 'pv-ml' }, actionBtn('zap', `Extract with Microlink (${q.left}/${q.limit})`, () => ctx.refetch({ microlink: true }), { disabled: q.left <= 0 }), h('span', { class: 'help', text: 'An estimate, counted on this device. It runs only when you press the button.' }));
+}
 function detailsTab(ctx) {
   const body = h('div', { class: 'pv-tabbody pv-details' });
   const paint = ({ link, meta, error } = ctx) => {
@@ -111,7 +130,7 @@ function detailsTab(ctx) {
       h('p', { class: 'pv-hint', text: mlEnabled() ? `Microlink: ${mlQuota().left} of ${mlQuota().limit} lookups left today.` : 'Microlink is switched off.' }),
       log.length ? h('ul', { class: 'pv-log' }, log.map((x) => h('li', { class: x.ok ? 'is-ok' : 'is-bad' }, icon(x.ok ? 'check-circle' : 'x-circle', { size: 16 }), h('span', { class: 'pv-log-e', text: x.engine }), h('span', { class: 'pv-log-m', text: x.ok ? `${x.ms} ms` : (x.error || 'failed') })))) : h('p', { class: 'muted', text: meta && meta.checkedAt ? 'No log was kept for this link.' : 'The details have not been fetched yet.' })
       ] : []),
-      h('div', { class: 'pv-det-actions' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => ctx.refetch() } }, icon('refresh', { size: 16 }), 'Refresh details'), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')),
+      h('div', { class: 'pv-det-actions' }, actionBtn('download', 'Fetch details', () => ctx.refetch()), microBtn(ctx), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')),
       // v2.6.3 (owner): Sensitive content block: a personal blur choice for this link (kept in the account) and the two reports with the same steps (report-flow.js).
       // ! Replaces the v2.6.2 single \"Not a sensitive URL\" button, which only existed for links the lists had flagged.
       // v2.6.5 hid this block when Settings > Blur sensitive content was OFF; v2.6.7 (owner: \"I added that by mistake\"): it is ALWAYS shown again (sens-section.js explains the OFF state)

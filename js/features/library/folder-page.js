@@ -33,6 +33,7 @@ import { registerShortcuts } from '../../core/shortcuts.js';
 import { openShortcutHelp } from '../../ui/shortcut-help.js';
 import { emptyState } from '../../ui/empty-state.js';
 import { toast } from '../../ui/toast.js';
+import { confirmDialog } from '../../ui/confirm.js';   // v2.6.8
 import { createVirtualList } from '../../ui/virtual-list.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getEngine, getQueue, recordOpen } from '../../core/app-data.js';
@@ -75,7 +76,13 @@ export function filterLinks(list, { q = '', domain = null, scope = 'all' }) {
 }
 
 export async function mount(container, ctx) {
-  if (!getEngine()) { container.appendChild(h('div', { class: 'page' }, emptyState({ art: 'lost', title: 'Your data is not ready', text: 'Wait a moment and try again, or reload the app.', actions: [{ label: 'Open library', href: '/library', primary: true }] }))); return () => {}; }
+  if (!getEngine()) {   // v2.6.8 (owner): the page frame (back button, refresh) stays; only the list area says it could not load and offers Reload
+    const rb = refreshButton(() => refreshApp());
+    container.appendChild(h('div', { class: 'page fp' },
+      h('header', { class: 'fp-head' }, h('button', { type: 'button', class: 'btn-icon fp-back', 'aria-label': 'Back to library', on: { click: () => ctx.router.navigate('/library') } }, icon('arrow-left', { size: 20 })), h('div', { class: 'fp-titles' }, h('h1', { class: 'page-title fp-name', text: 'Folder' })), h('div', { class: 'page-actions fp-actions' }, rb)),
+      emptyState({ art: 'lost', title: 'The links could not load', text: 'Your data is not ready yet. Check the connection, then reload.', actions: [{ label: 'Reload', primary: true, onClick: () => refreshApp() }, { label: 'Open library', href: '/library' }] })));
+    return () => {};
+  }
   await loadCss('/css/pages/library.css');
   const engine = getEngine(), queue = getQueue(), router = ctx.router;
   const fid = ctx.params.fid, isFav = fid === FAV_ID;
@@ -200,7 +207,7 @@ export async function mount(container, ctx) {
       onAll: () => { if (allOn) st.selected.clear(); else for (const l of st.rows) st.selected.add(l.id); paintBar(); patchSel(); },   // v2.6.1: select all ADDS the visible links (hidden selected ones stay)
       actions: [
         { icon: 'folder', label: 'Move', onClick: () => toTarget((o) => bulk.move(engine, ids(), o), { move: true }) },
-        { icon: 'heart', label: allFv ? 'Unfavourite' : 'Favourite', onClick: () => done(bulk.favourite(engine, ids())) },
+        { icon: allFv ? 'heart-off' : 'heart', label: allFv ? 'Unfavourite' : 'Favourite', onClick: () => done(bulk.favourite(engine, ids())) },
         { icon: 'trash', label: 'Delete', danger: true, onClick: () => gone(bulk.remove(engine, ids())) }],
       more: () => [
         // v2.6.1 (owner: \"export from a multi-select does not work\"): Export is the FIRST item of the menu, and a failure to open the popup is shown instead of being swallowed.
@@ -208,7 +215,7 @@ export async function mount(container, ctx) {
         { label: 'Fetch details', icon: 'download', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
         { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
         { label: 'Copy to folder', icon: 'copy', onSelect: () => toTarget((o) => bulk.copy(engine, ids(), o)) },
-        { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-off' : 'clock', onSelect: () => done(bulk.readLater(engine, ids())) },
+        { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-x' : 'clock', onSelect: () => done(bulk.readLater(engine, ids())) },
         { label: allPn ? 'Unpin' : 'Pin', icon: allPn ? 'pin-off' : 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
         { label: allBl ? 'Unblock from Random' : 'Block from Random', icon: allBl ? 'unblock' : 'block', onSelect: () => done(bulk.block(engine, ids())) }]
     }));
@@ -216,7 +223,15 @@ export async function mount(container, ctx) {
 
   function setSelecting(on) { st.selecting = on; st.byBox = false; if (!on) st.selected.clear(); if (on) guard.start(); else guard.stop(); page.classList.toggle('is-selecting', on); page.classList.toggle('has-dock', on); paintHead(); paintBar(); patchSel(); }
 
+  /** v2.6.8 (owner): a failure while the list is built shows a placeholder with Reload in the list area; the header, the search and the filters stay. */
   function update() {
+    try { updateCore(); } catch (e) {
+      log.warn('folder', 'list failed', String(e && e.message || e));
+      try { vl?.destroy(); } catch { /* ignore */ } vl = null;
+      body.replaceChildren(emptyState({ art: 'lost', title: 'The links could not load', text: 'Something went wrong while showing this folder.', actions: [{ label: 'Reload links', primary: true, onClick: () => { update(); } }, { label: 'Refresh the app', onClick: () => refreshApp() }] }));
+    }
+  }
+  function updateCore() {
     const f = folder(); if (!f || f.del) { router.navigate('/library', { replace: true }); return; }
     const all = sourceLinks(); st.rows = sortLinks(filterLinks(all, st), st.sort, st.seed);
     const lkey = [st.q, st.domain, st.scope, st.sort].join('|'); if (lkey !== st.limitKey) { st.limitKey = lkey; pager.reset(); }   // a new search or sort starts at the first 100 again
@@ -311,8 +326,13 @@ export async function mount(container, ctx) {
   const pasteHere = async () => {
     const c = liveClip(engine); if (!c || isFav) return;
     try {
-      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); if (!ids.length) { toast('These links are already in this folder.'); return; } await moveLinksTo(engine, ids, fid); st.cut = new Set(); vl?.refresh(); }
-      else await copyLinksTo(engine, c.ids, fid);
+      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); if (!ids.length) { st.cut = new Set(); vl?.refresh(); return; } await moveLinksTo(engine, ids, fid); st.cut = new Set(); vl?.refresh(); }   // v2.6.8 (owner): pasting cut links back into the SAME folder changes nothing: they are just no longer muted
+      else {
+        const here = c.ids.filter((i) => engine.getLink(i)?.fid === fid);
+        // v2.6.8 (owner): copied links pasted into the folder they came from: ask before making duplicates
+        if (here.length && !(await confirmDialog({ title: 'Already in this folder', message: `${plural(here.length, 'link')} ${here.length === 1 ? 'is' : 'are'} already here. Make ${here.length === 1 ? 'a duplicate' : 'duplicates'}?`, confirmLabel: 'Make duplicates', cancelLabel: 'Cancel' }))) return;
+        await copyLinksTo(engine, c.ids, fid);
+      }
     } catch (e) { log.warn('folder', 'paste failed', String(e && e.message || e)); toast('The links could not be pasted. Try again.', { type: 'error' }); }
   };
   const keys = [
@@ -355,8 +375,10 @@ export async function mount(container, ctx) {
   const showId = ctx.query.show;
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
-  return () => { guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  inPlace = () => { vl?.refresh(); update(); return true; };   // v2.6.8: Refresh and pull-to-refresh rebuild only the list, never the header and filters
+  return () => { inPlace = null; guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
+let inPlace = null;   // v2.6.8: set by the mounted page (refresh() below answers true when it was used)
 let reshuffle = null;   // set by the mounted page: a Refresh gives the Random sort a new order (owner)
-export async function refresh() { try { reshuffle && reshuffle(); } catch { /* ignore */ } }   // v2.5.3: the page is rebuilt by the router afterwards
+export async function refresh() { try { reshuffle && reshuffle(); return inPlace ? inPlace() : false; } catch { return false; } }   // v2.6.8: true = refreshed in place; false = the router rebuilds the page as before (v2.5.3)

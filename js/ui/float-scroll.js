@@ -8,7 +8,7 @@
  *          Vertical scrolling only: horizontal rows already hide their bar and have edge fades or arrows (ui/scroll-row.js).
  * API: startFloatScroll() -> stop()          thumbGeometry({ scrollTop, scrollHeight, clientHeight, trackHeight, min }) -> { size, offset } | null (pure)
  */
-const HIDE_MS = 900, EDGE = 22, INSET = 6, MIN_THUMB = 36;
+const HIDE_MS = 900, EDGE = 22, INSET = 6, MIN_THUMB = 36, GRAB = 20;
 
 /** Thumb size and offset inside a track, or null when nothing scrolls. Pure, so it is unit-tested without a browser. */
 export function thumbGeometry({ scrollTop, scrollHeight, clientHeight, trackHeight, min = MIN_THUMB }) {
@@ -71,7 +71,7 @@ export function startFloatScroll() {
       thumb.addEventListener('pointerup', end); thumb.addEventListener('pointercancel', end); thumb.addEventListener('lostpointercapture', end);
     }
     b.thumb.style.height = `${g.size}px`;
-    b.thumb.style.transform = `translate(${Math.round(f.right - 15)}px, ${Math.round(f.top + INSET + g.offset)}px)`;
+    b.thumb.style.transform = `translate(${Math.round(f.right - GRAB)}px, ${Math.round(f.top + INSET + g.offset)}px)`;   // v2.6.8 (owner): the grab area reaches the very edge (it left a 4px gap that made the bar hard to catch)
     b.thumb.classList.add('is-on'); hideSoon(el);
   }
 
@@ -94,12 +94,19 @@ export function startFloatScroll() {
     }
   };
   const onResize = () => { bars.forEach((b) => b.thumb.classList.remove('is-on')); };
+  // v2.6.8 (owner): when a popup closes (or Back leaves a page) its thumb stayed for a second. A watcher on the document drops every thumb whose scroller is gone or hidden, in the next frame.
+  let sweeping = 0;
+  const sweep = () => { sweeping = 0; for (const [el] of [...bars]) { if (!el.isConnected || (el !== document.scrollingElement && el.getClientRects().length === 0)) drop(el); } };
+  const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (!sweeping && bars.size) sweeping = requestAnimationFrame(sweep); }) : null;
+  if (watch) watch.observe(document.body, { childList: true, subtree: true });
+  const onPop = () => { setTimeout(sweep, 0); };
+  addEventListener('popstate', onPop);
 
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   document.addEventListener('pointermove', onMove, { passive: true });
   addEventListener('resize', onResize);
   return function stop() {
-    document.removeEventListener('scroll', onScroll, true); document.removeEventListener('pointermove', onMove); removeEventListener('resize', onResize);
+    document.removeEventListener('scroll', onScroll, true); document.removeEventListener('pointermove', onMove); removeEventListener('resize', onResize); removeEventListener('popstate', onPop); if (watch) watch.disconnect(); cancelAnimationFrame(sweeping);
     [...bars.keys()].forEach(drop); layer.remove(); root.classList.remove('fscroll');
   };
 }

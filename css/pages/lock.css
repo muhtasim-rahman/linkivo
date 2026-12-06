@@ -12,6 +12,7 @@
 .pin-sheet .pin-forgot { display: block; margin: var(--s2) auto 0; }   /* v2.5.4: Forgot PIN? under the keypad of a PIN gate popup */
 @media (hover: hover) { .lock-link:hover { text-decoration: underline; } }
 .pin { display: grid; justify-items: center; gap: var(--s3); width: 100%; outline: none; }
+.pin .pin-grid { margin-top: 6px; }   /* v2.6.8 (owner): a small extra gap between the upper part (dots, message) and the keypad */
 .pin-dots { display: flex; justify-content: center; align-items: center; gap: 14px; min-height: 22px; }
 .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); background: transparent; transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease); }
 .pin-dot.is-on { background: var(--accent); border-color: var(--accent); transform: scale(1.08); }
@@ -56,6 +57,7 @@
   .lock-mark { margin-top: clamp(12px, 4vh, 36px); margin-bottom: 4px; }
   .lock-who { margin: 0 0 var(--s2); }
   .lock .pin { gap: var(--s3); }
+  .lock .pin .pin-grid { margin-top: 8px; }   /* v2.6.8 (owner) */
   .lock .pin-dots { gap: 16px; } .lock .pin-dot { width: 15px; height: 15px; }
   .lock .pin-msg { min-height: 0; } .lock .pin-msg:empty { display: none; }
   .lock .pin-grid { width: min(100%, 316px); margin-inline: auto; grid-template-columns: repeat(3, 1fr); gap: 10px; }

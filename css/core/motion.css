@@ -9,5 +9,10 @@
 @keyframes lk-page { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 /* A page fades and rises in when the router mounts it (no exit animation: it would delay every navigation). */
 .page-enter { animation: lk-page 240ms var(--ease) both; }
+/* v2.6.8 (owner): a page that is built again (refresh, unlock, Back) shows at once, without the rise */
+.is-still .page-enter { animation: none; }
+/* v2.6.8 (owner): a picture that has finished loading fades in (ui/img-fade.js adds .lk-in) */
+@keyframes lk-imgin { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) { :root:not([data-transitions='off']):not([data-motion='reduce']) img.lk-in { animation: lk-imgin 220ms var(--ease) both; } }
 /* Setting "Page transitions" off: pages appear without the rise (the Motion setting already covers reduced motion). */
 :root[data-transitions='off'] .page-enter { animation: none; }

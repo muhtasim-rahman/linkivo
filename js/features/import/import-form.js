@@ -25,6 +25,7 @@ import { getQueue } from '../../core/app-data.js';
 import { FORMATS } from './parsers.js';
 import { createParseClient } from './parse-client.js';
 import { readBackupAny } from './backup-open.js';
+import { takeCreatedFolder } from '../library/pickers.js';   // v2.6.8
 import { startImport } from './import-job.js';
 import { buildRows, sortRows } from './import-review.js';
 import { createBackupPanel, runRestore } from './import-backup.js';
@@ -39,7 +40,7 @@ export function collectWarnings({ files, found, pasteSize }) {
   if (pasteSize > BIG_PASTE) w.push('That is a lot of pasted text. Reading it may take a moment.');
   if (files.length > MANY_FILES) w.push(`${files.length} files at once is a lot. Consider importing them in smaller groups.`);
   for (const f of files) if (f.size > BIG_FILE) w.push(`${f.name} is large (${formatBytes(f.size)}). Reading it can take a while.`);
-  if (found > MANY_LINKS) w.push(`${plural(found, 'link')} found. The import runs in the background: you can minimize it and keep using the app.`);
+  if (found > MANY_LINKS) w.push(`${plural(found, 'link')} found. Keep Linkivo open until the import is done. You can minimize it and keep using the app; if you close Linkivo, the import continues the next time you open it.`);   // v2.6.8 (owner): nothing runs while the app is closed
   for (const f of files) for (const m of f.warnings || []) w.push(m);
   return w;
 }
@@ -69,7 +70,7 @@ export function domainCounts(rows, limit = 40) {
 export function createImportForm({ engine, router = null, fid = null, files = [], compact = false, text = '' }) {
   const queue = getQueue();
   const parser = createParseClient();
-  const st = { tab: files.length ? 'files' : 'paste', text: '', paste: [], files: [], backup: null, q: '', sort: 'order', rows: [], view: [], manual: new Map(), off: new Set(), seq: 0,
+  const st = { fresh: new Set(), tab: files.length ? 'files' : 'paste', text: '', paste: [], files: [], backup: null, q: '', sort: 'order', rows: [], view: [], manual: new Map(), off: new Set(), seq: 0,
     target: (() => { const ok = (id) => { const f = id && engine.getFolder(id); return f && !f.del ? id : null; }; return ok(fid) || ok(prefs.get('lib.lastFolder', '')) || (engine.listFolders().find((f) => !f.lk) || {}).id || null; })(),   // v2.6.3 (owner): a locked folder IS allowed while the vault is open (it is only listed then); the fallback stays a normal folder
     opts: { bare: pref(LIB.impBare), dedupe: false,   /* v2.6.2 (owner): the "skip links that are already saved" setting is gone; a link the person ticks is imported even if it is already saved */ clean: pref(LIB.impClean), enrich: pref(LIB.impEnrich), icons: pref(LIB.impIcons) } };
   let startedCb = () => {}, busy = false, destroyed = false, detachChips = () => {};
@@ -96,13 +97,23 @@ export function createImportForm({ engine, router = null, fid = null, files = []
   const backup = createBackupPanel({ onChange: () => paintAction() });
 
   // ---- options ------------------------------------------------------------------------------------------------------
-  const folderBtn = h('button', { type: 'button', class: 'btn imp-folder', on: { click: async () => { const f = await openFolderPicker({ engine, title: 'Import into' }); if (f) { st.target = f; paintOpts(); } } } });
+  const folderBtn = h('button', { type: 'button', class: 'btn imp-folder', on: { click: async () => { const f = await openFolderPicker({ engine, title: 'Import into' }); const made = takeCreatedFolder(); if (made) st.fresh.add(made); if (f) { st.target = f; paintOpts(); } dropFresh(); } } });
   const sw = (key, label, hint) => h('label', { class: 'imp-sw' }, h('input', { type: 'checkbox', checked: st.opts[key], on: { change: (e) => { st.opts[key] = e.target.checked; if (key === 'bare') reparse(); else rebuild(); } } }), h('span', { class: 'imp-sw-t' }, h('span', { text: label }), hint && h('span', { class: 'help', text: hint })));
   const optsBody = h('div', { class: 'imp-opts-body' });
+  // v2.6.8 (owner): a folder made in the \"Import into\" picker that never received links is deleted again (it is not sent to the Recycle Bin: it never held anything)
+  const dropFresh = (all = false) => {
+    for (const id of [...st.fresh]) {
+      if (!all && id === st.target) continue;
+      st.fresh.delete(id);
+      const f = engine.getFolder(id); if (!f || f.del || engine.listLinks({ fid: id }).length) continue;
+      Promise.resolve(engine.purgeFolders([id])).catch(() => {});
+    }
+  };
   // v2.6.4 (owner): the closed block is a real "Advanced options" button, not a bare word
   // v2.6.7 (owner: expanding was instant while collapsing eased): a button + grid-rows block that eases both ways (ui/smooth-details.js disclosure); the wide page shows the options open as before
   const optsBox = compact ? h('div', { class: 'imp-card imp-opts' }, disclosure({ label: 'Advanced options', icon: icon('settings', { size: 16 }), chevron: icon('chevron-down', { size: 16 }), body: optsBody, cls: 'imp-disc' })) : h('section', { class: 'imp-card imp-opts', 'aria-label': 'Options' }, optsBody);
   function paintOpts() {
+    optsBox.hidden = !!st.backup;   // v2.6.8 (owner): a Linkivo backup restores itself (folders and all), so "Import into" stays hidden until the restore ran or the file is removed
     const tf = st.target && engine.getFolder(st.target);   // v2.6.5 (owner): the picker button shows the folder's own colour and icon, like the picker rows
     folderBtn.replaceChildren(tf ? folderTile(tf, 24) : icon('folder', { size: 18 }), h('span', { class: 'imp-folder-name', text: targetName() }), icon('chevron-down', { size: 16 }));
     optsBody.replaceChildren(h('div', { class: 'imp-target' }, h('span', { class: 'label', text: 'Import into' }), folderBtn),
@@ -227,7 +238,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
       if (st.backup) job = await runRestore({ engine, queue, backup: st.backup.backup, state: backup.state });
       else {
         const picked = st.rows.filter((r) => r.selected && (!st.opts.dedupe || !r.repeat));
-        const fidTarget = await ensureTarget(); if (!(engine.getFolder(fidTarget) || {}).lk) prefs.set('lib.lastFolder', fidTarget);   // v2.6.3: a locked folder is never remembered on the device
+        const fidTarget = await ensureTarget(); st.fresh.delete(fidTarget); if (!(engine.getFolder(fidTarget) || {}).lk) prefs.set('lib.lastFolder', fidTarget);   // v2.6.3: a locked folder is never remembered on the device
         setPref(LIB.impBare, st.opts.bare); setPref(LIB.impDedupe, st.opts.dedupe); setPref(LIB.impClean, st.opts.clean); setPref(LIB.impEnrich, st.opts.enrich); setPref(LIB.impIcons, st.opts.icons);
         job = await startImport({ queue, engine, items: picked.map((x) => ({ url: x.url, title: x.title || undefined })), fid: fidTarget, options: { dedupe: st.opts.dedupe, cleanTracking: st.opts.clean, enrich: st.opts.enrich, speed: pref(LIB.impSpeed) }, title: `Importing ${plural(picked.length, 'link')}` });
       }
@@ -251,6 +262,6 @@ export function createImportForm({ engine, router = null, fid = null, files = []
     el, dockEl, addFiles, dirty, reset,
     onStarted(fn) { startedCb = fn; },
     focus() { if (st.tab === 'paste' && !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) ta.focus(); },
-    destroy() { destroyed = true; clearTimeout(timer); clearTimeout(t); detachChips(); vl.destroy(); parser.dispose(); }
+    destroy() { destroyed = true; dropFresh(true); clearTimeout(timer); clearTimeout(t); detachChips(); vl.destroy(); parser.dispose(); }
   };
 }

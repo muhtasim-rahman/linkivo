@@ -29,7 +29,14 @@ export function onRandomOpen(l, now = Date.now()) {
 }
 export function like(l) {
   if (!canLike(l)) return null;
+  if (pts(l) === MIN) return { pt: STEP };   // v2.6.8 (owner): from the floor (1) the first plus makes 20 (+19), after that +20 every time
   return { pt: clampPoints(pts(l) + STEP) };   // v2.6.2: the `ls` ladder counter is no longer written (old values on saved links are ignored)
+}
+/** v2.6.8 (owner): the person types the points (1 to 1000). A blocked link keeps 0; the same number changes nothing. */
+export function setTo(l, n) {
+  if (l.bl) return null;
+  const v = clampPoints(n);
+  return v === pts(l) ? null : { pt: v };
 }
 export function dislike(l) {
   if (!canDislike(l)) return null;

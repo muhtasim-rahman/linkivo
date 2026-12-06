@@ -202,8 +202,25 @@ export function createHistory({ db, adapter = null, uid = null, now = () => Date
     } else await db.clear('history');
   }
 
+  /** v2.6.8 (owner): History was switched from \"This device\" to \"Account\": the entries kept on this device move into the account in the background (200 at a time), then the local copy
+   *  is removed, so nothing is lost and nothing is listed twice. A write that fails stops the merge; it runs again next time the app starts. Returns how many entries moved. */
+  async function mergeLocal() {
+    if (where() !== 'account') return 0;
+    let local = []; try { local = (await db.getAll('history')).filter(valid); } catch { return 0; }
+    if (!local.length) return 0;
+    if (!loaded) await load();
+    const have = new Set(items.map((e) => e.id)); let moved = 0;
+    for (let i = 0; i < local.length && !disposed; i += 200) {
+      const chunk = local.slice(i, i + 200);
+      try { await persist({ add: chunk.filter((e) => !have.has(e.id)) }); await db.deleteMany('history', chunk.map((e) => e.id)); moved += chunk.length; }
+      catch (e) { log.warn('history', 'merge into the account paused', e); break; }
+    }
+    if (moved) await load();   // show the merged list
+    return moved;
+  }
+
   return {
-    where, load, prune, record, remove, clear, forgetLinks, restoreLinks, loadLocked,
+    where, load, prune, record, remove, clear, forgetLinks, restoreLinks, loadLocked, mergeLocal,
     /** v2.5.7: stops the live listener (logout, account switch). */
     dispose() { disposed = true; stopWatch(); subs.clear(); },
     /** v2.5.4/2.5.7: the locked folders were locked again: their entries leave the screen and memory (they stay stored in the vault until it opens again). */

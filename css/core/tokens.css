@@ -51,15 +51,15 @@
 :root[data-theme='dark'] { --bg-tint: #0f1c33; }
 /* Accent choices. --accent is for rings, markers and graphics; --accent-strong carries white text; --accent-text is for text on the page. */
 :root[data-accent='blue']    { --accent: #3b82f6; --accent-strong: #2563eb; --accent-fg: #fff; --accent-text: #1d4fc4; }
-:root[data-accent='emerald'] { --accent: #10b981; --accent-strong: #047857; --accent-fg: #fff; --accent-text: #047857; }
+:root[data-accent='emerald'] { --accent: #059669; --accent-strong: #047857;   /* v2.6.8 (owner audit): #10b981 gave white text only 2.5:1 */ --accent-fg: #fff; --accent-text: #047857; }
 :root[data-accent='violet']  { --accent: #8b5cf6; --accent-strong: #6d28d9; --accent-fg: #fff; --accent-text: #6d28d9; }
-:root[data-accent='rose']    { --accent: #f43f5e; --accent-strong: #c81e48; --accent-fg: #fff; --accent-text: #be123c; }
+:root[data-accent='rose']    { --accent: #e11d48; --accent-strong: #c81e48;   /* v2.6.8: white text 3.7:1 -> 4.7:1 */ --accent-fg: #fff; --accent-text: #be123c; }
 :root[data-accent='amber']   { --accent: #f59e0b; --accent-strong: #f59e0b; --accent-fg: #1c1204; --accent-text: #92400e; }
 :root[data-accent='slate']   { --accent: #64748b; --accent-strong: #475569; --accent-fg: #fff; --accent-text: #475569; }
 :root[data-theme='dark'][data-accent='blue']    { --accent-text: #8ab8ff; --accent-strong: #2f6fe0; }
-:root[data-theme='dark'][data-accent='emerald'] { --accent-text: #4ade9c; --accent-strong: #0f9d6e; }
+:root[data-theme='dark'][data-accent='emerald'] { --accent-text: #4ade9c; --accent-strong: #0a8560; }   /* v2.6.8: primary button 3.5:1 -> 4.6:1 */
 :root[data-theme='dark'][data-accent='violet']  { --accent-text: #b79cff; --accent-strong: #7c4de6; }
-:root[data-theme='dark'][data-accent='rose']    { --accent-text: #ff8da1; --accent-strong: #e0314f; }
+:root[data-theme='dark'][data-accent='rose']    { --accent-text: #ff8da1; --accent-strong: #dc2c4a; }   /* v2.6.8: 4.45 -> 4.66 */
 :root[data-theme='dark'][data-accent='amber']   { --accent-text: #fbbf24; }
 :root[data-theme='dark'][data-accent='slate']   { --accent-text: #a3b2c7; --accent-strong: #5b6b82; }
 

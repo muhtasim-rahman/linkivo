@@ -70,6 +70,8 @@ const I = {
   'eye-off': 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z|o:12,12,3|M4 4l16 16',   // v2.6.4: hide (the account id on the Profile page)
   'pin-off': 'M9 4h6l-.8 5.500 2.800 2.500V13.500H7V12l2.800-2.500z|M12 14v6|M4 4l16 16',   // v2.6.3: Unpin
   'clock-off': 'o:12,12,9|M12 7v5l3.500 2|M5 5l14 14',   // v2.6.3: Remove from read later
+  'clock-x': 'M12 3.500A8.500 8.500 0 1 0 20.500 12|M12 7.500v4.500l3 2|M16.500 3.500l4 4|M20.500 3.500l-4 4',   // v2.6.8: Remove from read later (a clock with a cross in its gap; clock-off looked like a plain "off" icon)
+  'heart-off': 'M12 20s-7.500-4.600-7.500-10A4.300 4.300 0 0 1 12 7.200 4.300 4.300 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z|M4 4l16 16',   // v2.6.8: Remove from favourites
   unblock: 'o:12,12,8.500|M8.500 12.500l2.500 2.500 4.500-5',   // v2.6.3: Unblock from Random
   history: 'M4 12a8 8 0 1 0 2.600-5.900L4 8.500|M4 4v4.500h4.500|M12 8v4.500l3 2',
   undo: 'M9 14L4 9l5-5|M4 9h10a6 6 0 0 1 0 12h-3',

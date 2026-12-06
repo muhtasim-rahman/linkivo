@@ -9,7 +9,8 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.6.7';   // v2.6.7: re-read; no new data is collected or shared (the new password-manager guard and tag editor are on-device only)
+export const REVIEWED_FOR = '2.6.8';   // v2.6.8: re-read; no new data is collected or shared (Microlink and thum.io now only run on a button press; Recent imports auto delete is 3 days)
+// ! old: export const REVIEWED_FOR = '2.6.7';   // v2.6.7: re-read; no new data is collected or shared (the new password-manager guard and tag editor are on-device only)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
 export const LEGAL_UPDATED = fmtDate(APP.buildDate) || '29 November 2026';
@@ -49,7 +50,7 @@ export const PRIVACY = {
         ['Profile', 'Name, headline, bio, country, city, birthday, languages, interests, website, pronouns and the colours you picked, only the fields you fill in. A profile photo, if you upload one.', 'Your account. The photo is stored by imgbb (see the services list).'],
         ['History', 'Links you opened (address, title, site, folder, how you opened it, time). You choose how long it is kept (off, 1 hour, 1, 3, 7, 14 or 30 days) and whether it stays on this device (the default) or in your account.', 'This device or your account, as you choose.'],
         ['Activity log', 'A short record of notable actions such as imports, exports and deletes, and of security events such as a PIN change.', 'On this device; security events are also kept in your account.'],
-        ['Recent imports', 'A small record per finished import, restore or title fetch (type, counts, time).', 'Your account (up to the newest 50), and this device.'],
+        ['Recent imports', 'A small record per finished import, restore or title fetch (type, counts, time).', 'Your account (up to the newest 50), and this device. Entries older than 3 days are removed automatically unless you turn that off in Settings.'],
         ['Signed-in devices', 'For each device: its name, browser, operating system, kind, first and last time seen, and the approximate place (city, region, country) and network address (IP) that the server saw.', 'Your account. Only you can see this list.'],
         ['Reports about a link', 'If you report a link as sensitive, or as not sensitive: the cleaned address of the link, your reason (and the short text if you chose Other), your optional message, the time and your account ID. You can withdraw a report with Cancel report, which removes it.', 'Linkivo\'s database. You and the project owner (admin) can read it; other users cannot. Accounts only: a guest\'s choice stays on the device.'],
         ['Your blur choice for a link', 'Whether you chose to blur, or not to blur, one particular link: a one-way code made from the address, and your choice.', 'Your account, readable only by you. Guests: this device.'],
@@ -86,9 +87,9 @@ export const PRIVACY = {
           ['Google Firebase (Authentication and Realtime Database), Google Hosting', 'Sign-in, storing an account\'s data, serving the app.', 'Everything in the "account" column above that is stored in your account.'],
           ['Cloudflare Workers (the Linkivo Worker)', 'Fetching page details, checking links, PIN and locked-folder sessions, account deletion, background jobs, profile photo upload.', 'The link address you ask about, your PIN or code when you enter it, and your sign-in token. Cloudflare also sees the request as any host does.'],
           ['The pages you save (the sites themselves)', 'The Worker opens a link\'s page to read its title, description and pictures; the dead-link check does the same.', 'A normal page request from the Worker, not from your device.'],
-          ['Jina Reader, Dub, JSONLink, Microlink, AllOrigins, the Internet Archive (Wayback Machine)', 'Fallbacks when a page cannot be read directly. Microlink can also be asked by the app itself for a preview.', 'The address of the link. Nothing else about you.'],
+          ['Jina Reader, Dub, JSONLink, Microlink, AllOrigins, the Internet Archive (Wayback Machine)', 'Fallbacks when a page cannot be read directly. Microlink is asked by the app only when you press its button for one link in the Details tab.', 'The address of the link. Nothing else about you.'],
           ['oEmbed providers such as YouTube, Vimeo, Spotify, SoundCloud, TikTok, Reddit and X', 'Titles and thumbnails of videos, music and posts.', 'The address of the link, through the Worker.'],
-          ['WordPress mShots and thum.io', 'Screenshots of a page shown as a picture in lists and in the preview.', 'The address of the page, requested from your browser, so they see your network address. You can switch pictures off in Settings.'],
+          ['WordPress mShots and thum.io', 'Screenshots of a page shown as a picture in lists and in the preview. WordPress mShots is used by default; thum.io only when you press its button in the Screenshot tab.', 'The address of the page, requested from your browser, so they see your network address. You can switch pictures off in Settings.'],
           ['Google favicon service', 'The small site icon next to a link.', 'The site\'s domain name, from your browser.'],
           ['imgbb', 'Hosting the profile photo that you choose to upload.', 'The photo, sent through the Worker. Uploading is optional.'],
           ['Google Fonts and flagcdn.com', 'Fonts and small country flags.', 'A normal file request from your browser.'],

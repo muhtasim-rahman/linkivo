@@ -123,7 +123,10 @@
 /* v2.2.3: logged-in devices: the row is a div (main button + optional cross), badges for Signing out (yellow) and Signed out (grey) */
 .dev-row { gap: var(--s1); padding-inline: 0; }
 .dev-main { display: flex; align-items: center; gap: var(--s3); flex: 1; min-width: 0; min-height: var(--row-h); padding: 6px var(--s4); text-align: left; color: inherit; border-radius: var(--r-control); }
-@media (hover: hover) { .dev-main:hover { background: var(--surface-2); } }
+/* v2.6.8 (owner, screenshot): the WHOLE row (main button and the cross) changes colour on hover, not only the main button */
+.dev-row { transition: background-color var(--t-micro, 120ms) var(--ease); }
+@media (hover: hover) { .dev-row:hover { background: var(--surface-2); } .dev-main:hover { background: transparent; } }
+.dev-outs { margin-top: var(--s1); }
 .dev-row.is-out .row-label, .dev-row.is-out .row-ic { opacity: 0.6; }
 .dev-row.is-out > .btn-icon { margin-right: var(--s2); }
 .tag.is-warn { background: color-mix(in srgb, var(--warning) 20%, transparent); color: color-mix(in srgb, var(--warning) 70%, var(--text)); }
@@ -159,7 +162,7 @@
 .da-stats b { font: 650 var(--fs-xl, 26px) / 1.1 var(--font-brand); } .da-stats span { font-size: var(--fs-sm); color: var(--sub); }
 .da-kv { padding: var(--s3); border-radius: var(--r-control); background: var(--surface-2); }
 .da-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--sub); }
-.da-list li { display: flex; gap: var(--s2); align-items: flex-start; line-height: 1.3; } .da-list svg { color: var(--sub); flex: none; margin-top: 1px; }
+.da-list li { display: flex; gap: var(--s2); align-items: flex-start; line-height: 1.3; } .da-list svg { color: var(--danger); flex: none; margin-top: 1px; }
 .da-check { display: flex; gap: var(--s3); align-items: center; min-height: 44px; cursor: pointer; } .da-check input { width: 20px; height: 20px; accent-color: var(--danger); flex: none; }
 .da-backup { justify-self: start; }
 .da-type { position: relative; } .da-type .input { padding-right: 44px; }
@@ -170,11 +173,12 @@
 .da-mail { border: 1px solid var(--line); border-radius: var(--r-control); padding: var(--s3); max-height: 36dvh; overflow: auto; } .da-mail > summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
 .da-mail pre { white-space: pre-wrap; word-break: break-word; font: 400 var(--fs-xs) / 1.5 var(--font-mono); margin: var(--s2) 0 0; }
 .da-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s1) 0 var(--s4); }
-/* narrow phones: buttons are icons only (the label stays as aria-label and tooltip) */
+/* v2.6.8 (owner): on narrow phones the buttons show their TEXT again (they were icon-only); only the step captions are hidden */
 @media (max-width: 479px) {
-  .da-btn .da-bt { display: none; } .da-btn { min-width: 48px; min-height: 48px; padding: 0; }
+  .da-btn { min-height: 48px; padding: 0 var(--s3); }
   .da-backup { min-width: 44px; min-height: 44px; } .da-steps span { display: none; }
   .da-actions .da-btn { flex: 1; }
+  .da-foot { gap: var(--s2); }
 }
 @media (prefers-reduced-motion: reduce) { .da-steps i::after, .da-hit { transition: none; } }
 

@@ -30,7 +30,7 @@ export function createSelGuard({ count, drop, noun = 'link', back = null }) {
     return asking;
   }
   // The browser Back button popped our layer already: ask, and when the person keeps selecting, put the layer back for the next Back press.
-  const onBack = () => { layer = null; ask({ leaving: true }).then((ok) => { if (!ok && live) layer = pushLayer(onBack, { soft: true }); else if (ok && back) back(); }); };   // v2.6.7: a YES also goes back
+  const onBack = () => { layer = null; ask({ leaving: true }).then((ok) => { if (!ok && live) layer = pushLayer(onBack, { soft: true }); else if (ok && back) setTimeout(back, 150); }); };   // v2.6.7: a YES also goes back. v2.6.8 (owner: after the question the page stayed): the question's own back entry is removed first (next tick), THEN Back runs; called at once it only removed that entry
 
   return {
     start() { if (live) return; live = true; layer = pushLayer(onBack, { soft: true }); offLeave = addLeaveGuard(() => live && count() > 0); offPage = addPageLeaveGuard(() => (live && count() > 0 ? ask({ leaving: true }) : true)); },

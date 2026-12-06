@@ -18,7 +18,7 @@
 /* ring progress (the brand ring doing real work) */
 .ring { --p: 0; width: 32px; height: 32px; flex: none; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--line) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
 .ring.is-spin { background: conic-gradient(var(--accent) 28%, var(--line) 0); animation: lk-spin 0.9s linear infinite; }
-.task-chip { position: fixed; right: var(--s4); bottom: calc(var(--bar-h) + var(--bar-gap) * 2 + var(--safe-b) + 8px); z-index: var(--z-bar); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 16px 5px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); font-size: var(--fs-sm); font-weight: 560; animation: lk-rise var(--t-std) var(--ease); }
+.task-chip { position: fixed; right: var(--s4); bottom: calc(var(--dock-b) + 2px); z-index: var(--z-bar); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 16px 5px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); font-size: var(--fs-sm); font-weight: 560; animation: lk-rise var(--t-std) var(--ease); }
 @media (min-width: 900px) { .task-chip { bottom: 24px; right: 24px; } }
 /* v2.6.3 (owner): the chip is a wrapper: .chip-main opens the details, .chip-x (top right corner) hides the chip while the job keeps running. The Preview page (and Random, which is a Preview)
    does not show the chip at all; the Background jobs panel has the live progress. */
@@ -134,3 +134,7 @@ html[data-pv] .task-chip { display: none; }
 .jobs-empty-ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); margin-bottom: var(--s1); }
 .jobs-empty-t { margin: 0; font: 650 var(--fs-lg) / 1.3 var(--font-brand); color: var(--text); }
 .jobs-empty-d { margin: 0; max-width: 34ch; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; }
+
+/* v2.6.8 (owner): the job chip (progress ring) slides down and up WITH the bottom bar (it follows --dock-b, the same value the toasts and the docks use) */
+.task-chip { transition: bottom var(--t-large, 320ms) var(--ease), opacity var(--t-std, 200ms) var(--ease), transform var(--t-std, 200ms) var(--ease); }
+@media (min-width: 900px) { .task-chip { bottom: 24px; } }

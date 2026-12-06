@@ -13,6 +13,7 @@
 const layers = [];
 let skip = 0;        // popstate events that WE caused with history.back(): the router must not see them
 let nextId = 1;
+let busy = 0;        // v2.6.8: > 0 while the router is opening a page; a closing layer must not step Back in that time (it would undo the new address)
 const hist = () => (typeof history !== 'undefined' && typeof history.pushState === 'function' ? history : null);
 const marker = (id) => ({ lk: 'layer', id });
 const isMarker = (s) => !!s && s.lk === 'layer';
@@ -28,7 +29,13 @@ export function pushLayer(close, { soft = false } = {}) {   // v2.6.5: `soft` = 
       if (!layer.entry) return;
       layer.entry = false;
       // next tick, only when this layer's entry is still the current one (no navigation happened since)
-      setTimeout(() => { const h = hist(); if (h && isMarker(h.state) && h.state.id === layer.id) { skip++; h.back(); } }, 0);
+      // v2.6.8 (owner: after "Show in folder" the address bar and the page title stayed at the OLD place): a menu item that opens a page starts the navigation, but the page module loads
+      // asynchronously, so this timer used to fire BEFORE the new address was pushed and stepped Back from the menu's entry, which then won. Now it waits while the router is busy.
+      const tryBack = (n) => {
+        if (busy > 0 && n < 60) { setTimeout(() => tryBack(n + 1), 50); return; }
+        const h = hist(); if (h && isMarker(h.state) && h.state.id === layer.id) { skip++; h.back(); }
+      };
+      setTimeout(() => tryBack(0), 0);
     }
   };
 }
@@ -55,6 +62,8 @@ export function handlePop() {
   return false;
 }
 
+/** v2.6.8: the router calls this at the start of every navigation and calls the returned function when it is done. */
+export function holdLayerBack() { busy++; let released = false; return () => { if (!released) { released = true; busy = Math.max(0, busy - 1); } }; }
 export const layerCount = () => layers.length;
 /** v2.6.5: layers that really cover the page (sheets, menus, dialogs). Shortcuts and pull-to-refresh look at this one, not at soft layers. */
 export const hardLayerCount = () => layers.reduce((c, l) => c + (l.soft ? 0 : 1), 0);

@@ -30,7 +30,8 @@ const subs = new Set();
 const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 const emit = () => { for (const f of [...subs]) { try { f(quota()); } catch { /* a listener must not break the call */ } } };
 
-export const mlEnabled = () => prefs.get(K_ON, true) !== false;
+export const mlEnabled = () => true;   // v2.6.8 (owner): the on/off switch is gone from Settings and the menus; Microlink only runs on a button press (an old saved "off" must not lock the button)
+// ! old: export const mlEnabled = () => prefs.get(K_ON, true) !== false;
 export function quota(now = Date.now()) {
   const st = prefs.get(K_DAY, null), day = dayOf(now);
   // the stored window is valid until its reset time (when the server told us one), else for the same UTC day

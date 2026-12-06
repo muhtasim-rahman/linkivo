@@ -28,11 +28,14 @@ export async function mount(container, ctx) {
   const form = createImportForm({ engine, router, fid: ctx.query.fid || null, files: takeFiles(), text: takeText() });
   const list = h('div', { class: 'imp-jobs', role: 'list' });
   const clearBtn = h('button', { type: 'button', class: 'btn btn-sm', hidden: true, on: { click: clearAll } }, 'Clear all');   // v2.2.2
+  // v2.6.8 (owner): 10 imports show first, \"Show 15 more\" adds more; only imports that have details are listed (title fetches live in Background jobs)
+  let shown = 10;
+  const moreBtn = h('button', { type: 'button', class: 'btn btn-sm imp-more', hidden: true, on: { click: () => { shown += 15; renderJobs(); } } });
   // v2.4.3 (owner): the header carries the settings icon every other page has
   page.append(
     h('header', { class: 'page-head is-stack' }, h('div', { class: 'imp-headrow' }, h('h1', { class: 'page-title', text: 'Import links' }), settingsShortcut('data', 'Import settings')), h('p', { class: 'page-sub', text: 'Paste text or add files. Linkivo finds every link, skips duplicates and saves them in the background.' })),
     form.el,
-    h('section', { 'aria-labelledby': 'imp-recent' }, h('div', { class: 'imp-h2-row' }, h('h2', { class: 'imp-h2 is-inline', id: 'imp-recent', text: 'Recent imports' }), clearBtn), list));
+    h('section', { 'aria-labelledby': 'imp-recent' }, h('div', { class: 'imp-h2-row' }, h('h2', { class: 'imp-h2 is-inline', id: 'imp-recent', text: 'Recent imports' }), clearBtn), list, moreBtn));
   const removeDock = mountDock(form.dockEl);
   form.onStarted((job) => { form.reset(); openJobDetails({ queue, engine, router, jobId: job.id, autoClose: true }); });
 
@@ -44,8 +47,10 @@ export async function mount(container, ctx) {
     await ilog?.clearAll();
   }
   function renderJobs() {
-    const rows = (ilog ? ilog.list() : []).slice(0, 30);
-    clearBtn.hidden = !rows.some((r) => FINAL.includes(r.status));
+    const all = (ilog ? ilog.list() : []).filter((r) => r.type !== 'enrich' && (r.local || r.total));
+    const rows = all.slice(0, shown);
+    moreBtn.hidden = all.length <= shown; moreBtn.textContent = `Show ${Math.min(15, all.length - shown)} more`;
+    clearBtn.hidden = !all.some((r) => FINAL.includes(r.status));
     if (!rows.length) { list.replaceChildren(h('p', { class: 'help imp-none', text: 'Nothing imported yet. Your imports and title fetches will be listed here.' })); return; }
     list.replaceChildren(...rows.map((j) => h('div', { class: 'imp-job', role: 'listitem' }, icon(j.type === 'enrich' ? 'refresh' : 'import', { size: 20 }),
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: j.title || 'Task' }), h('span', { class: 'lsub', text: `${STATUS[j.status] || j.status}${j.total ? `  \u00b7  ${plural(j.done, 'item')} of ${j.total}` : ''}  \u00b7  ${relativeTime(j.createdAt)}` })),

@@ -22,7 +22,8 @@
 .pop-head { padding: 10px var(--s3) 4px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sub); }
 .pop-head:first-child { padding-top: 6px; }
 .pop { max-height: min(440px, calc(100dvh - 16px));   /* v2.6.7 (owner): 20px taller than 420px, so the folder-header menu on a phone no longer shows a scrollbar */
-   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; -webkit-overflow-scrolling: touch; }   /* v2.2.2: long menus scroll inside themselves */
+   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }   /* v2.2.2: long menus scroll inside themselves; v2.6.8 (owner): and never show a scrollbar (this rule used to win over base.css and brought it back on phones) */
+.pop::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* ---- left-right rows (ui/scroll-row.js) ---- */
 .srow { display: flex; align-items: center; gap: 6px; min-width: 0; }   /* v2.2.2: arrows are columns beside the row, never over the chips */
@@ -205,3 +206,8 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 
 /* v2.6.7: the hidden username in front of a passphrase / PIN field (ui/secret-field.js); only the browser's password manager looks at it */
 .secret-user { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+
+/* v2.6.8: a button that is working (Stop on a job, Fetch details): a spinning icon, no clicks */
+.btn.is-loading { pointer-events: none; opacity: 0.75; }
+.btn.is-loading svg { animation: lk-spin 900ms linear infinite; }
+.jobs-note { margin: 0; font-size: var(--fs-sm); color: var(--sub); }

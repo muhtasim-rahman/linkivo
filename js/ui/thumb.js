@@ -35,9 +35,10 @@ const release = () => { active--; const n = waiting.shift(); if (n) n(); };
 async function lookup(engine, id) {
   let local = null;
   try { local = engine && engine.peekLinkMeta ? await engine.peekLinkMeta(id) : null; } catch { local = null; }
-  if ((local && thumbSources(local).length) || !engine || !engine.getLinkMeta || remoteNone.has(id)) return local;
+  // v2.6.8 (owner: a screenshot showed although a thumbnail exists): a local copy that only holds a SAVED SCREENSHOT is not enough; the account is asked for the page picture first
+  if ((local && web(local.image)) || !engine || !engine.getLinkMeta || remoteNone.has(id)) return local;
   await slot();
-  try { const m = await engine.getLinkMeta(id); if (!m || !thumbSources(m).length) { if (remoteNone.size > MAX) remoteNone.clear(); remoteNone.add(id); } return m || local; }
+  try { const m = await engine.getLinkMeta(id); if (!m || !web(m.image)) { if (remoteNone.size > MAX) remoteNone.clear(); remoteNone.add(id); } return m || local; }
   catch { return local; } finally { release(); }
 }
 async function sourcesFor(engine, id, url) {

@@ -11,6 +11,7 @@ import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { openSheet } from '../../ui/sheet.js';
+import { disclosure } from '../../ui/smooth-details.js';   // v2.6.8: the collapsed "Signed out" section
 import { confirmDialog } from '../../ui/confirm.js';
 import { relativeTime, dateTime } from '../../core/format.js';
 import { locationText } from '../../core/device-info.js';
@@ -43,8 +44,8 @@ export async function openDevices() {
     try {
       const list = await svc.list();
       if (!list.length) { body.replaceChildren(h('p', { class: 'help', text: 'No devices yet.' })); return; }
-      body.replaceChildren(h('p', { class: 'help dev-note', text: 'Signing out another device takes effect when it opens Linkivo (at once if it is open now). To also block its saved login, change your password.' }),
-        ...list.map((r) => {
+      const live = list.filter((r) => deviceState(r) !== 'out'), outs = list.filter((r) => deviceState(r) === 'out');   // v2.6.8 (owner): signed-out devices are listed apart, at the bottom, in a section that starts collapsed
+      const row = (r) => {
           const state = deviceState(r);
           const tag = state === 'current' ? h('span', { class: 'tag', text: 'This device' }) : state === 'out' ? h('span', { class: 'tag is-muted', text: 'Signed out' }) : state === 'leaving' ? h('span', { class: 'tag is-warn', text: 'Signing out' }) : icon('chevron-right', { size: 18 });
           const sub = state === 'out' ? `${locationText(r)}  \u00b7  ${relativeTime(r.out)}` : `${locationText(r)}  \u00b7  ${r.current ? 'Active now' : relativeTime(r.seen)}`;
@@ -53,7 +54,10 @@ export async function openDevices() {
               h('span', { class: 'row-ic' }, icon('monitor')),
               h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: r.name || 'Unknown device' }), h('span', { class: 'row-desc', text: sub })), tag),
             state === 'out' && h('button', { type: 'button', class: 'btn-icon is-sm', 'aria-label': `Remove ${r.name || 'device'} from the list`, 'data-tip': 'Remove from the list', on: { click: () => removeOut(r) } }, icon('close', { size: 16 })));
-        }));
+      };
+      body.replaceChildren(h('p', { class: 'help dev-note', text: 'Signing out another device takes effect when it opens Linkivo (at once if it is open now). To also block its saved login, change your password.' }),
+        ...live.map(row),
+        ...(outs.length ? [disclosure({ label: `Signed out (${outs.length})`, icon: icon('logout', { size: 18 }), chevron: icon('chevron-down', { size: 18 }), body: h('div', { class: 'dev-list dev-outs', role: 'list' }, ...outs.map(row)), open: false })] : []));
     } catch { body.replaceChildren(h('p', { class: 'help is-error', text: 'Could not load the devices. Check your connection and try again.' }), h('button', { type: 'button', class: 'btn btn-sm', on: { click: load } }, 'Try again')); }
   }
 

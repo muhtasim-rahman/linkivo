@@ -69,7 +69,11 @@ export function openFolderForm({ engine, folder = null }) {
   });
 }
 
+/** v2.6.8 (owner): the id of a folder that the LAST picker created (typed name or New folder), or null. The Import form uses it to remove a folder that stayed empty. */
+let justCreated = null;
+export function takeCreatedFolder() { const v = justCreated; justCreated = null; return v; }
 export function openFolderPicker({ engine, title = 'Choose a folder', exclude = [], allowNew = true, confirmLabel = '', noLocked = false }) {   // v2.5.3: noLocked = import, quick-add and share never target a locked folder (their data would be kept on this device while it is saved)
+  justCreated = null;
   return new Promise((resolve) => {
     let picked = null;
     const skip = new Set(exclude);
@@ -88,13 +92,13 @@ export function openFolderPicker({ engine, title = 'Choose a folder', exclude = 
       } else if (!rows.length) list.replaceChildren(h('p', { class: 'help', text: q ? 'No folder matches.' : 'No folders yet. Create one.' }));
     }
     async function createTyped(name) {
-      try { const f = await engine.createFolder({ name, color: DEFAULT_COLOR, icon: 'folder', order: engine.listFolders().length }); picked = f.id; sheet.close(); }
+      try { const f = await engine.createFolder({ name, color: DEFAULT_COLOR, icon: 'folder', order: engine.listFolders().length }); picked = f.id; justCreated = f.id; sheet.close(); }
       catch { toast('The folder could not be created.', { type: 'error' }); }
     }
     search.addEventListener('input', render);
     search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.picker-create')?.click(); } });   // v2.6.2: Enter creates the typed folder when nothing has that name
     const body = h('div', { class: 'form' }, search, list,
-      allowNew && h('button', { type: 'button', class: 'btn btn-ghost picker-new', on: { click: async () => { const f = await openFolderForm({ engine }); if (f) { picked = f.id; sheet.close(); } } } }, icon('plus', { size: 18 }), 'New folder'));
+      allowNew && h('button', { type: 'button', class: 'btn btn-ghost picker-new', on: { click: async () => { const f = await openFolderForm({ engine }); if (f) { picked = f.id; justCreated = f.id; sheet.close(); } } } }, icon('plus', { size: 18 }), 'New folder'));
     const sheet = openSheet({ title, body, wide: false, actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }], onClose: () => resolve(picked) });
     void confirmLabel; render(); setTimeout(() => search.focus(), 60);
   });

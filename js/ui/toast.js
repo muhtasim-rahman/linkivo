@@ -48,10 +48,20 @@ export function toast(message, { type = 'info', action = null, duration = null, 
     el.classList.add('is-leaving');
     setTimeout(() => el.remove(), 180);
   }
+  // v2.6.8 (owner): while the pointer is on a toast (or a button inside it has the keyboard focus) its timer AND its ring stand still; when it leaves, the time that was left runs on.
+  let paused = 0, t0 = 0, left = 0;
   const arm = (ms) => {
-    clearTimeout(timer); timer = setTimeout(dismiss, ms);
+    clearTimeout(timer); left = ms; t0 = Date.now();
     el.style.setProperty('--life', `${ms}ms`); ringC.style.animation = 'none'; void ringC.getBoundingClientRect(); ringC.style.animation = '';   // restart the ring with the new time
+    if (paused) { ringC.style.animationPlayState = 'paused'; return; }
+    timer = setTimeout(dismiss, ms);
   };
+  const hold = () => { if (paused++ > 0) return; clearTimeout(timer); left = Math.max(400, left - (Date.now() - t0)); ringC.style.animationPlayState = 'paused'; };
+  const letGo = () => { if (paused === 0 || --paused > 0) return; t0 = Date.now(); ringC.style.animationPlayState = 'running'; clearTimeout(timer); timer = setTimeout(dismiss, left); };
+  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { el._hov = true; hold(); } });
+  el.addEventListener('pointerleave', () => { if (el._hov) { el._hov = false; letGo(); } });
+  el.addEventListener('focusin', () => { if (!el._foc) { el._foc = true; hold(); } });
+  el.addEventListener('focusout', () => { if (el._foc) { el._foc = false; letGo(); } });
   el._key = key; el._dismiss = dismiss;
   el._bump = (p, a, ms) => {
     count++; text.textContent = `${message} (${count})`;

@@ -121,17 +121,30 @@ export async function mount(container, ctx) {
     optSheet = openSheet({ title: 'Random options', body: optionsEl(), actions: [{ label: 'Done', variant: 'primary' }], onClose: () => { optSheet = null; paintStrip(); } });
   }
 
+  // v2.6.8 (owner): a filter change updates ONLY what changed (the count, the chips, the button state). The card (rings, die, title) is built once and never rebuilt, so nothing flashes.
+  let hubUi = null;
   function paintCard() {
     const n = pool(), chips = describeFilters(filters, nameOf);
     mini.paint(n, seen.size);
-    const go = h('button', { type: 'button', class: 'btn btn-primary rnd-go', disabled: n === 0, on: { click: () => next(true) } }, icon('random', { size: 22 }), h('span', { text: seen.size ? 'Surprise me again' : 'Surprise me' }));
-    hubCard.replaceChildren(...[
-      h('div', { class: 'rnd-art' }, h('span', { class: 'rnd-ring r1', 'aria-hidden': 'true' }), h('span', { class: 'rnd-ring r2', 'aria-hidden': 'true' }), h('button', { type: 'button', class: 'rnd-die', disabled: n === 0, 'aria-label': 'Surprise me', 'data-tip': 'Surprise me', on: { click: () => next(true) } }, icon('random', { size: 34 }))),   // v2.4.3: the dice starts it too
-      h('h2', { id: 'rnd-h', class: 'rnd-title', text: n ? 'Open something you saved' : 'Nothing to pick from' }),
-      h('p', { class: 'rnd-pool' }, h('strong', { text: n.toLocaleString() }), h('span', { text: n === 1 ? ' link in play' : ' links in play' }), seen.size ? h('span', { class: 'rnd-seen', text: ` \u00b7 ${seen.size} seen this time` }) : null),
-      h('div', { class: 'rnd-chips', role: 'list', 'aria-label': 'Active filters' }, ...(chips.length ? chips : ['No filters']).map((c) => h('span', { class: ['rnd-chip', !chips.length && 'is-quiet'], role: 'listitem', text: c }))),
-      go,
-      n === 0 ? h('p', { class: 'rnd-warn', text: engine.listLinks().length ? 'The filters leave no links. Loosen the filters (on the right, or below on a phone).' : 'Add links to a folder first. Random Discover picks from your own library.' }) : null].filter(Boolean));
+    if (!hubUi || !hubCard.contains(hubUi.go)) {
+      const go = h('button', { type: 'button', class: 'btn btn-primary rnd-go', on: { click: () => next(true) } }, icon('random', { size: 22 }), h('span'));
+      const die = h('button', { type: 'button', class: 'rnd-die', 'aria-label': 'Surprise me', 'data-tip': 'Surprise me', on: { click: () => next(true) } }, icon('random', { size: 34 }));   // v2.4.3: the dice starts it too
+      const title = h('h2', { id: 'rnd-h', class: 'rnd-title' }), countN = h('strong'), countT = h('span'), seenEl = h('span', { class: 'rnd-seen' });
+      const chipBox = h('div', { class: 'rnd-chips', role: 'list', 'aria-label': 'Active filters' }), warn = h('p', { class: 'rnd-warn' });
+      hubCard.replaceChildren(h('div', { class: 'rnd-art' }, h('span', { class: 'rnd-ring r1', 'aria-hidden': 'true' }), h('span', { class: 'rnd-ring r2', 'aria-hidden': 'true' }), die), title, h('p', { class: 'rnd-pool' }, countN, countT, seenEl), chipBox, go, warn);
+      hubUi = { go, die, title, countN, countT, seenEl, chipBox, warn, chipKey: null };
+    }
+    const u = hubUi;
+    u.go.disabled = u.die.disabled = n === 0;
+    const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+    setText(u.go.lastChild, seen.size ? 'Surprise me again' : 'Surprise me');
+    setText(u.title, n ? 'Open something you saved' : 'Nothing to pick from');
+    setText(u.countN, n.toLocaleString()); setText(u.countT, n === 1 ? ' link in play' : ' links in play');
+    setText(u.seenEl, seen.size ? ` \u00b7 ${seen.size} seen this time` : ''); u.seenEl.hidden = !seen.size;
+    const key = chips.join('\u0001');
+    if (key !== u.chipKey) { u.chipKey = key; u.chipBox.replaceChildren(...(chips.length ? chips : ['No filters']).map((c) => h('span', { class: ['rnd-chip', !chips.length && 'is-quiet'], role: 'listitem', text: c }))); }
+    u.warn.hidden = n !== 0;
+    setText(u.warn, n === 0 ? (engine.listLinks().length ? 'The filters leave no links. Loosen the filters (on the right, or below on a phone).' : 'Add links to a folder first. Random Discover picks from your own library.') : '');
   }
 
   // ---- picking and opening --------------------------------------------------------------------------------------------------------------------
@@ -257,7 +270,11 @@ export async function mount(container, ctx) {
     const time = h('span', { class: 'rnd-s-time' }), off = h('span', { class: 'rnd-s-off', text: 'Auto next off' });
     const main = h('button', { type: 'button', class: 'rnd-ab', on: { click: () => { if (!timer) userStart(); else if (paused) resumeAuto(); else pauseAuto(); } } });
     const stopB = h('button', { type: 'button', class: 'rnd-ab rnd-ab-stop', 'aria-label': 'Stop automatic next link', 'data-tip': 'Stop automatic next link', on: { click: () => userStop() } }, icon('stop', { size: 18 }));
-    return { root: h('span', { class: 'rnd-s-auto', id: 'rnd-auto' }, off, time, main, stopB), time, main, state: '' };
+    // v2.6.8 (owner): the badge shows its timer at once (state and text are set before the first countdown tick; it used to show \"Auto next off\" and an empty timer for a moment)
+    const s0 = (() => { try { return autoSeconds(); } catch { return 0; } })();
+    if (s0) time.textContent = `Next in ${s0}s`;
+    const root = h('span', { class: 'rnd-s-auto', id: 'rnd-auto' }, off, time, main, stopB); root.dataset.state = s0 ? 'run' : 'off';
+    return { root, time, main, state: '' };
   })();
   function paintAuto() {
     const u = autoUi, sig = !timer ? 'off' : paused ? 'paused' : 'run', changed = sig !== u.state;

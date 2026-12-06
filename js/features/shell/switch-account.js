@@ -13,6 +13,7 @@ import { openSheet } from '../../ui/sheet.js';
 import { openMenu } from '../../ui/popover.js';
 import { toast } from '../../ui/toast.js';
 import { confirmDialog } from '../../ui/confirm.js';
+import { cachedProfile } from '../../core/profile-data.js';   // v2.6.8
 import { prefs } from '../../core/local-prefs.js';
 import { getSession } from '../../core/session.js';
 import { maskEmail } from '../../core/mask.js';
@@ -38,12 +39,13 @@ export async function openSwitchAccount(router) {
     const accounts = listAccounts(prefs).sort((x, y) => (y.uid === cur) - (x.uid === cur));
     list.replaceChildren(...(accounts.length ? accounts.map((a) => {
       const isCur = a.uid === cur;
+      const pr = cachedProfile(a.uid), shown = { name: pr.name || a.name, photo: pr.photo || a.photo };   // v2.6.8 (owner): the photo changed in Edit profile shows here too
       const more = h('button', { type: 'button', class: 'btn-icon', 'aria-label': `Options for ${a.name || maskEmail(a.email)}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
       more.addEventListener('click', () => openMenu(more, [
         isCur ? { label: 'Log out', icon: 'logout', danger: true, onSelect: () => { sheet?.close(); logOut(router); } } : { label: 'Remove account', icon: 'close', onSelect: () => { forgetAccount(a.uid, prefs); paint(); } }
       ]));
       const main = h('button', { type: 'button', class: 'swa-main', disabled: isCur, 'aria-current': isCur ? 'true' : null, on: { click: () => goSignIn(a) } },
-        avatar(a.name || a.email, false, a.photo), h('span', { class: 'swa-tx' }, h('span', { class: 'swa-name', text: a.name || 'Account' }), h('span', { class: 'swa-mail', text: maskEmail(a.email) })),
+        avatar(shown.name || a.email, false, shown.photo), h('span', { class: 'swa-tx' }, h('span', { class: 'swa-name', text: shown.name || 'Account' }), h('span', { class: 'swa-mail', text: maskEmail(a.email) })),
         isCur && h('span', { class: 'swa-cur' }, icon('check', { size: 14 }), 'Current'));
       return h('li', { class: ['swa-row', isCur && 'is-cur'] }, main, more);
     }) : [h('li', { class: 'swa-empty', text: 'Accounts you sign in with on this device will be listed here.' })]));

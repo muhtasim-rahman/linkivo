@@ -68,8 +68,7 @@ export function initTooltips() {
     const named = e.target && e.target.closest ? e.target.closest('[title]') : null;
     if (named && named.tagName !== 'IFRAME' && !named.hasAttribute('data-native-title')) {
       const txt = (named.getAttribute('title') || '').trim();
-      if (txt && !named.hasAttribute('data-tip')) named.setAttribute('data-tip', txt);
-      named.removeAttribute('title');
+      if (!txt) { /* an empty title is left alone */ } else { if (!named.hasAttribute('data-tip')) named.setAttribute('data-tip', txt); named.removeAttribute('title'); }
     }
     const el = find(e.target);
     if (!el || el === target) return;

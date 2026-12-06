@@ -9,17 +9,26 @@ import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { faviconUrl, linkTitle } from '../library/folder-style.js';
 import { relatedLinks } from './preview-model.js';
+import { createThumb, thumbsOn } from '../../ui/thumb.js';   // v2.6.8
+import { prefs } from '../../core/local-prefs.js';
 
 /** v2.6.5 (owner): the list can come from ALL folders (default) or from the folder of the link only; the choice is kept for this visit of the app. */
 let relScope = 'all';
 export function relatedBlock(engine, link, { limit = 20, collapse = null } = {}) {
-  const compute = () => relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, limit);
+  let shown = limit;   // v2.6.8 (owner): \"Show 20 more\" adds another page of suggestions (at most 100 in all)
+  const compute = () => relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, shown);
   const item = (x) => {
-    const fav = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true' }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
+    // v2.6.8 (owner): a thumbnail instead of the small site icon (Settings > Preview > Thumbnails in suggested links)
+    const fav = prefs.get('preview.relThumbs', true) !== false && thumbsOn()
+      ? h('span', { class: 'pv-side-thumb', 'aria-hidden': 'true' }, createThumb({ engine, id: x.id, host: x.host, url: x.url, variant: 'sm' }))
+      : null;
+    if (fav) return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' }, fav,
+      h('span', { class: 'pv-side-tx' }, h('span', { class: 'pv-side-t', text: linkTitle(x) }), h('span', { class: 'pv-side-u', text: x.host || '' }))));
+    const fav2 = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true' }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
     const im = h('img', { src: faviconUrl(x.host), alt: '', width: '20', height: '20', loading: 'lazy', referrerpolicy: 'no-referrer' });
-    im.addEventListener('error', () => im.remove(), { once: true }); fav.appendChild(im);
+    im.addEventListener('error', () => im.remove(), { once: true }); fav2.appendChild(im);
     // data-replace: swaps the history entry, so Back leaves the preview for the folder in one step (v2.4.1)
-    return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' }, fav,
+    return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' }, fav2,
       h('span', { class: 'pv-side-tx' }, h('span', { class: 'pv-side-t', text: linkTitle(x) }), h('span', { class: 'pv-side-u', text: x.host || '' }))));
   };
   const toggle = collapse ? h('button', { type: 'button', class: 'btn-icon pv-side-toggle', 'aria-expanded': String(!!collapse.open), 'aria-label': collapse.open ? 'Hide suggested links' : 'Show suggested links', 'data-tip': collapse.open ? 'Hide suggested links' : 'Show suggested links', on: { click: collapse.onToggle } }, icon('panel', { size: 20 })) : null;
@@ -30,7 +39,8 @@ export function relatedBlock(engine, link, { limit = 20, collapse = null } = {})
     root.replaceChildren(
       h('div', { class: 'pv-side-top' }, h('h2', { class: 'pv-side-h' }, h('span', { class: 'pv-side-h-t', text: 'Suggested links' }), h('span', { class: 'pv-side-n', text: String(rel.length) })), toggle),
       h('div', { class: 'pv-rel-scope', role: 'group', 'aria-label': 'Suggest links from' }, scopeBtn('all', 'All folders'), scopeBtn('folder', 'This folder')),
-      rel.length ? h('ul', { class: 'pv-side-list' }, rel.map(item)) : h('p', { class: 'muted', text: relScope === 'folder' ? 'No other links in this folder yet.' : 'Nothing suggested yet. Links from the same folder, site or with the same tags show up here.' }));
+      rel.length ? h('ul', { class: 'pv-side-list' }, rel.map(item)) : h('p', { class: 'muted', text: relScope === 'folder' ? 'No other links in this folder yet.' : 'Nothing suggested yet. Links from the same folder, site or with the same tags show up here.' }),
+      rel.length >= shown && shown < 100 ? h('button', { type: 'button', class: 'btn btn-sm pv-rel-more', on: { click: () => { shown = Math.min(100, shown + 20); paint(); } } }, icon('plus', { size: 16 }), 'Show 20 more') : null);
   }
   paint();
   return root;

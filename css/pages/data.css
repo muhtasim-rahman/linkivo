@@ -33,6 +33,7 @@
 
 /* ---- v2.2.1: the Import form (page and compact dialog) ---- */
 .impf { display: grid; gap: var(--s3); }
+.imp-card[hidden] { display: none; }
 .imp-card { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); min-width: 0; }
 .impf.is-compact .imp-card { padding: var(--s3); border: 0; background: transparent; }
 .imp-input .imp-pane[hidden] { display: none; }

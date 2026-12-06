@@ -40,6 +40,11 @@
 .pts-b::after { content: ''; position: absolute; inset: -5px; }
 .pts-b:disabled { opacity: 0.35; cursor: default; }
 @media (hover: hover) { .pts-b:not(:disabled):hover { background: var(--accent-soft); } }
+.pts-num { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: 999px; color: inherit; font: inherit; transition: background-color var(--t-micro, 120ms) var(--ease); }
+.pts-num:disabled { cursor: default; }
+@media (hover: hover) { .pts-num:not(:disabled):hover { background: var(--accent-soft); } }
+.pts-in { width: 58px; height: 28px; padding: 0 6px; text-align: center; border: 1px solid var(--accent); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .pts-in { font-size: 16px; } }
 .pts-mid { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 54px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent-text); }
 .pts.is-blocked .pts-mid { color: var(--sub); }
 .pts.is-compact .pts-b { width: 32px; height: 32px; } .pts.is-compact .pts-mid { min-width: 44px; }

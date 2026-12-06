@@ -129,7 +129,7 @@ export async function mount(container, ctx) {
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back', 'data-tip': 'Back', on: { click: back } }, icon('arrow-left', { size: 22 })),
       fav,
       h('div', { class: 'pv-id' }, h('h1', { class: 'pv-title', text: linkTitle(l) }), h('p', { class: 'pv-url', text: l.url })),
-      h('div', { class: 'pv-head-actions' }, ...stepButtons(), fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
+      h('div', { class: 'pv-head-actions' }, ...stepButtons(), sideBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
     document.title = `${linkTitle(l)} | Linkivo`;
   }
 
@@ -142,11 +142,7 @@ export async function mount(container, ctx) {
     more.addEventListener('click', () => {
       const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 600px)').matches;   // Read later and Refresh are in the bar from this width
       const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', ...(wide ? ['Read later', 'Remove from read later'] : [])]);
-      const q = mlQuota(), s = shotQuota();
-      const svc = [
-        { label: mlEnabled() ? `Turn off Microlink (${q.left}/${q.limit} left)` : 'Turn on Microlink', icon: 'zap', onSelect: () => { prefs.set('meta.microlink', !mlEnabled()); /* v2.6.1: no toast, the screen already shows the result */ } },
-        { label: prefs.get('preview.thum', true) !== false ? `Turn off thum.io${s.limit === null ? '' : ` (${s.left}/${s.limit} left)`}` : 'Turn on thum.io', icon: 'monitor', onSelect: () => { prefs.set('preview.thum', prefs.get('preview.thum', true) === false); /* v2.6.1: no toast, the screen already shows the result */ } }
-      ];
+      // ! Removed in v2.6.8 (owner): the Microlink and thum.io lines left this menu. thum.io is a button in the Screenshot tab, Microlink a button in the Details tab.
       let items = linkMenuItems({ engine, link: link() }).filter((it) => !SHOWN.has(it.label));
       // v2.5.0 (owner review): the Random preview keeps what helps while you browse (block from Random, tags, read later, check, delete, and a way to the folder) and drops the
       // organising actions (pin, move, copy to a folder), which belong to the Library. The normal Preview keeps the full list.
@@ -164,14 +160,14 @@ export async function mount(container, ctx) {
           items.splice(at < 0 ? items.length : at, 0, { label: 'Show in its folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`) });
         }
       }
-      if (!wide) items.unshift({ label: 'Refresh data', icon: 'refresh', onSelect: () => load(true) }, { separator: true });
-      more._m = openMenu(more, tidy([...items, { separator: true }, ...svc]));
+      if (!wide) items.unshift({ label: 'Fetch details', icon: 'download', onSelect: () => load(true) }, { separator: true });   // v2.6.8 (owner): ONE name for this action everywhere
+      more._m = openMenu(more, tidy([...items]));
     });
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
     // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
     bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), stepper,
       b('copy', 'Copy link', (e) => copyText(l.url, e.currentTarget)),   // v2.6.3: the icon turns into a tick, no toast
-      b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('refresh', 'Refresh data', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
+      b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('download', 'Fetch details', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
   const tidy = (items) => items.filter((it, i, a) => !(it.separator && (i === 0 || i === a.length - 1 || a[i - 1].separator)));
@@ -182,6 +178,13 @@ export async function mount(container, ctx) {
   const sideWide = mq('(min-width: 1100px)');
   const relWanted = () => !emb && prefs.get('preview.related', true) !== false;
   const relTab = () => relWanted() && !sideWide.matches;
+  // v2.6.8 (owner): the hide / show button of the suggested column lives in the HEADER, next to Fullscreen (PC only). A hidden column is gone completely: no rail, nothing left behind.
+  const sideBtn = h('button', { type: 'button', class: 'btn-icon pv-side-toggle', on: { click: () => { prefs.set(K_SIDE, !(prefs.get(K_SIDE, true) !== false)); paintSide(); } } }, icon('panel', { size: 20 }));
+  const paintSideBtn = () => {
+    const open = prefs.get(K_SIDE, true) !== false, on = relWanted() && sideWide.matches;
+    sideBtn.hidden = !on; sideBtn.setAttribute('aria-pressed', String(open));
+    const t = open ? 'Hide suggested links' : 'Show suggested links'; sideBtn.setAttribute('aria-label', t); sideBtn.setAttribute('data-tip', t);
+  };
   const hasTab = (t) => (t === 'related' ? relTab() : avail().includes(t));
   function paintTabs() {
     const a = avail();
@@ -197,7 +200,7 @@ export async function mount(container, ctx) {
     if (user) { prefs.set(K_LAST, t); const use = { ...(prefs.get(K_USE, {}) || {}) }; use[t] = (use[t] || 0) + 1; prefs.set(K_USE, use); }
     tab = t; paintTabs();
     panelNode?.dispose?.();
-    const built = t === 'related' ? { el: h('div', { class: 'pv-tabbody pv-relbody' }, relatedBlock(engine, link())) } : buildPanel(t, { link: link(), meta, engine, refetch: () => load(true), fullscreen: () => full, onSafe: () => paintVeil() });
+    const built = t === 'related' ? { el: h('div', { class: 'pv-tabbody pv-relbody' }, relatedBlock(engine, link())) } : buildPanel(t, { link: link(), meta, engine, refetch: (o = {}) => load(!o.microlink, o), fullscreen: () => full, onSafe: () => paintVeil() });
     panelNode = built; panel.replaceChildren(built.el);
     panel.setAttribute('aria-label', TAB_LABELS[t]);
     root.dataset.tab = t;
@@ -233,20 +236,20 @@ export async function mount(container, ctx) {
   function paintSide() {
     const l = link(); if (!l) return;
     const showRel = relWanted();   // setting "Show related links"
-    side.hidden = !showRel; root.classList.toggle('no-side', !showRel); if (!showRel) return;
+    side.hidden = !showRel; root.classList.toggle('no-side', !showRel); paintSideBtn(); if (!showRel) return;
     // v2.6.2 (owner): the column can be hidden (a slim rail with the show button stays) and shown again; the choice is remembered on this device
     const open = prefs.get(K_SIDE, true) !== false;
     root.classList.toggle('side-collapsed', !open);
-    side.replaceChildren(relatedBlock(engine, l, { limit: 20, collapse: { open, onToggle: () => { prefs.set(K_SIDE, !(prefs.get(K_SIDE, true) !== false)); paintSide(); } } }));
+    side.replaceChildren(relatedBlock(engine, l, { limit: 20 }));   // v2.6.8: the toggle moved to the header (sideBtn)
   }
 
   // ---- metadata: opened from the cache, fetched once when the link was never looked up ------------------------------------------------------
-  async function load(force = false) {
-    if (!force && !needsFetch(link(), meta)) return;   // v2.5.7 (owner): a link that was looked up before is never fetched again on open; Details > Refresh details does it on request
-    const res = await ensureMeta(engine, lid, { force });
+  async function load(force = false, { microlink = false } = {}) {
+    if (!force && !microlink && !needsFetch(link(), meta)) return;   // v2.5.7 (owner): a link that was looked up before is never fetched again on open; Details > Refresh details does it on request
+    const res = await ensureMeta(engine, lid, { force, microlink });
     if (disposed) return;
     if (res.error) { toast(res.error, { type: 'error' }); panelNode?.update?.({ link: link(), meta, error: res.error }); return; }
-    if (res.cached && !force) return;               // nothing new arrived
+    if (res.cached && !force && !microlink) return;               // nothing new arrived
     meta = await engine.getLinkMeta(lid);
     /* v2.6.1: the refreshed details show on the page, no toast */
     paintHead(); paintTabs();

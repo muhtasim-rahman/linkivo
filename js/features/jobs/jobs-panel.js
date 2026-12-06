@@ -80,6 +80,11 @@ export function openJobsPanel({ queue, engine }) {
   let server = [], alive = true;
   const open = new Set();   // ids of the rows whose Details are shown (kept across redraws)
   const btn = (text, fn, cls = '') => h('button', { type: 'button', class: ['btn', 'btn-sm', cls], on: { click: fn } }, text);
+  /** v2.6.8 (owner): Stop shows its loading state the moment it is pressed (spinner, \"Stopping...\") and stays that way until the job has really stopped. */
+  const stopBtn = (j) => {
+    const b = h('button', { type: 'button', class: ['btn', 'btn-sm', j.stopping && 'is-loading'], disabled: !!j.stopping, on: { click: () => { b.disabled = true; b.classList.add('is-loading'); b.replaceChildren(icon('refresh', { size: 14 }), 'Stopping...'); queue.stop(j.id); } } }, ...(j.stopping ? [icon('refresh', { size: 14 }), 'Stopping...'] : ['Stop']));
+    return b;
+  };
   const bar = (j) => { const p = percent(j); return h('div', { class: 'jobs-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': p == null ? null : String(p), 'aria-label': `${label(j)} progress` }, h('i', { style: { width: `${p == null ? 100 : p}%` }, class: p == null && j.status === 'running' ? 'is-busy' : '' })); };
   const fail = (e) => (e && e.code === 'too_many_jobs' ? 'Four background jobs are already running. Try again later.' : e && e.code === 'locked' ? 'Unlock the app first.' : 'Background jobs are not available right now.');
 
@@ -97,17 +102,17 @@ export function openJobsPanel({ queue, engine }) {
 
   function localRow(j) {
     const acts = [];
-    if (j.status === 'running' || j.status === 'queued') acts.push(btn('Pause', () => queue.pause(j.id)), btn('Stop', () => queue.stop(j.id)));
-    if (j.status === 'paused') acts.push(btn('Resume', () => queue.resume(j.id), 'btn-primary'), btn('Stop', () => queue.stop(j.id)));
+    if (j.status === 'running' || j.status === 'queued') acts.push(j.stopping ? null : btn('Pause', () => queue.pause(j.id)), stopBtn(j));
+    if (j.status === 'paused') acts.push(btn('Resume', () => queue.resume(j.id), 'btn-primary'), stopBtn(j));
     if (j.status === 'failed' || j.status === 'stopped') acts.push(btn('Retry', () => queue.retry(j.id), 'btn-primary'), btn('Remove', () => queue.remove(j.id)));
     if (j.status === 'done') acts.push(btn('Remove', () => queue.remove(j.id)));
     // v2.6.2 (owner): the "Keep going in the background" button is gone: a job already runs in the background. (handOverToWorker below stays for the app-closed title fetching.)
     const pct = percent(j);
     const [tog, det] = more(j.id, () => details([['Type', NAMES[j.type] || j.type], ['Status', STATUS[j.status] || j.status], ['Started', j.createdAt ? dateTime(j.createdAt) : ''], ['Last change', j.updatedAt ? dateTime(j.updatedAt) : ''],
-      ['Progress', j.total ? `${j.done || 0} of ${j.total}` : ''], ['Could not be done', j.failed ? String(j.failed) : ''], ['Reason', j.error || ''], ['Where', 'On this device']]));
+      ['Progress', j.total ? `${j.done || 0} of ${j.total}` : ''], ['Left', j.total ? String(Math.max(0, j.total - (j.done || 0) - (j.failed || 0))) : ''], ['Could not be done', j.failed ? String(j.failed) : ''], ['Finished', FINAL.has(j.status) && j.updatedAt ? dateTime(j.updatedAt) : ''], ['Title', j.title || ''], [j.status === 'stopped' ? 'Note' : 'Reason', j.error || ''], ['Where', 'On this device']]));   // v2.6.8: more facts
     return rowOf(j, ICON[j.type] || 'clock', label(j), stText(j), jobStamp(j),
-      [ACTIVE.has(j.status) ? bar(j) : null, j.error ? h('p', { class: 'jobs-err', role: 'alert', text: j.status === 'failed' ? `${j.error} Retry continues from where it stopped.` : j.error }) : null,
-        h('div', { class: 'jobs-acts' }, acts, tog), det]);
+      [ACTIVE.has(j.status) ? bar(j) : null, j.status === 'stopped' ? h('p', { class: 'jobs-note', text: j.error || 'Stopped by user' }) : j.error ? h('p', { class: 'jobs-err', role: 'alert', text: j.status === 'failed' ? `${j.error} Retry continues from where it stopped.` : j.error }) : null,
+        h('div', { class: 'jobs-acts' }, acts.filter(Boolean), tog), det]);
   }
 
   /** A failed server job: queue the links that were not done as a new server job; when the server says no, run them on this device instead. */

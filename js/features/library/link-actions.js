@@ -15,6 +15,7 @@ import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
 import { logActivity } from '../../core/activity.js';
 import * as P from '../../engine/points.js';
+import { flagsOf as sensFlagsOf } from '../../core/sensitive-lists.js';   // v2.6.8: Blur / Unblur in the link menu
 import { openFolderPicker, openTextPrompt, openTagsSheet } from './pickers.js';
 import { createTagInput } from '../../ui/tag-input.js';   // v2.6.7
 import { safeHref } from './folder-style.js';
@@ -149,6 +150,7 @@ export const bulk = {
   },
   // v2.6.2 (owner): +20 / -20, the new number shows where the button is (stepper, Details), so a single link gives no toast and no "already at the limit" toast either (the button is disabled then)
   async like(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.like(l), (c) => `Points raised for ${plural(c, 'link')}.`); if (!n && ids.length > 1) toast(noChange(engine, ids, 'up')); return n; },
+  async setPoints(engine, ids, n) { return patchWithUndo(engine, ids, (l) => P.setTo(l, n), (c) => `Points set for ${plural(c, 'link')}.`); },   // v2.6.8 (owner): typed points, 1 to 1000
   async dislike(engine, ids) { const n = await patchWithUndo(engine, ids, (l) => P.dislike(l), (c) => `Points lowered for ${plural(c, 'link')}.`); if (!n && ids.length > 1) toast(noChange(engine, ids, 'down')); return n; },
   /** v2.6.5: `onTarget(fid)` (optional) tells the caller where the links went, so the folder page can close the selection and open that folder (owner item 10). */
   async move(engine, ids, { onTarget = null } = {}) {
@@ -185,8 +187,29 @@ export function pointsStepper(engine, id, { compact = false, link = null } = {})
   const num = h('span', { class: 'pts-n', 'aria-live': 'polite' });
   const minus = h('button', { type: 'button', class: 'pts-b', 'aria-label': 'Point down', 'data-tip': 'Point down (-20)' }, icon('minus', { size: 18 }));
   const plus = h('button', { type: 'button', class: 'pts-b', 'aria-label': 'Point up', 'data-tip': 'Point up (+20)' }, icon('plus', { size: 18 }));
-  const root = h('div', { class: ['pts', compact && 'is-compact'], role: 'group', 'aria-label': 'Points' }, minus, h('span', { class: 'pts-mid' }, icon('points', { size: 14 }), num), plus);
-  const paint = () => { const l = (engine.getLink && engine.getLink(id)) || link; if (!l) return; num.textContent = String(P.pointsOf(l)); minus.disabled = !P.canDislike(l); plus.disabled = !P.canLike(l); root.classList.toggle('is-blocked', !!l.bl); };
+  // v2.6.8 (owner): a tap on the number turns it into a small box: type 1 to 1000, Enter or tap away saves, Esc cancels
+  const numBtn = h('button', { type: 'button', class: 'pts-num', 'aria-label': 'Set points', 'data-tip': 'Type the points (1 to 1000)' }, icon('points', { size: 14 }), num);
+  const mid = h('span', { class: 'pts-mid' }, numBtn);
+  const root = h('div', { class: ['pts', compact && 'is-compact'], role: 'group', 'aria-label': 'Points' }, minus, mid, plus);
+  const editNumber = () => {
+    const l = (engine.getLink && engine.getLink(id)) || link; if (!l || l.bl) return;
+    const input = h('input', { class: 'pts-in', type: 'text', inputmode: 'numeric', maxlength: '4', autocomplete: 'off', 'aria-label': 'Points, 1 to 1000', value: String(P.pointsOf(l)) });
+    let closed = false;
+    const finish = async (save) => {
+      if (closed) return; closed = true;
+      const n = parseInt(input.value, 10);
+      mid.replaceChildren(numBtn);
+      if (save && Number.isFinite(n)) await bulk.setPoints(engine, [id], n);
+      paint();
+    };
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 4); });
+    input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+    mid.replaceChildren(input); input.focus(); input.select();
+  };
+  numBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); editNumber(); });
+  const paint = () => { const l = (engine.getLink && engine.getLink(id)) || link; if (!l) return; num.textContent = String(P.pointsOf(l)); minus.disabled = !P.canDislike(l); plus.disabled = !P.canLike(l); numBtn.disabled = !!l.bl; root.classList.toggle('is-blocked', !!l.bl); };
   const step = (fn) => async (e) => { e.preventDefault(); e.stopPropagation(); await fn(engine, [id]); paint(); };
   minus.addEventListener('click', step(bulk.dislike)); plus.addEventListener('click', step(bulk.like));
   paint();
@@ -204,18 +227,35 @@ export function linkMenuItems({ engine, link: l }) {
     { label: 'Points', node: h('div', { class: 'pop-row' }, h('span', { class: 'pop-row-l', text: 'Points' }), pointsStepper(engine, l.id, { link: l })) },
     { separator: true },
     { label: 'Edit link', icon: 'edit', onSelect: () => bulk.editLink(engine, ids) },
-    { label: l.tags ? 'Edit tags' : 'Add tags', icon: 'tag', onSelect: () => bulk.editTags(engine, ids) },
+    // ! Removed in v2.6.8 (owner): "Add tags" / "Edit tags" left this menu; Edit link already has the tags field.
     { label: 'Copy URL', icon: 'copy', tick: 'Copied', onSelect: () => copyText(l.url) },   // v2.6.3: no toast, the item shows a tick
+    // v2.6.8 (owner): Blur / Unblur right in the link menu (the same personal choice as Details > Sensitive content, kept in the account)
+    ...(ids.length === 1 ? [blurItem(engine, l)] : []),
     { separator: true },
     { label: l.pn ? 'Unpin' : 'Pin to top', icon: l.pn ? 'pin-off' : 'pin', onSelect: () => bulk.pin(engine, ids) },
-    { label: l.fv ? 'Remove from favourites' : 'Add to favourites', icon: 'heart', onSelect: () => bulk.favourite(engine, ids) },
-    { label: l.rl ? 'Remove from read later' : 'Read later', icon: l.rl ? 'clock-off' : 'clock', onSelect: () => bulk.readLater(engine, ids) },
+    { label: l.fv ? 'Remove from favourites' : 'Add to favourites', icon: l.fv ? 'heart-off' : 'heart', onSelect: () => bulk.favourite(engine, ids) },
+    { label: l.rl ? 'Remove from read later' : 'Read later', icon: l.rl ? 'clock-x' : 'clock', onSelect: () => bulk.readLater(engine, ids) },
     { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: l.bl ? 'unblock' : 'block', onSelect: () => bulk.block(engine, ids) },
-    { label: l.dd ? 'Check link again' : 'Check link', icon: 'refresh', onSelect: () => import('../check/check-sheet.js').then((m) => import('../../core/app-data.js').then((d) => m.runCheck({ engine, queue: d.getQueue(), router: null, ids }))) },   // v2.3.0
+    // v2.6.8 (owner): "Check link" is gone from this menu; Fetch details (the same action as the folder menu) replaces it
+    { label: 'Fetch details', icon: 'download', onSelect: () => import('./fetch-missing.js').then((m) => import('../../core/app-data.js').then((d) => m.runFetchDetails({ engine, queue: d.getQueue(), ids, title: 'Fetching details' }))) },
     { separator: true },
     { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids) },
     { label: 'Copy to folder', icon: 'copy', onSelect: () => bulk.copy(engine, ids) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, onSelect: () => bulk.remove(engine, ids) }
   ];
+}
+
+/** v2.6.8: the menu item for the person's own blur choice. It reads the lists lazily (this file is loaded early) and flips the choice: a blurred or listed link gets "Unblur" (Do not blur), any other "Blur". */
+function blurItem(engine, l) {
+  const blurred = sensFlagsOf(l) !== '';
+  return {
+    label: blurred ? 'Unblur' : 'Blur', icon: blurred ? 'eye' : 'eye-off',
+    onSelect: async () => {
+      const [lists, rep] = await Promise.all([import('../../core/sensitive-lists.js'), import('../../core/sensitive-reports.js')]);
+      const now = lists.flagsOf(l) !== '';
+      await rep.setOverride({ link: l, value: now ? 's' : 'b', adapter: engine.adapter || null, uid: engine.uid || '' });
+      lists.announceSensChange();
+    }
+  };
 }

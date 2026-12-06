@@ -17,6 +17,24 @@ export const RULES = Object.freeze({
   emailchange: { sameMs: 2 * 60 * 1000, perHour: 4 }   // v2.2.2: the link that confirms a new account email
 });
 const HOUR = 3600 * 1000;
+/** v2.6.8 (owner): the e-mail of Forgot password waits LONGER after every send: 5 min, 15 min, 1 h, 6 h, 1 day, then 3 days at most. A quiet time of twice the last wait
+ *  (at least 3 days) starts the steps again. One streak per kind and address (short hash); only time stamps and a count are kept. */
+export const GROW_STEPS = Object.freeze([5 * 60e3, 15 * 60e3, HOUR, 6 * HOUR, 24 * HOUR, 72 * HOUR]);
+const stepWait = (n) => GROW_STEPS[Math.min(Math.max(n, 1), GROW_STEPS.length) - 1];
+export function evaluateGrowing(streak, key, now) {
+  if (!streak || streak.k !== key || !(streak.n > 0)) return { ok: true };
+  const left = streak.t + stepWait(streak.n) - now;
+  return left > 0 ? { ok: false, waitMs: left, reason: 'growing' } : { ok: true };
+}
+export function nextStreak(streak, key, now) {
+  if (streak && streak.k === key && streak.n > 0) {
+    if (now - streak.t > Math.max(stepWait(streak.n) * 2, 72 * HOUR)) return { k: key, n: 1, t: now };
+    return { k: key, n: streak.n + 1, t: now };
+  }
+  return { k: key, n: 1, t: now };
+}
+const GROWS = new Set(['reset']);
+const readStreak = (kind) => { const v = prefs.get('auth.streak.' + kind, null); return v && typeof v === 'object' ? v : null; };
 
 /** Short non-reversible tag for an address (FNV-1a, 32 bit): enough to tell addresses apart, not to read them back. */
 export function hashKey(text) {
@@ -35,13 +53,23 @@ export function evaluate(history, key, now, rule) {
 }
 
 const read = (kind) => { const v = prefs.get('auth.sends.' + kind, []); return Array.isArray(v) ? v : []; };
-export const sendAllowed = (kind, key) => evaluate(read(kind), hashKey(key), Date.now(), RULES[kind]);
+export const sendAllowed = (kind, key) => {
+  const now = Date.now(), k = hashKey(key), base = evaluate(read(kind), k, now, RULES[kind]);
+  if (!GROWS.has(kind)) return base;
+  const grow = evaluateGrowing(readStreak(kind), k, now);
+  return !grow.ok && (base.ok || grow.waitMs > base.waitMs) ? grow : base;
+};
 export function recordSend(kind, key) {
   const now = Date.now();
   prefs.set('auth.sends.' + kind, [...read(kind).filter((e) => e && now - e.t < HOUR), { k: hashKey(key), t: now }]);
+  if (GROWS.has(kind)) prefs.set('auth.streak.' + kind, nextStreak(readStreak(kind), hashKey(key), now));
 }
 
 export function friendlyWait(ms) {
   const m = Math.ceil(ms / 60000);
-  return m <= 1 ? 'a minute' : `${m} minutes`;
+  if (m <= 1) return 'a minute';
+  if (m < 60) return `${m} minutes`;
+  const hr = Math.ceil(m / 60);
+  if (hr < 48) return hr === 1 ? 'an hour' : `${hr} hours`;
+  return `${Math.ceil(hr / 24)} days`;   // v2.6.8: waits can now be hours or days
 }

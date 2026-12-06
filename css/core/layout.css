@@ -31,3 +31,7 @@
 .page > *, .menu-list > *, .stack > *, .row-main, .pf-text, .page-head > * { min-width: 0; }
 .row-label, .row-desc, .pf-name, .pf-mail, .page-sub { overflow-wrap: anywhere; }
 img, video, canvas, iframe { max-width: 100%; }
+
+/* v2.6.8 (owner): the header of History and of the Recycle Bin stays fixed at the top while the list scrolls (like the folder page); its colour bleeds sideways so nothing shows beside it */
+.hs-head, .bin > .page-head { position: sticky; top: 0; z-index: 14; background: var(--bg); padding-top: var(--s2); margin-top: calc(var(--s2) * -1); isolation: isolate; }
+.hs-head::before, .bin > .page-head::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); pointer-events: none; }

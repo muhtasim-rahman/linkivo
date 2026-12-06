@@ -26,6 +26,7 @@ import { browserHistoryNote } from '../../ui/browser-history-note.js';   // v2.5
 import { openSheet } from '../../ui/sheet.js';
 import { swapContent } from '../../ui/motion.js';
 import { toast } from '../../ui/toast.js';
+import { confirmDialog } from '../../ui/confirm.js';   // v2.6.8
 import { getEngine } from '../../core/app-data.js';
 import { maskEmail } from '../../core/mask.js';
 import { dateTime, plural } from '../../core/format.js';
@@ -101,6 +102,8 @@ export async function openDeleteAccount() {
       sheet.setBusy?.(false);
     };
     const forgot = h('button', { type: 'button', class: 'link', text: 'Forgot password?', on: { click: async () => {
+      // v2.6.8 (owner): ask first; the e-mail also waits longer after every send (send-limit.js, up to 3 days)
+      if (!(await confirmDialog({ title: 'Send a reset link?', message: `A reset link goes to ${maskEmail(user.email)}. Then you can set a new password.`, confirmLabel: 'Send link', cancelLabel: 'Cancel' }))) return;
       const g = sendAllowed('reset', user.email); if (!g.ok) { err.textContent = `A link was sent recently. Try again in ${friendlyWait(g.waitMs)}.`; return; }
       try { await sendReset(user.email); toast(`Reset link sent to ${maskEmail(user.email)}.`); } catch (e) { err.textContent = friendlyAuthError(e) || ''; }
     } } });

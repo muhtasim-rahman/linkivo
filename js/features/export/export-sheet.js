@@ -70,7 +70,8 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
   const picked = new Set(allFolders.map((f) => f.id));
   if (!links.length && scope.type !== 'folders' && scope.type !== 'all') { toast('There are no links to export.'); return; }
   const all = [NATIVE, ...FORMATS];
-  let fmtId = all.some((f) => f.id === pref(LIB.exportFormat)) ? pref(LIB.exportFormat) : NATIVE_ID;
+  let fmtId = NATIVE_ID;   // v2.6.8 (owner): the popup ALWAYS opens on the Linkivo backup (it used to reopen on the last format; the choice is still remembered for the options but not for the start)
+  // ! old: let fmtId = all.some((f) => f.id === pref(LIB.exportFormat)) ? pref(LIB.exportFormat) : NATIVE_ID;
   const saved = () => pref(LIB.exportOpts) || {};
   let opts = {}, fileName = '';
   const cur = () => all.find((f) => f.id === fmtId);
@@ -87,7 +88,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
   const pass1 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Passphrase', placeholder: 'Passphrase (8 or more characters)' }), pass2 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Repeat passphrase', placeholder: 'Repeat passphrase' });
   const secretErr = h('p', { class: 'help is-error', role: 'alert', 'aria-live': 'polite' });
   const secretFields = h('div', { class: 'ex-secret-fields', hidden: true }, secretUser(), markSecret(pass1, { kind: 'new' }), markSecret(pass2, { kind: 'new' }),   // v2.6.7 (owner): a hidden username keeps the browser from offering to update the ACCOUNT password
-    secretErr, h('p', { class: 'help', text: 'The file is encrypted on this device. Linkivo cannot recover a lost passphrase, so keep it somewhere safe.' }));
+    secretErr, h('p', { class: 'help is-warn', role: 'note', text: 'The file is encrypted on this device. Linkivo cannot recover a lost passphrase, so remember it or keep it somewhere safe.' }));
   const secretBox = h('div', { class: 'ex-secret', hidden: true }, h('label', { class: 'ex-toggle' }, h('input', { type: 'checkbox', on: { change: (e) => { secret.on = e.target.checked; secretFields.hidden = !secret.on; secretErr.textContent = ''; if (secret.on) pass1.focus(); } } }), h('span', { text: 'Protect with a passphrase' })), secretFields);
   const wipeSecret = () => { pass1.value = ''; pass2.value = ''; };
   const folderBox = h('div', { class: 'ex-folders', role: 'group', 'aria-label': 'Folders to export', hidden: allFolders.length < 2 });

@@ -16,7 +16,7 @@
  */
 import { isPublicPath, openPublic } from './public-paths.js';
 import { resolveBack } from './back-logic.js';
-import { closeTopLayer, layerCount, resetLayers, handlePop } from './nav-stack.js';   // v2.3.1: handlePop lets Back close an open overlay first
+import { closeTopLayer, layerCount, resetLayers, handlePop, holdLayerBack } from './nav-stack.js';   // v2.3.1: handlePop lets Back close an open overlay first
 import { closeAllOverlays } from './overlay-registry.js';   // v2.5.2: the lock must close every popup
 import { createEmitter } from './events.js';
 import { pageMeta, applyPageMeta } from './page-meta.js';
@@ -112,7 +112,9 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
     if (c && c.unmount) { try { const r = c.unmount(); if (r && r.catch) r.catch((e) => log.warn('router', 'unmount failed', e)); } catch (e) { log.warn('router', 'unmount failed', e); } }
   }
 
-  async function go(raw, { from = null, force = false, depth = 0, pop = false, replace = false, initial = false } = {}) {
+  /** v2.6.8: every navigation holds the back entry of a closing menu or popup until it is finished (see nav-stack.js holdLayerBack). */
+  async function go(raw, opts = {}) { const release = holdLayerBack(); try { return await goInner(raw, opts); } finally { release(); } }
+  async function goInner(raw, { from = null, force = false, depth = 0, pop = false, replace = false, initial = false } = {}) {
     const url = new URL(raw, location.origin);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     log.info('route', `open ${path}`);   // v2.6.4: the page path only (never the query or hash)
@@ -142,7 +144,11 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
     resetLayers(); // overlays belong to the page that is leaving
     container.replaceChildren();
     resetScroll();
-    container.classList.add('is-entering'); clearTimeout(enterTimer); enterTimer = setTimeout(() => container.classList.remove('is-entering'), 420);   // v2.4.2: see layout.css
+    // v2.6.8 (owner: refresh, unlock and Back from a preview made the header and the filters appear again like a new page): a page that is built AGAIN (same address, refresh, unlock, Back)
+    // does not fade and rise in; it just appears where it was (css/core/motion.css .is-still). A genuinely new page keeps its entrance.
+    const still = force || pop || (current && current.path === path && current.search === url.search);
+    container.classList.toggle('is-still', !!still);
+    if (!still) { container.classList.add('is-entering'); clearTimeout(enterTimer); enterTimer = setTimeout(() => container.classList.remove('is-entering'), 420); }   // v2.4.2: see layout.css
     applyPageMeta(pageMeta(route, params));
     // v2.2.4 (owner): NATIVE history. A new page is a new history entry (pushState), so the browser's own Back and Forward buttons behave as in any website.
     //   Replace only for the first page, a reload of the same page, or when the browser itself moved (pop).
@@ -208,8 +214,9 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
       const c = current;
       if (!c || c.route.refresh !== true) return 'unsupported';
             try {
-        if (c.mod && typeof c.mod.refresh === 'function') await c.mod.refresh({ params: c.params, query: Object.fromEntries(new URLSearchParams(c.search)), path: c.path, from: c.from, router });
-        await reevaluateKeeping({ keepScroll: true });   // v2.5.3 (owner): the page is built again from the current data, exactly like a reload of this page (a page that only re-read some of its data kept stale parts)
+        let inPlace = false;
+        if (c.mod && typeof c.mod.refresh === 'function') inPlace = (await c.mod.refresh({ params: c.params, query: Object.fromEntries(new URLSearchParams(c.search)), path: c.path, from: c.from, router })) === true;   // v2.6.8: `true` = the page refreshed itself in place (header and filters stay untouched)
+        if (!inPlace) await reevaluateKeeping({ keepScroll: true });   // v2.5.3 (owner): the page is built again from the current data, exactly like a reload of this page (a page that only re-read some of its data kept stale parts)
         return 'refreshed';
       } catch (e) { log.warn('router', 'refresh failed', e); return 'error'; }
     },

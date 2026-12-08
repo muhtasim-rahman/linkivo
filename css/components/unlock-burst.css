@@ -16,3 +16,9 @@
 .ub.is-inline { position: absolute; inset: -40px; z-index: 1; }
 .ub.is-inline .ub-svg { width: 64px; height: 64px; }
 .ub.is-inline .ub-ring { width: 64px; height: 64px; }
+
+/* v2.6.9 (owner): the padlock plays inside the toast: a 28px slot at the start of the toast, the rings stay inside the toast (clipped by it) */
+.toast.has-lead { overflow: hidden; }
+.ub-lead { flex: none; width: 28px; height: 28px; margin-inline: 2px 4px; }
+.ub-lead .ub.is-inline { inset: -18px; }
+.ub-lead .ub.is-inline .ub-svg, .ub-lead .ub.is-inline .ub-ring { width: 30px; height: 30px; }

@@ -1,7 +1,9 @@
 /**
  * Linkivo — js/ui/skeleton.js  (v2.1.0)
  * Purpose: loading placeholders. Skeleton rows for lists, three loading dots for short waits.
- * API: skeletonList(rows=5) -> Element    loadingDots() -> Element
+ * v2.6.9 (owner: skeleton loading wherever a list loads, minimal but exact): skeletonRows(kind, n) draws placeholders with the SAME size as the real rows, so nothing jumps when the data arrives.
+ *   kinds: 'link' (68px row, picture + two lines), 'card' (grid card), 'folder' (folder tile), 'bin' (56px row), 'group' (a heading and rows, e.g. History or duplicate groups).
+ * API: skeletonList(rows=5) -> Element    skeletonRows(kind='link', n=6) -> Element    loadingDots() -> Element
  */
 import { h } from '../core/dom.js';
 
@@ -14,3 +16,16 @@ export function skeletonList(rows = 5) {
 }
 
 export const loadingDots = () => h('span', { class: 'dots', role: 'status', 'aria-label': 'Loading' }, h('i'), h('i'), h('i'));
+
+const bar = (w, height = 12) => h('div', { class: 'skel', style: { width: `${w}%`, height: `${height}px` } });
+/** v2.6.9: exact-size placeholders. Decorative: hidden from screen readers except one "Loading" label on the wrapper. */
+export function skeletonRows(kind = 'link', n = 6) {
+  const W = [74, 58, 82, 66, 70, 52, 78];
+  const wrap = (cls, kids) => h('div', { class: `sk ${cls}`, 'aria-busy': 'true', 'aria-label': 'Loading', role: 'status' }, kids);
+  const each = (fn) => Array.from({ length: n }, (_, i) => fn(i));
+  if (kind === 'card') return wrap('sk-grid', each((i) => h('div', { class: 'sk-card' }, h('div', { class: 'skel sk-cover' }), bar(W[i % 7], 13), bar(46, 11))));
+  if (kind === 'folder') return wrap('sk-grid is-folder', each(() => h('div', { class: 'sk-folder' }, h('div', { class: 'skel sk-fback' }), h('div', { class: 'sk-ftext' }, bar(60, 13), bar(34, 10)))));
+  if (kind === 'bin') return wrap('sk-rows', each((i) => h('div', { class: 'sk-row is-bin' }, h('div', { class: 'skel sk-tile' }), h('div', { class: 'sk-lines' }, bar(W[i % 7], 13), bar(40, 10)))));
+  if (kind === 'group') return wrap('sk-rows', [bar(22, 12), ...each((i) => h('div', { class: 'sk-row' }, h('div', { class: 'skel sk-thumb' }), h('div', { class: 'sk-lines' }, bar(W[i % 7], 13), bar(38, 10))))]);
+  return wrap('sk-rows', each((i) => h('div', { class: 'sk-row' }, h('div', { class: 'skel sk-thumb' }), h('div', { class: 'sk-lines' }, bar(W[i % 7], 13), bar(38, 10)))));
+}

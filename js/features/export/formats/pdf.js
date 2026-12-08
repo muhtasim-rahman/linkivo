@@ -69,7 +69,7 @@ export async function layoutPdf(items, o = {}, ctx = {}) {
 }
 
 export default {
-  id: 'pdf', label: 'PDF', icon: 'file', desc: 'A document with clickable links.', ext: 'pdf', mime: 'application/pdf',
+  id: 'pdf', summaryOnly: true, label: 'PDF', icon: 'file', desc: 'A document with clickable links.', ext: 'pdf', mime: 'application/pdf',
   options: [
     { id: 'pageSize', group: 'layout', type: 'seg', label: 'Page', choices: [{ value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }], default: 'a4' },
     { id: 'pageNumbers', group: 'layout', type: 'switch', label: 'Page numbers', default: true },

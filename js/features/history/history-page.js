@@ -36,6 +36,13 @@ import { plural } from '../../core/format.js';
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / Esc / reload ask before a selection is dropped
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
 import { registerShortcuts } from '../../core/shortcuts.js';
+import { reconcileList, resetKeyed } from '../../ui/keyed.js';   // v2.6.9: a change patches the day groups that changed
+import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9
+import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade under the fixed header while stuck
+import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7)
+import { rectsTouch } from '../../ui/drag-select.js';
+import { softIn } from '../../ui/motion.js';   // v2.6.9
+import { log } from '../../core/logger.js';
 
 const PAGE = 100;   // v2.4.3 (owner): 100 at a time, the next 100 load while scrolling (was 150 with a button)
 const SRC = { preview: { label: 'Preview', icon: 'eye' }, click: { label: 'Opened site', icon: 'external' }, random: { label: 'Random', icon: 'random' } };
@@ -64,7 +71,7 @@ export async function mount(container, ctx) {
   await loadCss('/css/pages/history.css');
   if (!engine || !hist) { container.appendChild(h('div', { class: 'page' }, emptyState({ art: 'lost', title: 'History is not ready', text: 'Wait a moment and try again, or reload the app.', actions: [{ label: 'Open profile', href: '/profile', primary: true }] }))); return () => {}; }
 
-  const st = { q: '', src: 'all', shown: PAGE, selecting: false, selected: new Set() };
+  const st = { q: '', src: 'all', shown: PAGE, selecting: false, selected: new Set(), loading: true, failed: false, fSig: null };   // v2.6.9: loading = the first read of the list is still running (skeleton); failed = it could not be read (placeholder with Reload)
   const pager = createPager({ scroller: document.getElementById('page-root'), noun: 'entries', onGrow: () => paint() });
   const list = h('div', { class: 'hs-list' });
   const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'item', back: () => { if (typeof history !== 'undefined') history.back(); } });   // v2.6.5 (owner items 11, 49); v2.6.7: Back asks, then goes back
@@ -94,6 +101,7 @@ export async function mount(container, ctx) {
   const whereText = () => (hist.where() === 'account' ? 'in your account' : 'on this device');
 
   function paintFilter() {
+    if (st.fSig === st.src) return; st.fSig = st.src;   // v2.6.9: the filter row is rebuilt only when the choice changed
     filter.replaceChildren(...FILTERS.map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.src === v), text: l, on: { click: () => { st.src = v; pager.reset(); paint(); } } })));
   }
   function menuFor(e, anchor) {
@@ -113,7 +121,7 @@ export async function mount(container, ctx) {
     const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host), fl: flagsOf({ ...(l || {}), url: e.url, host: e.host, title: e.title || (l && l.title) || '' }) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
     const more = h('button', { type: 'button', class: 'btn-icon hs-more', 'aria-label': `Options for ${e.title || e.host || 'entry'}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
     more.addEventListener('click', (ev) => { ev.stopPropagation(); more._m = menuFor(e, more); });
-    const main = h(live ? 'a' : 'div', { class: 'hs-main', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null, 'data-tip': e.url || null },
+    const main = h(live ? 'a' : 'div', { class: 'hs-main', draggable: 'false', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null, 'data-tip': e.url || null },
       tile,
       h('span', { class: 'hs-tx' }, h('span', { class: 'hs-t', text: e.title || e.host || e.url }),
         h('span', { class: 'hs-u' }, h('span', { class: 'hs-host', text: e.host || e.url }), h('span', { class: 'hs-dot', 'aria-hidden': 'true', text: '\u00b7' }), h('time', { class: 'hs-time', text: timeOf(e.ts), datetime: new Date(e.ts).toISOString() }), live ? null : h('em', { class: 'hs-gone', text: 'removed' }))),
@@ -151,24 +159,46 @@ export async function mount(container, ctx) {
     if (!(await confirmDialog({ title: 'Clear all history?', message: h('div', null, h('p', { text: `Every entry ${whereText()} is removed. Your links and folders are not touched.` }), browserHistoryNote()), confirmLabel: 'Clear history', danger: true }))) return;
     try { await hist.clear(); toast('History cleared.'); } catch { toast('Could not clear history. Try again.', { type: 'error' }); }
   }
+  /** v2.6.9 (owner): a failure while the list is built shows a placeholder with Reload in the list area; the header, the search and the filter stay. */
+  const showStatic = (node) => { resetKeyed(list); list.classList.remove('is-keyed'); list.replaceChildren(node); };
   function paint() {
+    try { paintCore(); } catch (e) {
+      log.warn('history', 'list failed', String(e && e.message || e));
+      showStatic(emptyState({ art: 'lost', title: 'The history could not load', text: 'Something went wrong while reading it.', actions: [{ label: 'Reload', primary: true, onClick: () => reloadList() }] }));
+    }
+  }
+  function paintCore() {
+    if (st.failed) { showStatic(emptyState({ art: 'lost', title: 'The history could not load', text: 'It could not be read. Check the connection, then reload.', actions: [{ label: 'Reload', primary: true, onClick: () => reloadList() }] })); return; }
     const all = rows(), shown = all.slice(0, pager.limit());
     pager.setTotal(all.length);
     paintFilter(); paintBar();
     const keep = keepMs(prefs.get('history.keep', '7d'), isAdminView());
     paintClear();
     info.textContent = keep === 0 ? 'History is off. Nothing is being recorded.' : `${all.length ? plural(all.length, 'entry', 'entries') : 'No entries'} \u00b7 ${keepText()} \u00b7 ${whereText()}`;
+    if (!all.length && st.loading) { showStatic(skeletonRows('group', 6)); return; }   // v2.6.9: the first read is still running
     if (!all.length) {
-      list.replaceChildren(emptyState({ art: 'search', title: st.q || st.src !== 'all' ? 'Nothing matches' : keep === 0 ? 'History is off' : 'No history yet',
+      showStatic(emptyState({ art: 'search', title: st.q || st.src !== 'all' ? 'Nothing matches' : keep === 0 ? 'History is off' : 'No history yet',
         text: st.q || st.src !== 'all' ? 'Try another word or show every kind of entry.' : keep === 0 ? 'Choose how long to keep history and links you open will be listed here.' : 'Links you open from a folder, the preview or Random Discover show up here, newest first.',
         actions: [st.q || st.src !== 'all' ? { label: 'Clear search', onClick: () => { st.q = ''; st.src = 'all'; search.value = ''; paint(); } } : { label: 'History settings', href: '/settings/history', primary: true }] }));
       return;
     }
     const groups = groupByDay(shown);
-    const nodes = groups.map((g) => h('section', { class: 'hs-group' }, h('h2', { class: 'hs-day' }, h('span', { text: g.label }), h('span', { class: 'hs-day-n', text: String(g.rows.length) })), h('ul', { class: 'hs-ul' }, g.rows.map(item))));
-    nodes.push(pager.el);   // v2.4.3: the pager footer ("Showing 100 of 840", auto loads the next 100)
-    list.replaceChildren(...nodes);
+    if (!list.classList.contains('is-keyed')) { resetKeyed(list); list.replaceChildren(); list.classList.add('is-keyed'); }
+    // v2.6.9 (owner: "an action loads everything again"): a day group is rebuilt only when one of its entries changed; the others stay exactly as they are
+    reconcileList(list, groups, {
+      key: (g) => g.label,
+      sig: (g) => g.rows.map((e) => `${e.id}:${e.title || ''}:${e.ts}:${engine.getLink(e.lid)?.del ? 1 : 0}`).join('|'),
+      build: (g) => h('section', { class: 'hs-group' }, h('h2', { class: 'hs-day' }, h('span', { text: g.label }), h('span', { class: 'hs-day-n', text: String(g.rows.length) })), h('ul', { class: 'hs-ul' }, g.rows.map(item)))
+    });
+    list.appendChild(pager.el);   // v2.4.3: the pager footer ("Showing 100 of 840", auto loads the next 100), always last
   }
+  /** v2.6.9: Reload of the placeholder and the pull-to-refresh both read the list again; the page frame is never rebuilt. */
+  async function reloadList() {
+    st.loading = true; st.failed = false; paint();
+    try { await hist.load(); await hist.prune(); } catch (e) { log.warn('history', 'reload failed', String(e && e.message || e)); st.failed = true; }
+    st.loading = false; paint(); softIn(list, { from: 0.3, ms: 260 });
+  }
+  inPlace = reloadList;
 
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; pager.reset(); paint(); }, 120); });
   selBtn.addEventListener('click', () => setSelecting(!st.selecting));
@@ -178,7 +208,19 @@ export async function mount(container, ctx) {
   // v2.6.5 (owner): a long press on a row selects it (touch only, like the folder page); Esc closes the selection after a question
   const stopHold = attachLongPress(list, { selector: '.hs-item', onPress: (li) => { if (!st.selecting) setSelecting(true); st.selected.add(li.dataset.id); patchSelection(); paintBar(); } });
   const offKeys = registerShortcuts([{ keys: 'escape', desc: 'Close the selection (asks first when items are selected)', run: () => { if (st.selecting) guard.ask(); } }]);
-  hist.load().then(() => hist.prune()).catch(() => {});   // reads the chosen store again (the account list may have grown on another device) and applies the keep time
-  paint();
-  return () => { guard.stop(); stopHold(); offKeys(); off(); removeDock(); clearTimeout(t); pager.destroy(); };
+  const stopSticky = watchSticky(container.querySelector('.hs-head'), document.getElementById('page-root') || document.scrollingElement);   // v2.6.9
+  // v2.6.9 (owner item 7): PC drag-rectangle select over the day groups (the rows are real elements here, so the hit test reads their boxes)
+  let dsBase = new Set(), dsWas = false;
+  const stopDrag = attachDragSelect({ area: list, host: () => list, scroller: document.getElementById('page-root') || document.scrollingElement, canStart: () => !!list.querySelector('.hs-item'),
+    hitTest: (r) => [...list.querySelectorAll('.hs-item')].filter((li) => { const b = li.getBoundingClientRect(); return rectsTouch(r, { left: b.left, top: b.top, right: b.right, bottom: b.bottom }); }).map((li) => li.dataset.id),
+    onStart: () => { dsWas = st.selecting; dsBase = new Set(st.selected); if (!st.selecting) setSelecting(true); },
+    onUpdate: (ids, { additive }) => { st.selected = additive ? new Set([...dsBase, ...ids]) : new Set(ids); patchSelection(); paintBar(); },
+    onEnd: ({ cancelled }) => { if (cancelled) st.selected = new Set(dsBase); if (!dsWas && !st.selected.size) setSelecting(false); else { patchSelection(); paintBar(); } } });
+  paint();   // the first paint shows the skeleton while the list is read
+  hist.load().then(() => hist.prune()).catch((e) => { log.warn('history', 'load failed', String(e && e.message || e)); st.failed = true; }).finally(() => { st.loading = false; paint(); });   // reads the chosen store again (the account list may have grown on another device) and applies the keep time
+  return () => { inPlace = null; stopSticky(); stopDrag(); guard.stop(); stopHold(); offKeys(); off(); removeDock(); clearTimeout(t); pager.destroy(); };
 }
+
+let inPlace = null;   // v2.6.9: set by the mounted page
+/** v2.6.9 (owner): refresh reads the list again and repaints the LIST only (header, search and filter stay); true = done in place (core/router.js refreshCurrent). */
+export async function refresh() { try { if (!inPlace) return false; await inPlace(); return true; } catch { return false; } }

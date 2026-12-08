@@ -25,6 +25,11 @@ import { logActivity } from '../../core/activity.js';
 import { folderTile, linkTitle, faviconUrl } from './folder-style.js';
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / header back / Esc / reload ask before a selection is dropped
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
+import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9
+import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade under the fixed header while stuck
+import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7)
+import { softIn } from '../../ui/motion.js';   // v2.6.9
+import { log } from '../../core/logger.js';
 
 const DAY = 86400000, KEEP_DAYS = 15;
 export const daysLeft = (del, now = Date.now()) => Math.max(0, KEEP_DAYS - Math.floor((now - del) / DAY));
@@ -112,7 +117,15 @@ export async function mount(container, ctx) {
       actions: [{ icon: 'restore', label: 'Restore', onClick: restore }, { icon: 'trash', label: 'Delete forever', danger: true, onClick: () => purge(false) }]
     }));
   }
+  /** v2.6.9 (owner): a failure while the list is built shows a placeholder with Reload in the list area; the header, the search and the filters stay. */
   function update() {
+    try { updateCore(); } catch (e) {
+      log.warn('bin', 'list failed', String(e && e.message || e));
+      try { vl?.destroy(); } catch { /* ignore */ } vl = null;
+      body.replaceChildren(emptyState({ art: 'lost', title: 'The Recycle Bin could not load', text: 'Something went wrong while showing it.', actions: [{ label: 'Reload', primary: true, onClick: () => update() }] }));
+    }
+  }
+  function updateCore() {
     const all = binItems(engine), q = st.q.trim().toLowerCase(), shown = all.filter((r) => !q || r.name.toLowerCase().includes(q) || (r.rec.url || '').toLowerCase().includes(q));
     sub.textContent = all.length ? `${plural(all.length, 'item')}. Items are deleted forever after ${KEEP_DAYS} days.` : `Deleted folders and links stay here for ${KEEP_DAYS} days.`; emptyBtn.hidden = !all.length;
     const rows = []; let last = '';
@@ -121,8 +134,9 @@ export async function mount(container, ctx) {
     pager.setTotal(rows.length);
     st.rows = rows; for (const id of [...st.sel]) if (!shown.some((r) => r.id === id)) st.sel.delete(id);
     paintBar();
+    if (!all.length && engine.status && engine.status().state === 'syncing') { vl?.destroy(); vl = null; body.replaceChildren(skeletonRows('bin', 5)); return; }   // v2.6.9: the account is still loading
     if (!shown.length) { vl?.destroy(); vl = null; body.replaceChildren(emptyState({ art: 'library', title: all.length ? 'Nothing matches' : 'The Recycle Bin is empty', text: all.length ? 'Try another word.' : 'Deleted folders and links wait here, so a mistake is never final.' })); return; }
-    if (!vl) { body.replaceChildren(); vl = createVirtualList({ scroller, rowHeight: 56, render: row }); vl.el.setAttribute('role', 'list'); body.appendChild(vl.el); body.appendChild(pager.el); }
+    if (!vl) { body.replaceChildren(); vl = createVirtualList({ scroller, rowHeight: 56, render: row, same: (a, b) => (a.head ? a.head === b.head : a.rec === b.rec && a.n === b.n && a.del === b.del) }); vl.el.setAttribute('role', 'list'); body.appendChild(vl.el); body.appendChild(pager.el); }   // v2.6.9: `same` = binItems() builds new objects every time; the SAME record is the same row (no rebuild)
     vl.setItems(rows.slice(0, pager.limit()));
   }
   // ---- keyboard (v2.2.1) ----
@@ -139,7 +153,20 @@ export async function mount(container, ctx) {
   const offKeys = registerShortcuts(keys);
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; st.q = ''; search.blur(); update(); } });
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; update(); }, 120); });
-  let raf = 0; const off = engine.subscribe((e) => { if (e.type === 'change') { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
+  let raf = 0; const off = engine.subscribe((e) => { if (e.type === 'change' || (e.type === 'sync' && !vl)) { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
+  const stopSticky = watchSticky(page.querySelector('.page-head'), scroller);   // v2.6.9
+  // v2.6.9 (owner item 7): PC drag-rectangle select (day headings are skipped, only deleted links and folders can be picked)
+  let dsBase = new Set();
+  const stopDrag = attachDragSelect({ area: body, host: () => vl && vl.el, scroller, canStart: () => !!vl && st.rows.some((r) => r.kind),
+    hitTest: (r) => (vl ? vl.hitClient(r) : []).map((i) => st.rows[i]).filter((x) => x && x.kind).map((x) => x.id),
+    onStart: () => { dsBase = new Set(st.sel); },
+    onUpdate: (ids, { additive }) => { st.sel = additive ? new Set([...dsBase, ...ids]) : new Set(ids); paintBar(); patchSel(); },
+    onEnd: ({ cancelled }) => { if (cancelled) st.sel = new Set(dsBase); paintBar(); patchSel(); } });
   update();
-  return () => { guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
+  inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9: refresh repaints the list only
+  return () => { inPlace = null; stopSticky(); stopDrag(); guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
 }
+
+let inPlace = null;   // v2.6.9: set by the mounted page
+/** v2.6.9 (owner): refresh repaints only the list (header and search stay); true = done in place (core/router.js refreshCurrent). */
+export async function refresh() { try { return inPlace ? inPlace() : false; } catch { return false; } }

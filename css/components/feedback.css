@@ -81,13 +81,13 @@ html[data-pv] .task-chip { display: none; }
 .ptr.is-leaving { opacity: 0; }
 .ptr-ring { position: absolute; inset: 4px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 360deg), color-mix(in srgb, var(--accent) 16%, transparent) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); transition: scale var(--t-micro) var(--ease); }
 .ptr.is-ready .ptr-ring { scale: 1.12; }
-/* v2.5.6 (owner): the second, outer ring: the 3.5 second hold countdown (pull all the way and keep holding; letting go at the end reloads the app). --h 0 to 1 fills it; the colour is the
-   caution tone so it reads as a different, deliberate gesture. It only exists while the countdown runs. */
+/* v2.5.6 / v2.6.9 (owner): the second, outer ring: the RELOAD stage (keep pulling past the refresh height; --h 0 to 1 fills it, letting go when it is full reloads the app). The colour is the
+   caution tone so it reads as a different, deliberate gesture. It only shows past the refresh height. */
 .ptr-hold { position: absolute; inset: -7px; border-radius: 50%; opacity: 0; scale: 0.8; pointer-events: none; transition: opacity var(--t-micro) var(--ease), scale var(--t-micro) var(--ease);
   background: conic-gradient(var(--caution, var(--accent)) calc(var(--h, 0) * 360deg), color-mix(in srgb, var(--caution, var(--accent)) 18%, transparent) 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
 .ptr.is-holding .ptr-hold { opacity: 1; scale: 1; }
-/* v2.5.7 (owner): one muted line under the indicator while the hold counts (js/ui/pull-refresh.js holdHint) */
+/* v2.5.7 / v2.6.9 (owner): one muted line under the indicator: what a release does (js/ui/pull-refresh.js stageHint) */
 .ptr-hint { position: absolute; top: calc(100% + 12px); left: 50%; translate: -50% 0; max-width: calc(100vw - 24px); padding: 3px 10px; border-radius: 999px; background: var(--surface); color: var(--sub); font: 500 12px / 1.3 var(--font-brand); white-space: nowrap; opacity: 0; transition: opacity var(--t-micro) var(--ease); box-shadow: 0 0 0 1px var(--line); }
 .ptr.is-holding .ptr-hint { opacity: 1; }
 .ptr.is-holdready .ptr-hold { scale: 1.08; }
@@ -138,3 +138,21 @@ html[data-pv] .task-chip { display: none; }
 /* v2.6.8 (owner): the job chip (progress ring) slides down and up WITH the bottom bar (it follows --dock-b, the same value the toasts and the docks use) */
 .task-chip { transition: bottom var(--t-large, 320ms) var(--ease), opacity var(--t-std, 200ms) var(--ease), transform var(--t-std, 200ms) var(--ease); }
 @media (min-width: 900px) { .task-chip { bottom: 24px; } }
+
+/* v2.6.9 (owner): exact-size skeletons (js/ui/skeleton.js skeletonRows): the same heights as the real rows and cards, so nothing jumps when the data arrives */
+.sk-rows { display: grid; gap: 0; }
+.sk-row { display: flex; align-items: center; gap: var(--s3); height: 68px; border-bottom: 1px solid var(--line); padding-inline: var(--s1); }
+.sk-row.is-bin { height: 56px; }
+.sk-thumb { flex: none; width: 64px; height: 44px; border-radius: 8px; }
+.sk-tile { flex: none; width: 32px; height: 32px; border-radius: 9px; }
+.sk-lines { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.sk-card { display: grid; gap: 9px; align-content: start; height: 200px; padding: 0 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); overflow: hidden; }
+.sk-card > .skel:not(.sk-cover) { margin-inline: var(--s3); }
+.sk-cover { height: 104px; border-radius: 0; }
+.sk-grid.is-folder { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.sk-folder { position: relative; height: 104px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.sk-fback { position: absolute; inset: 0 0 auto 0; height: 22px; border-radius: 0; }
+.sk-ftext { position: absolute; inset: 40px var(--s3) auto; display: grid; gap: 8px; }
+@media (max-width: 479px) { .sk-grid { grid-template-columns: 1fr; } .sk-grid.is-folder { grid-template-columns: repeat(2, 1fr); } }
+/* v2.6.9 (owner): a fixed header gets a soft fade below it, only while it is stuck (the page is scrolled): js/ui/sticky-fade.js toggles .is-stuck */

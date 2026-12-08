@@ -88,7 +88,7 @@ html[data-rnd] .rnd-head { display: none; }
 @media (hover: hover) { .rnd-ab:hover { background: var(--accent-soft); } }
 /* the Random button (primary colour) with Filters and Random options: one group at the bottom right of the preview area, above the action bar */
 .rnd-fab { position: absolute; right: var(--s3); bottom: var(--s3); z-index: 6; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); }
-.rnd-fab-go { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font: 650 var(--fs-md) var(--font-brand); cursor: pointer; }
+.rnd-fab-go { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--accent-strong); color: var(--accent-fg); font: 650 var(--fs-md) var(--font-brand); cursor: pointer; }
 .rnd-fab-b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); cursor: pointer; }
 .rnd-fab-sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
 @media (hover: hover) { .rnd-fab-go:hover { filter: brightness(1.08); } .rnd-fab-b:hover { background: var(--surface-2); } }
@@ -203,3 +203,7 @@ html[data-rnd] .rnd-head { display: none; }
 /* v2.6.3: the countdown part of the bottom strip is one persistent element (random-page.js autoUi); which parts show depends on its state */
 .rnd-s-auto[data-state='off'] .rnd-s-time, .rnd-s-auto[data-state='off'] .rnd-ab-stop { display: none; }
 .rnd-s-auto[data-state='run'] .rnd-s-off, .rnd-s-auto[data-state='paused'] .rnd-s-off { display: none; }
+
+/* ================= v2.6.9 (owner round) ================= */
+/* Phone Random page: a small gap (6px) between the bottom strip and the bottom bar, also while the page scrolls */
+@media (max-width: 899px) { html[data-rnd] .rnd { padding-bottom: 6px; } }

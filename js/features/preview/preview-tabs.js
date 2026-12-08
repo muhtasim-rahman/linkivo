@@ -14,7 +14,7 @@ import { prefs } from '../../core/local-prefs.js';
 import { icon } from '../../ui/icons.js';
 import { safeHref } from '../library/folder-style.js';
 import { bulk } from '../library/link-actions.js';
-import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog } from './preview-model.js';
+import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, shotSpec, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
@@ -63,29 +63,32 @@ function imageTab(src, alt, extra = null, fl = '') {
   status.appendChild(img);
   return status;
 }
-const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(meta.image, link.title || 'Page image', null, link.fl)) });
+const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(photoSource(link, meta), link.title || 'Page image', null, link.fl)) });   // v2.6.9: a picture file shows itself
 function shotTab({ link, meta, engine }) {
-  const body = h('div', { class: 'pv-tabbody' });
+  const body = h('div', { class: 'pv-tabbody pv-shotbody' });   // v2.6.9: fills the tab like the others
   // v2.6.8 (owner): the tab starts with the FREE screenshot that has no limit (WordPress mShots) at once. Under it are two buttons that take another one: a free one, and thum.io (primary colour,
   // with its daily allowance). thum.io never starts by itself and has no switch in Settings. A screenshot made with thum.io is saved with the link details (linkMeta.shot) and shows next time.
   const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };
+  const spec = shotSpec(typeof window !== 'undefined' ? window.innerWidth : 1280, typeof window !== 'undefined' ? window.innerHeight : 800);   // v2.6.9 (owner): the picture follows this screen (phone / tablet / desktop / large)
   const hint = h('p', { class: 'pv-hint' }), box = h('div', { class: 'pv-shotbox' });
   const thumBtn = h('button', { type: 'button', class: 'btn btn-sm btn-primary pv-thumshot' });
   const paintBtn = () => {
     const q = shotQuota(), ok = canUseThum();
     thumBtn.disabled = !ok;
-    thumBtn.replaceChildren(icon('monitor', { size: 16 }), q.limit === null ? 'Screenshot with thum.io' : ok ? `Screenshot with thum.io (${q.left}/${q.limit} left today)` : 'thum.io limit reached for today');
+    // v2.6.9 (owner): the allowance is IN the button (admins: no limit). One short label so the row stays small.
+    thumBtn.replaceChildren(icon('monitor', { size: 16 }), h('span', { text: q.limit === null ? 'thum.io screenshot (no limit)' : ok ? `thum.io screenshot (${q.left}/${q.limit} left)` : 'thum.io limit reached today' }));
   };
   const place = (src, text, fallback = false) => {
     hint.textContent = text;
-    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl);
-    if (fallback) wrap.querySelector('img')?.addEventListener('error', () => { const img = wrap.querySelector('img'); if (img && !img.dataset.fb) { img.dataset.fb = '1'; img.src = mshotUrl(link.url); hint.textContent = 'thum.io did not answer; showing the free screenshot.'; } }, { once: true });
+    const retry = h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => place(src, text, fallback) } }, icon('refresh', { size: 16 }), 'Try again');
+    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, retry, link.fl);
+    if (fallback) wrap.querySelector('img')?.addEventListener('error', () => { const img = wrap.querySelector('img'); if (img && !img.dataset.fb) { img.dataset.fb = '1'; img.src = mshotUrl(link.url, spec); hint.textContent = 'thum.io did not answer; showing the free screenshot.'; } }, { once: true });
     box.replaceChildren(wrap);
   };
-  const free = (bust) => place(mshotUrl(link.url) + (bust ? `&v=${Date.now()}` : ''), 'Free screenshot by WordPress mShots (no limit).');
-  const thum = () => { if (!canUseThum()) return; countThum(); const src = thumUrl(link.url); keep(src); place(src, 'Screenshot by thum.io.', true); paintBtn(); };
+  const free = (bust) => place(mshotUrl(link.url, spec) + (bust ? `&v=${Date.now()}` : ''), 'Free screenshot by WordPress mShots (no limit).');
+  const thum = () => { if (!canUseThum()) return; countThum(); const src = thumUrl(link.url, spec); keep(src); place(src, 'Screenshot by thum.io.', true); paintBtn(); };
   thumBtn.addEventListener('click', thum);
-  body.replaceChildren(hint, box, h('div', { class: 'pv-shot-actions' }, thumBtn, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => free(true) } }, icon('refresh', { size: 16 }), 'New free screenshot')));
+  body.replaceChildren(hint, box, h('div', { class: 'pv-shot-actions' }, thumBtn, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => free(true) } }, icon('refresh', { size: 16 }), h('span', { text: 'New free one' }))));
   paintBtn();
   if (meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot)) place(meta.shot, 'Saved screenshot.'); else free(false);
   return { el: body };
@@ -127,10 +130,11 @@ function detailsTab(ctx) {
       h('dl', { class: 'kv pv-kv' }, rows.flatMap((r) => [h('dt', { text: r.label }), h('dd', { class: r.mono ? 'is-mono' : null }, r.link && r.link !== '#' ? h('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer', text: r.value }) : r.value)])),
       ...(isAdminView() ? [   // v2.5.3 (owner): how the details were found (services, timings, Microlink quota) is a testing tool: admins only
       h('h3', { class: 'pv-h3', text: 'How these details were found' }),
-      h('p', { class: 'pv-hint', text: mlEnabled() ? `Microlink: ${mlQuota().left} of ${mlQuota().limit} lookups left today.` : 'Microlink is switched off.' }),
+      h('p', { class: 'pv-hint', text: `Microlink: ${mlQuota().left} of ${mlQuota().limit} lookups left today. It runs only when you press its button.` }),   // v2.6.9: no more "switched off" (the switch was removed in v2.6.8)
       log.length ? h('ul', { class: 'pv-log' }, log.map((x) => h('li', { class: x.ok ? 'is-ok' : 'is-bad' }, icon(x.ok ? 'check-circle' : 'x-circle', { size: 16 }), h('span', { class: 'pv-log-e', text: x.engine }), h('span', { class: 'pv-log-m', text: x.ok ? `${x.ms} ms` : (x.error || 'failed') })))) : h('p', { class: 'muted', text: meta && meta.checkedAt ? 'No log was kept for this link.' : 'The details have not been fetched yet.' })
       ] : []),
-      h('div', { class: 'pv-det-actions' }, actionBtn('download', 'Fetch details', () => ctx.refetch()), microBtn(ctx), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')),
+      // v2.6.9 (owner: the Details buttons were broken): row 1 = Fetch details + Edit link, row 2 = the Microlink button with its note under it. Nothing floats to the far right any more.
+      h('div', { class: 'pv-det-actions' }, h('div', { class: 'pv-det-row' }, actionBtn('download', 'Fetch details', () => ctx.refetch()), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')), microBtn(ctx)),
       // v2.6.3 (owner): Sensitive content block: a personal blur choice for this link (kept in the account) and the two reports with the same steps (report-flow.js).
       // ! Replaces the v2.6.2 single \"Not a sensitive URL\" button, which only existed for links the lists had flagged.
       // v2.6.5 hid this block when Settings > Blur sensitive content was OFF; v2.6.7 (owner: \"I added that by mistake\"): it is ALWAYS shown again (sens-section.js explains the OFF state)

@@ -7,6 +7,7 @@
  *          grows or shrinks to the new content while the new content slides in from the side `dir` points to (1 = forward, -1 = back)
  *      staggerIn(nodes, { step = 24, max = 12 })   a short rise-and-fade, one after another (search results, lists that just arrived)
  *      flashRow(el, { ms = 2600 })   a calm outline pulse that marks "this is the row you were sent to"
+ *      softIn(el, { from = .35, ms = 240 })   v2.6.9: a list that was just refreshed, switched or filtered fades from half visible to full (no hard cut)
  */
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export function motionOk() {
@@ -40,6 +41,11 @@ export function staggerIn(nodes, { step = 24, max = 12 } = {}) {
     n.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * step, easing: EASE, fill: 'backwards' });
     i++;
   }
+}
+
+export function softIn(el, { from = 0.35, ms = 240 } = {}) {
+  if (!canAnimate(el)) return;
+  try { for (const a of el.getAnimations()) if (a.__soft) a.cancel(); const a = el.animate([{ opacity: from }, { opacity: 1 }], { duration: ms, easing: EASE }); a.__soft = true; } catch { /* appears at once */ }
 }
 
 export function flashRow(el, { ms = 2600 } = {}) {   // v2.6.3: `ms` also sets the length of the animation itself (Show in folder keeps the mark for 5 seconds)

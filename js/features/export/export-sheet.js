@@ -23,7 +23,7 @@ import appInfo from '../../core/app-info.js';
 import { FORMATS, getFormat, defaultOptions } from './formats/index.js';
 import { passphraseProblem } from './backup-crypto.js';
 import { markBackupDone } from './backup-reminder.js';
-import { NATIVE_ID, collect, runExport, previewExport, previewHtml } from './export-engine.js';
+import { NATIVE_ID, collect, runExport, previewExport, previewHtml, previewText, previewFrameSize } from './export-engine.js';   // v2.6.9: previewText (exact, with ...), previewFrameSize (the sheet)
 import { pref, setPref, LIB } from '../library/lib-prefs.js';
 
 export function downloadBlob(blob, name) {
@@ -119,11 +119,16 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
         const html = f.visual ? await previewHtml({ engine, scope, formatId: fmtId, options: opts }) : null;
         if (my !== token) return;
         if (html) {
-          const frame = h('iframe', { class: 'ex-frame', sandbox: '', title: 'Preview', srcdoc: html, tabindex: '-1', loading: 'lazy' });
-          const box = h('div', { class: 'ex-pv' }, frame); previewBox.replaceChildren(box);
-          const fit = () => { frame.style.transform = `scale(${(box.clientWidth || 360) / 900})`; }; fit();
+          // v2.6.9 (owner): the preview is drawn at the REAL page size (a sheet of paper for Print, a laptop window for the Web page) and scaled to fit the popup, so what you see is the page you get
+          const size = previewFrameSize({ formatId: fmtId, options: opts });
+          const frame = h('iframe', { class: 'ex-frame', sandbox: '', title: 'Preview', srcdoc: html, tabindex: '-1', loading: 'lazy', style: { width: `${size.w}px`, height: `${size.h}px` } });
+          const box = h('div', { class: 'ex-pv', style: { '--pw': String(size.w), '--ph': String(size.h) } }, frame); previewBox.replaceChildren(box, h('p', { class: 'ex-pv-note help', text: size.h > size.w ? 'The first page, as it will print.' : size.w < 900 ? 'The first page, as it will print.' : 'The first links, as the page will look.' }));
+          const fit = () => { frame.style.transform = `scale(${(box.clientWidth || 360) / size.w})`; }; fit();
           if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(box);
-        } else { const t = await previewExport({ engine, scope, formatId: fmtId, options: opts }); if (my === token) previewBox.replaceChildren(h('pre', { class: 'ex-preview', 'aria-label': 'Preview', tabindex: '0', text: String(t).slice(0, 700) })); }
+        } else {
+          const t = await previewText({ engine, scope, formatId: fmtId, options: opts });
+          if (my === token) previewBox.replaceChildren(...(t.text ? [h('pre', { class: 'ex-preview', 'aria-label': 'Preview', tabindex: '0', text: t.text }), t.note && h('p', { class: 'ex-pv-note help', text: t.note })].filter(Boolean) : []));   // v2.6.9: exact start of the file, "..." where it is cut, and how much it is
+        }
       } catch { if (my === token) previewBox.replaceChildren(); }
     }, 180);
   }
@@ -135,7 +140,8 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
     const groups = new Map();
     for (const o of f.options.filter((x) => x.id !== 'fileName')) { const g = groupOf(o); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); }
     const order = Object.keys(GROUPS).filter((g) => groups.has(g));
-    optsBox.replaceChildren(...order.map((g, idx) => h('details', { class: 'ex-sec', open: idx < 2 }, h('summary', null, icon(GROUPS[g][1], { size: 16 }), h('span', { text: GROUPS[g][0] })),
+    // v2.6.9 (owner): an accordion, ONE section open at a time (the first at the start). `name` makes the browser do it; the toggle listener below does it everywhere else.
+    optsBox.replaceChildren(...order.map((g, idx) => h('details', { class: 'ex-sec', name: 'ex-acc', open: idx === 0, on: { toggle: (e) => { if (!e.currentTarget.open) return; for (const d of optsBox.querySelectorAll('details.ex-sec[open]')) if (d !== e.currentTarget) d.open = false; } } }, h('summary', null, icon(GROUPS[g][1], { size: 16 }), h('span', { text: GROUPS[g][0] })),
       h('div', { class: 'ex-sec-body' }, groups.get(g).map((o) => control(o, opts[o.id], (v) => { opts[o.id] = v; setPref(LIB.exportOpts, { ...saved(), [fmtId]: opts }); preview(); }))))));
     // v2.6.1: the Copy card puts the text on the clipboard, so it has no file name
     if (!f.copy) optsBox.appendChild(h('div', { class: 'ex-file' }, icon('file', { size: 16 }), fileInput, h('span', { class: 'ex-ext', text: '.' + f.ext })));

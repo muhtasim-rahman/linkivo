@@ -13,6 +13,7 @@ import { plural } from '../../core/format.js';
 import appInfo from '../../core/app-info.js';
 import { prefs } from '../../core/local-prefs.js';
 import { parseUrlList, classify, summarize, buildReport, reportText } from './tester-core.js';
+import { resizableBox } from '../../ui/resize-box.js';   // v2.6.9 (owner item 42): the results sit in a box the person can resize
 import { VARIETY_50, WHATSAPP_EXTRA, SAMPLE_URLS } from './tester-samples.js';
 import { copyToClipboard } from '../export/copy-clipboard.js';
 
@@ -69,6 +70,7 @@ export function renderTester() {
   const bar = h('progress', { class: 'mt-bar', max: '100', value: '0', hidden: true, 'aria-label': 'Progress' });
   const summary = h('p', { class: 'help', 'aria-live': 'polite' });
   const results = h('div', { class: 'mt-results' });
+  const resultsBox = resizableBox(results, { key: 'tester.boxH', min: 200, def: 700, label: 'Resize the results box' });   // v2.6.9: 200 px up to as tall as you like, 700 px at first
   const more = h('button', { type: 'button', class: 'btn btn-sm', hidden: true });
   const tools = h('div', { class: 'mt-tools', hidden: true });
   let all = [], filter = 'all', stopped = false, report = null, workerVersion = '', moreRows = 0;
@@ -116,5 +118,5 @@ export function renderTester() {
     area, h('div', { class: 'mt-line' }, count),
     h('div', { class: 'mt-line' }, btn('Variety 50', () => put(VARIETY_50)), btn('Add WhatsApp extras', () => put(WHATSAPP_EXTRA, true)), btn('From file', () => file.click()), btn('Clear', () => put([])), file),
     h('div', { class: 'mt-opts' }, h('div', { class: 'row-label', text: 'Engines' }), modeSeg, skip.el, store.el),
-    h('div', { class: 'page-actions' }, run, stop), bar, summary, tools, results, more);
+    h('div', { class: 'page-actions' }, run, stop), bar, summary, tools, resultsBox.el, more);
 }

@@ -1,7 +1,8 @@
 /**
  * Linkivo — js/ui/toast.js  (v2.1.0, reworked v2.3.2)
  * Purpose: minimal toasts (DESIGN section 4): one line, never more than two on screen, optional action (Undo).
- * API: toast(message, { type: 'info'|'error', action: { label, onClick }, duration, points, many }) -> dismiss()
+ * API: toast(message, { type: 'info'|'error', action: { label, onClick }, duration, points, many, lead }) -> dismiss()
+ *      v2.6.9: `lead` is an element shown at the start of the toast (the unlock padlock plays inside it, ui/unlock-burst.js); it is only used by a toast that is created, never by a counted repeat.
  *      v2.3.1: `points` (a number) adds a small diamond icon and the new points value after the text.
  *      v2.3.2 (owner): the SAME message shown again while its toast is still on screen does not add a second toast: the first one gets a count in brackets
  *      ("Points up. (3)"), shows the newest points and starts its timer again; when the toast is gone the count starts over. Every toast has a small close
@@ -19,7 +20,7 @@ export const TOAST_DEFAULT_MS = 2000;   // v2.5.1 (owner): default 2 s (was 2.5 
 const SWIPE_X = 70, SWIPE_Y = 36;
 export const toastMs = () => { const v = Number(prefs.get('toast.duration', TOAST_DEFAULT_MS)); return v >= 500 && v <= 30000 ? v : TOAST_DEFAULT_MS; };
 
-export function toast(message, { type = 'info', action = null, duration = null, points = null, many = false } = {}) {
+export function toast(message, { type = 'info', action = null, duration = null, points = null, many = false, lead = null } = {}) {
   const host = document.getElementById('toast-host');
   if (!host) return () => {};
   // v2.6.5 (owner: a toast set to 1 s stayed much longer). Two causes: about 20 callers passed their own long duration, and every Undo toast stayed 5 s at least.
@@ -40,7 +41,7 @@ export function toast(message, { type = 'info', action = null, duration = null, 
   const ringC = h('circle', { class: 'toast-ring-run', cx: '12', cy: '12', r: '10.5', pathLength: '1' });
   const ring = h('svg', { class: 'toast-ring', viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' }, h('circle', { class: 'toast-ring-track', cx: '12', cy: '12', r: '10.5' }), ringC);
   const close = h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Close', on: { click: () => dismiss() } }, ring, icon('close', { size: 13 }));
-  const el = h('div', { class: ['toast', type === 'error' && 'is-error'], role: type === 'error' ? 'alert' : 'status' }, text, pts, actionBtn, close);
+  const el = h('div', { class: ['toast', type === 'error' && 'is-error', lead && 'has-lead'], role: type === 'error' ? 'alert' : 'status' }, lead, text, pts, actionBtn, close);
   function dismiss(dir = 'down') {
     clearTimeout(timer);
     if (!el.isConnected || el.classList.contains('is-leaving')) return;

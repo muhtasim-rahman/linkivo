@@ -28,7 +28,9 @@ const found = new Map(), missed = new Map(), MISS_MS = 20000, MAX = 3000;
 const remoteNone = new Set();
 /** v2.5.6: forget every remembered picture and every "nothing there" answer. Called when the vault opens or closes: a locked link's picture must not stay in memory after the lock,
  *  and an earlier "no picture" answer (asked while the link was not readable) must not block the real one after the unlock. */
-export function forgetThumbs() { found.clear(); missed.clear(); remoteNone.clear(); }
+export function forgetThumbs() { found.clear(); missed.clear(); remoteNone.clear(); okSrc.clear(); }
+// v2.6.9 (owner: coming back from a preview reloaded every picture): the address that really loaded for a link is remembered (memory only), and the next row of that link starts with it at once
+const okSrc = new Map();
 let active = 0; const waiting = [];
 const slot = () => new Promise((res) => { const go = () => { active++; res(); }; if (active < 4) go(); else waiting.push(go); });
 const release = () => { active--; const n = waiting.shift(); if (n) n(); };
@@ -63,6 +65,13 @@ export function createThumb({ engine, id, host, url = '', favicon, variant = 'ro
   el.__sens = () => flagsOf((engine && id && engine.getLink && engine.getLink(id)) || { url, host });   // v2.6.5
   bindSens();   // v2.6.1: a link marked adult or violent has its picture blurred when the person turned that on
   if (!thumbsOn() || !id) return el;
+  const known = okSrc.get(id);
+  if (known) {   // v2.6.9: no lookup, no waiting: the picture that worked last time, drawn at once (the browser has it cached)
+    const im = h('img', { class: 'thb-img', src: known, alt: '', loading: 'eager', decoding: 'async', referrerpolicy: 'no-referrer' });
+    im.addEventListener('error', () => { im.remove(); el.classList.remove('has-img'); okSrc.delete(id); }, { once: true });
+    el.prepend(im); if (im.complete && im.naturalWidth > 0) el.classList.add('has-img'); else im.addEventListener('load', () => el.classList.add('has-img'), { once: true });
+    return el;
+  }
   sourcesFor(engine, id, url).then((list) => {
     const queue = [...list];
     // v2.5.3 (owner: thumbnails did not show): a row is built BEFORE it is put on the page and the saved data can answer in the same moment, so the old check "is it on the page"
@@ -73,7 +82,7 @@ export function createThumb({ engine, id, host, url = '', favicon, variant = 'ro
       if (!(el.isConnected || el.parentNode)) { queue.unshift(src); arrived(next); return; }
       const im = h('img', { class: 'thb-img', src, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
       const isShot = src.includes('/mshots/v1/');
-      im.addEventListener('load', () => { if (isShot && im.naturalWidth !== SHOT_W) { im.remove(); return; } el.classList.add('has-img'); }, { once: true });   // a placeholder (other width) is not a picture of the page
+      im.addEventListener('load', () => { if (isShot && im.naturalWidth !== SHOT_W) { im.remove(); return; } el.classList.add('has-img'); if (okSrc.size > MAX) okSrc.clear(); okSrc.set(id, src); }, { once: true });   // a placeholder (other width) is not a picture of the page
       im.addEventListener('error', () => { im.remove(); next(); }, { once: true });
       el.prepend(im);
     };

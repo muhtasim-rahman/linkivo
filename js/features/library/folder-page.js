@@ -25,7 +25,11 @@ import { createSelect } from '../../ui/select.js';
 import { attachScrollRow } from '../../ui/scroll-row.js';
 import { mountDock } from '../../ui/dock.js';
 import { selBarContent } from '../../ui/sel-bar.js';
-import { flashRow } from '../../ui/motion.js';   // v2.6.3: Show in folder
+import { flashRow, softIn } from '../../ui/motion.js';   // v2.6.3: Show in folder; v2.6.9: softIn (a refreshed or filtered list fades in)
+import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9
+import { fileKind } from '../preview/preview-model.js';   // v2.6.9: photo / video / PDF filter
+import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade below the fixed header while stuck
+import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7): drag a rectangle with the mouse
 import { refreshButton } from '../../ui/refresh-button.js';   // v2.6.3
 import { refreshApp } from '../../core/refresh.js';   // v2.5.3: the three-dot menu Refresh uses the app-wide refresh
 import { createPager } from '../../ui/paged.js';
@@ -41,7 +45,7 @@ import { plural } from '../../core/format.js';
 import { log } from '../../core/logger.js';
 import { isEnabled } from '../../core/flags.js';
 import { FAV_ID, favouritesFolder, colorOf, folderTile } from './folder-style.js';
-import { createLinkRow, patchRowSelection, cardLayout, ROW_HEIGHT } from './link-row.js';
+import { createLinkRow, patchRowSelection, patchRow, cardLayout, ROW_HEIGHT } from './link-row.js';   // v2.6.9: patchRow = a flag change updates one icon
 import { linkMenuItems, bulk, openInPreview, moveLinksTo, copyLinksTo } from './link-actions.js';
 import { runCheck } from '../check/check-sheet.js';
 import { runFetchDetails, runFetchMissing, runRefreshDetails } from './fetch-missing.js';   // v2.6.0; v2.6.1: + runRefreshDetails
@@ -87,7 +91,7 @@ export async function mount(container, ctx) {
   const engine = getEngine(), queue = getQueue(), router = ctx.router;
   const fid = ctx.params.fid, isFav = fid === FAV_ID;
   const scroller = document.getElementById('page-root') || document.scrollingElement;
-  const st = { cut: new Set(), q: '', domain: null, scope: 'all', sort: pref(LIB.fsort) === 'folder' ? 'new' : pref(LIB.fsort), view: pref(LIB.fview), selecting: ctx.query.select === '1', selected: new Set(), last: -1, rows: [], seed: Math.random().toString(36).slice(2), limitKey: '' };
+  const st = { cut: new Set(), q: '', domain: null, scope: 'all', sort: pref(LIB.fsort) === 'folder' ? 'new' : pref(LIB.fsort), view: pref(LIB.fview), selecting: ctx.query.select === '1', selected: new Set(), last: -1, rows: [], seed: Math.random().toString(36).slice(2), limitKey: '', kind: null, clipSig: null, chipSig: '', headSig: '', ids: new Set(), skel: false, painted: false, fade: false };   // v2.6.9: clipSig = the picks right after Ctrl+C / Ctrl+X (no question while they are unchanged); chipSig / headSig = nothing to repaint; ids = this folder's links (which data changes concern it)
   // v2.4.1 (owner): after Back or Forward the folder comes back as it was left (search, domain row, scope, sort, view and scroll); a fresh visit starts clean
   const stateKey = `folder:${isFav ? 'fav' : fid}`;
   const saved = takePageState(stateKey, { pop: ctx.pop === true });
@@ -135,7 +139,7 @@ export async function mount(container, ctx) {
   const closeSelBtn = h('button', { type: 'button', class: 'btn btn-sm fp-closesel', 'aria-label': 'Close selection', 'data-tip': 'Close selection', hidden: true, on: { click: () => guard.ask() } }, icon('select-off', { size: 18 }), h('span', { class: 'fp-closesel-t', text: 'Close' }));   // v2.6.7: a labelled button on wide screens (the owner saw an unclear icon there), icon only on phones
   // v2.6.5 (owner item 2): the single \"Add a link\" popup is deleted; every way to add links opens the Import popup for this folder
   const openImportHere = () => { if (!isFav) import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })); };
-  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'link', back: () => { if (typeof history !== 'undefined') history.back(); } });   // v2.6.7: Back asks, then really goes back   // v2.6.5 (items 11, 49)
+  const guard = createSelGuard({ count: () => st.selected.size, drop: () => setSelecting(false), noun: 'link', skipAsk: () => st.clipSig !== null && st.clipSig === [...st.selected].sort().join('|'), back: () => { if (typeof history !== 'undefined') history.back(); } });   // v2.6.7: Back asks, then really goes back   // v2.6.5 (items 11, 49)
 
   page.append(
     h('header', { class: 'fp-head' },
@@ -145,6 +149,15 @@ export async function mount(container, ctx) {
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search), scopeSel, sortBtn), chipRow, info, body);
   const removeDock = mountDock(bar);
   const detachChips = attachScrollRow(chips);
+  const stopSticky = watchSticky(page.querySelector('.fp-head'), scroller);   // v2.6.9
+  // v2.6.9 (owner item 7): PC drag-rectangle select. A drag that starts on the list (not on a button or tick box) selects every row it touches; Ctrl / Shift adds to the picks. A drag that selects
+  // nothing leaves the page as it was; Esc puts the old picks back. The rectangle follows the page while it scrolls by itself near an edge (ui/drag-select.js).
+  let dsBase = new Set(), dsWas = false;
+  const stopDrag = attachDragSelect({ area: body, host: () => vl && vl.el, scroller, canStart: () => !!vl && st.rows.length > 0,
+    hitTest: (r) => (vl ? vl.hitClient(r) : []).map((i) => st.rows[i] && st.rows[i].id).filter(Boolean),
+    onStart: () => { dsWas = st.selecting; dsBase = new Set(st.selected); if (!st.selecting) { setSelecting(true); st.byBox = true; } },
+    onUpdate: (ids, { additive }) => { st.selected = additive ? new Set([...dsBase, ...ids]) : new Set(ids); st.last = ids.length ? st.rows.findIndex((x) => x.id === ids[ids.length - 1]) : st.last; paintBar(); patchSel(); },
+    onEnd: ({ cancelled }) => { if (cancelled) st.selected = new Set(dsBase); if (!dsWas && !st.selected.size) setSelecting(false); else { paintBar(); patchSel(); } } });
   // v2.6.2 (owner): a round "scroll to top" button appears at the right edge after a long scroll (not on a short one) and slides out to the right again when you are back near the top
   const topBtn = h('button', { type: 'button', class: 'fp-top', 'aria-label': 'Scroll to top', 'data-tip': 'Back to top', tabindex: '-1', on: { click: () => scroller.scrollTo({ top: 0, behavior: 'smooth' }) } }, icon('chevron-up', { size: 22 }));
   document.body.appendChild(topBtn);   // v2.6.5 (owner item 8): in <body>, so no ancestor of the page (animation, transform, clipping) can pin a position:fixed button to the end of the list
@@ -152,25 +165,35 @@ export async function mount(container, ctx) {
   scroller.addEventListener('scroll', onTopScroll, { passive: true });
 
   let vl = null;
-  const paintHead = () => {
+  const paintHead = (count = null) => {
     const f = folder(); if (!f) return;
+    const n = count ?? sourceLinks().length, sig = [f.name, f.lk ? 1 : 0, colorOf(f), f.icon || '', n, st.view, st.selecting ? 1 : 0].join('|');   // v2.6.9: nothing changed in the header = nothing is rebuilt (no icon flicker on every data change)
+    if (sig === st.headSig) return; st.headSig = sig;
     title.textContent = f.name; if (f.lk) title.append(h('span', { class: 'fp-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 16 }))); title.dataset.len = lenClass(f.name); title.title = f.name; document.title = `${f.name} - Folder | Linkivo`;   // v2.2.2
     tile.replaceChildren(folderTile(f, 44)); page.style.setProperty('--fc', colorOf(f));
-    sub.textContent = plural(sourceLinks().length, 'link');
+    sub.textContent = plural(n, 'link');
     viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid');
     selBtn.setAttribute('aria-pressed', String(st.selecting)); selBtn.classList.toggle('is-on', st.selecting);
     moreBtn.hidden = st.selecting; closeSelBtn.hidden = !st.selecting;   // v2.6.5 (item 12)
   };
 
+  // v2.6.9 (owner): filters for Photos, Videos and PDFs (by the file extension of the address; only the kinds this folder really has show). A link object never changes, so its kind is worked out once.
+  const KINDS = [['photo', 'Photos'], ['video', 'Videos'], ['pdf', 'PDFs']], kindMemo = new WeakMap();
+  const kindOf = (l) => { let k = kindMemo.get(l); if (k === undefined) { k = fileKind(l.url) || ''; kindMemo.set(l, k); } return k; };
   const CHIP_MAX = 24;   // the biggest sites stay as chips; every other site is reachable through \"All sites\" (v2.6.5, owner item 4: the old limit hid all the rest)
   function paintChips(all) {
     const counts = new Map(); for (const l of all) if (l.host) counts.set(l.host, (counts.get(l.host) || 0) + 1);
     const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     let top = sorted.slice(0, CHIP_MAX);
     if (st.domain && counts.has(st.domain) && !top.some(([d]) => d === st.domain)) top = [[st.domain, counts.get(st.domain)], ...top.slice(0, CHIP_MAX - 1)];   // the chosen site always shows, even when it is a small one
-    chipRow.hidden = sorted.length < 2 && !st.domain;
+    const kc = new Map(); for (const l of all) { const k = kindOf(l); if (k) kc.set(k, (kc.get(k) || 0) + 1); }
+    const kinds = KINDS.filter(([k]) => kc.has(k) || st.kind === k);
+    chipRow.hidden = sorted.length < 2 && !st.domain && !kinds.length;
+    const csig = `${st.domain}|${st.kind}|${kinds.map(([k]) => `${k}:${kc.get(k) || 0}`).join(',')}|${sorted.length}|${top.map(([d, c]) => `${d}:${c}`).join(',')}`; if (csig === st.chipSig) return; st.chipSig = csig;   // v2.6.9: the same chips are not rebuilt
     const chip = (d, n) => h('button', { type: 'button', class: ['chip', st.domain === d && 'is-on'], 'aria-pressed': String(st.domain === d), on: { click: () => { st.domain = st.domain === d ? null : d; update(); } } }, d, h('span', { class: 'chip-n', text: String(n) }));
-    chips.replaceChildren(h('button', { type: 'button', class: ['chip', !st.domain && 'is-on'], 'aria-pressed': String(!st.domain), on: { click: () => { st.domain = null; update(); } } }, 'All'),
+    const kchip = ([k, label]) => h('button', { type: 'button', class: ['chip', 'chip-kind', st.kind === k && 'is-on'], 'aria-pressed': String(st.kind === k), on: { click: () => { st.kind = st.kind === k ? null : k; update(); } } }, label, h('span', { class: 'chip-n', text: String(kc.get(k) || 0) }));
+    chips.replaceChildren(h('button', { type: 'button', class: ['chip', !st.domain && !st.kind && 'is-on'], 'aria-pressed': String(!st.domain && !st.kind), on: { click: () => { st.domain = null; st.kind = null; update(); } } }, 'All'),
+      ...kinds.map(kchip),
       ...top.map(([d, n]) => chip(d, n)),
       ...(sorted.length > top.length ? [h('button', { type: 'button', class: 'chip chip-more', 'aria-haspopup': 'dialog', on: { click: async () => { const v = await openDomainPicker({ counts: sorted, current: st.domain }); if (v === undefined) return; st.domain = v; update(); } } }, `All sites (${sorted.length})`)] : []));
   }
@@ -221,7 +244,7 @@ export async function mount(container, ctx) {
     }));
   }
 
-  function setSelecting(on) { st.selecting = on; st.byBox = false; if (!on) st.selected.clear(); if (on) guard.start(); else guard.stop(); page.classList.toggle('is-selecting', on); page.classList.toggle('has-dock', on); paintHead(); paintBar(); patchSel(); }
+  function setSelecting(on) { st.selecting = on; st.byBox = false; if (!on) { st.selected.clear(); st.clipSig = null; } if (on) guard.start(); else guard.stop(); page.classList.toggle('is-selecting', on); page.classList.toggle('has-dock', on); paintHead(); paintBar(); patchSel(); }
 
   /** v2.6.8 (owner): a failure while the list is built shows a placeholder with Reload in the list area; the header, the search and the filters stay. */
   function update() {
@@ -233,15 +256,19 @@ export async function mount(container, ctx) {
   }
   function updateCore() {
     const f = folder(); if (!f || f.del) { router.navigate('/library', { replace: true }); return; }
-    const all = sourceLinks(); st.rows = sortLinks(filterLinks(all, st), st.sort, st.seed);
-    const lkey = [st.q, st.domain, st.scope, st.sort].join('|'); if (lkey !== st.limitKey) { st.limitKey = lkey; pager.reset(); }   // a new search or sort starts at the first 100 again
+    const all = sourceLinks(); st.rows = sortLinks(filterLinks(st.kind ? all.filter((l) => kindOf(l) === st.kind) : all, st), st.sort, st.seed);   // v2.6.9: st.kind = photo / video / pdf
+    const lkey = [st.q, st.domain, st.kind, st.scope, st.sort].join('|'); if (lkey !== st.limitKey) { st.limitKey = lkey; pager.reset(); if (st.painted) st.fade = true; }   // a new search or sort starts at the first 100 again; v2.6.9: and the list fades in softly
     pager.setTotal(st.rows.length);
     // v2.6.1 (owner): a filter, search or sort change must NOT uncheck links. Only links that are gone from this folder (deleted, moved) leave the selection.
     // ! old: for (const id of [...st.selected]) if (!st.rows.some((l) => l.id === id)) st.selected.delete(id);   (dropped every selected link the filter hid)
     const alive = new Set(all.map((l) => l.id));
     for (const id of [...st.selected]) if (!alive.has(id)) st.selected.delete(id);
-    paintHead(); paintChips(all); paintBar();
+    st.ids = alive;   // v2.6.9: which links belong to this folder now (a data change that touches none of them does not repaint the page)
+    paintHead(all.length); paintChips(all); paintBar();
     info.textContent = st.rows.length === all.length ? '' : `${st.rows.length} of ${all.length} links`;
+    // v2.6.9 (owner: skeleton wherever a list loads): no links yet while the account is still loading is a skeleton, not "This folder is empty"
+    if (!all.length && engine.status && engine.status().state === 'syncing') { st.skel = true; vl?.destroy(); vl = null; body.replaceChildren(skeletonRows(st.view === 'grid' ? 'card' : 'link', 6)); return; }
+    st.skel = false;
     if (!all.length) {
       vl?.destroy(); vl = null;
       body.replaceChildren(emptyState({ art: isFav ? 'search' : 'import', title: isFav ? 'No favourites yet' : 'This folder is empty', text: isFav ? 'Open a link menu and choose "Add to favourites". Favourites from every folder appear here.' : 'Add a link, or import many at once from a file or pasted text.', actions: isFav ? [] : [{ label: 'Import links', primary: true, onClick: () => import('../import/import-sheet.js').then((m) => m.openImport({ engine, router, fid })) }] }));   // v2.6.3 (owner): Import is the primary button, Add link the secondary one
@@ -249,14 +276,16 @@ export async function mount(container, ctx) {
     }
     if (!st.rows.length) { vl?.destroy(); vl = null; body.replaceChildren(emptyState({ art: 'search', title: 'No links match', text: 'Try another word, or clear the filters.', actions: [{ label: 'Clear filters', onClick: () => { st.q = ''; st.domain = null; st.scope = 'all'; search.value = ''; scopeSel.setValue('all'); update(); } }] })); return; }
     const card = st.view === 'grid';
-    if (!vl) { clear(body); const cl = cardLayout(pref(LIB.gridCols)); vl = createVirtualList({ scroller, rowHeight: card ? cl.height : ROW_HEIGHT, minColWidth: card ? cl.minW : 0, gap: card ? 10 : 0, render: renderRow }); vl.el.setAttribute('role', 'list'); vl.el.setAttribute('aria-label', 'Links'); body.appendChild(vl.el); body.appendChild(pager.el); vl.setLayout({ rowHeight: card ? cl.height : ROW_HEIGHT, minColWidth: card ? cl.minW : 0 }); vl.el.style.setProperty('--cover-h', `${cl.cover}px`); }
+    if (!vl) { clear(body); const cl = cardLayout(pref(LIB.gridCols)); vl = createVirtualList({ scroller, rowHeight: card ? cl.height : ROW_HEIGHT, minColWidth: card ? cl.minW : 0, gap: card ? 10 : 0, render: renderRow, patch: patchRow }); vl.el.setAttribute('role', 'list'); vl.el.setAttribute('aria-label', 'Links'); body.appendChild(vl.el); body.appendChild(pager.el); vl.setLayout({ rowHeight: card ? cl.height : ROW_HEIGHT, minColWidth: card ? cl.minW : 0 }); vl.el.style.setProperty('--cover-h', `${cl.cover}px`); }
     else { const cl = cardLayout(pref(LIB.gridCols)); vl.setLayout({ rowHeight: card ? cl.height : ROW_HEIGHT, minColWidth: card ? cl.minW : 0 }); vl.el.style.setProperty('--cover-h', `${cl.cover}px`); }
     vl.el.classList.toggle('is-grid', card); vl.setItems(st.rows.slice(0, pager.limit()));
+    if (st.fade) { st.fade = false; softIn(vl.el, { from: 0.45, ms: 190 }); }   // v2.6.9: a search, filter or sort change eases in
+    st.painted = true;
   }
 
   // ---- events ---------------------------------------------------------------------------------------------------------
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; update(); }, 120); });
-  const toggleView = () => { st.view = st.view === 'grid' ? 'list' : 'grid'; setPref(LIB.fview, st.view); vl?.destroy(); vl = null; update(); };
+  const toggleView = () => { st.view = st.view === 'grid' ? 'list' : 'grid'; setPref(LIB.fview, st.view); vl?.destroy(); vl = null; update(); softIn(body, { from: 0.3, ms: 260 }); };   // v2.6.9: list <-> grid fades
   viewBtn.addEventListener('click', toggleView);
   // v2.5.7 (owner): layout and display settings that arrive from another device (settings sync) apply at once, without a reload
   const offPrefs = [
@@ -321,8 +350,8 @@ export async function mount(container, ctx) {
   // v2.6.5 (owner item 5): Ctrl+C / Ctrl+X remember the picked links (memory only), Ctrl+V in a folder page copies or moves them there
   const clipFrom = (mode) => { const ids = [...st.selected]; setClip(ids, mode, isFav ? null : fid);
     st.cut = mode === 'cut' ? new Set(ids) : new Set();   // v2.6.7 (owner): cut links look muted until pasted, or until another cut/copy, a refresh, Back or another page; a new copy un-mutes the earlier cut
-    setSelecting(false);   // v2.6.7 (owner): Ctrl+X / Ctrl+C end the selection
-    vl?.refresh(); toast(mode === 'cut' ? `${plural(ids.length, 'link')} cut. Open a folder and press Ctrl+V to move them.` : `${plural(ids.length, 'link')} copied. Open a folder and press Ctrl+V to paste them.`, { duration: 4000 }); };
+    // ! old (v2.6.7): setSelecting(false) here. v2.6.9 (owner): the picks STAY after Ctrl+C / Ctrl+X; closing the selection later (Back, page switch, Esc) asks nothing while they are unchanged (clipSig).
+    st.clipSig = [...st.selected].sort().join('|'); paintBar(); patchSel(); toast(mode === 'cut' ? `${plural(ids.length, 'link')} cut. Open a folder and press Ctrl+V to move them.` : `${plural(ids.length, 'link')} copied. Open a folder and press Ctrl+V to paste them.`, { duration: 4000 }); };
   const pasteHere = async () => {
     const c = liveClip(engine); if (!c || isFav) return;
     try {
@@ -354,13 +383,18 @@ export async function mount(container, ctx) {
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; st.q = ''; search.blur(); update(); } });
 
   page.classList.toggle('is-selecting', st.selecting); page.classList.toggle('has-dock', st.selecting); if (st.selecting) guard.start();
-  let raf = 0; const off = engine.subscribe((ev) => { if (ev.type === 'change' || ev.type === 'ready') { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
+  // v2.6.9 (owner): a data change repaints this page only when it concerns this folder; the list itself is patched (ui/virtual-list.js), never rebuilt
+  const relevant = (ev) => { const L = ev.links || [], F = ev.folders || []; if (!L.length && !F.length) return true; if (!isFav && F.includes(fid)) return true; return L.some((id) => st.ids.has(id) || (isFav ? !!engine.getLink(id)?.fv : engine.getLink(id)?.fid === fid)); };
+  let raf = 0; const off = engine.subscribe((ev) => {
+    const go = ev.type === 'ready' || (ev.type === 'change' && relevant(ev)) || (ev.type === 'sync' && st.skel && engine.status().state !== 'syncing');   // the skeleton ends when the first sync ends
+    if (go) { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }
+  });
   update();
   /** v2.6.3 (owner): \"Show in folder\" (Preview menu) opens /folder/:fid?show=<link id>: the list scrolls to that link and marks it for 5 seconds. A search or filter that would
    *  hide the link is cleared first, and the page of 100 that holds it is loaded. */
   function reveal(id) {
     let idx = st.rows.findIndex((x) => x.id === id);
-    if (idx < 0 && (st.q || st.domain || st.scope !== 'all')) { st.q = ''; search.value = ''; st.domain = null; st.scope = 'all'; scopeSel.setValue('all'); update(); idx = st.rows.findIndex((x) => x.id === id); }
+    if (idx < 0 && (st.q || st.domain || st.kind || st.scope !== 'all')) { st.q = ''; search.value = ''; st.domain = null; st.kind = null; st.scope = 'all'; scopeSel.setValue('all'); update(); idx = st.rows.findIndex((x) => x.id === id); }
     if (idx < 0 || !vl) return;
     if (pager.limit() <= idx) { pager.setLimit(idx + 21); update(); }
     // v2.6.7 (owner): the mark must always show (it was missing when the list painted the row a frame late, e.g. when coming from the Random preview), so wait for the row (up to ~1 s) and keep it 5 seconds
@@ -375,8 +409,8 @@ export async function mount(container, ctx) {
   const showId = ctx.query.show;
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
-  inPlace = () => { vl?.refresh(); update(); return true; };   // v2.6.8: Refresh and pull-to-refresh rebuild only the list, never the header and filters
-  return () => { inPlace = null; guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9 (owner): the refreshed list eases in, no hard cut   // v2.6.8: Refresh and pull-to-refresh rebuild only the list, never the header and filters
+  return () => { inPlace = null; stopSticky(); stopDrag(); guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let inPlace = null;   // v2.6.8: set by the mounted page (refresh() below answers true when it was used)

@@ -11,7 +11,7 @@
  */
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.4
 import { lockButton } from '../../ui/lock-button.js';
-import { settingsShortcut } from '../../ui/settings-shortcut.js';
+import { settingsShortcut } from '../../ui/settings-shortcut.js';   // ! unused since v2.6.9 (owner: the Library settings button left the header). Delete this import when nothing else needs it.
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { openMenu } from '../../ui/popover.js';
@@ -21,7 +21,10 @@ import { jobsButton } from '../jobs/jobs-panel.js';   // v2.5.3: Background jobs
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { openShortcutHelp } from '../../ui/shortcut-help.js';
 import { emptyState } from '../../ui/empty-state.js';
-import { skeletonList } from '../../ui/skeleton.js';
+import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList)
+import { reconcileList } from '../../ui/keyed.js';   // v2.6.9: a change patches the cards that changed
+import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9
+import { softIn } from '../../ui/motion.js';   // v2.6.9
 import { toast } from '../../ui/toast.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getEngine, getQueue } from '../../core/app-data.js';
@@ -70,7 +73,8 @@ export async function mount(container, ctx) {
   const body = h('div', { class: 'lib-body' });
   page.append(
     h('header', { class: 'page-head is-stack lib-head' }, h('div', { class: 'lib-headrow' }, h('h1', { class: 'page-title', text: 'Library' }),
-      h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn, (() => { const a = settingsShortcut('library', 'Library settings'); a.classList.add('is-wide-only'); return a; })(),   // v2.4.4 (owner): not on small screens   // v2.4.2: settings icon in every page header
+      h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn,   // v2.6.9 (owner): the Library settings button is gone from this header (was: settingsShortcut('library', 'Library settings'), wide screens only)
+      (() => { const a = h('a', { class: 'btn-icon is-wide-only', href: '/duplicates', 'aria-label': 'Find duplicates', 'data-tip': 'Find duplicates' }, icon('copy', { size: 20 })); return a; })(),   // v2.6.9 (owner): the visible place for the Duplicate scan on wide screens (phones: the Menu card)
         // v2.5.4 (owner): on a phone the big "New folder" button is a round icon button (a folder with a plus in its top-right corner); wide screens keep the labelled button
         h('button', { type: 'button', class: 'btn btn-primary btn-sm is-wide-only', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 18 }), 'New folder'),   // v2.6.3: same folder-plus icon as on phones, with the text
         h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 22 })))), sub),
@@ -102,18 +106,29 @@ export async function mount(container, ctx) {
   function update() {
     const folders = engine.listFolders(), counts = engine.counts(), favCount = engine.listLinks().filter((l) => l.fv).length;
     sub.textContent = folders.length ? `${plural(counts.folders, 'folder')}  \u00b7  ${plural(counts.links, 'link')}` : '';
-    viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid');
+    if (st.viewSig !== st.view) { st.viewSig = st.view; viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid'); }   // v2.6.9: not rebuilt on every change
     const syncing = engine.status().state === 'syncing';
-    if (!folders.length && syncing) { body.replaceChildren(skeletonList(6)); return; }
-    if (!folders.length) { body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => createAndOpen(engine, router) }, { label: 'Import links', href: '/import' }] })); return; }
+    if (!folders.length && syncing) { grid = null; body.replaceChildren(skeletonRows('folder', 6)); return; }
+    if (!folders.length) { grid = null; body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => createAndOpen(engine, router) }, { label: 'Import links', href: '/import' }] })); return; }
     const list = sortFolders(filterFolders(folders, st), st.sort);
     const showFav = (!st.q.trim() || 'favourites'.includes(st.q.trim().toLowerCase())) && st.filter === 'all';
     const wide = st.view === 'list';
-    const nodes = [...(showFav ? [card(favouritesFolder(favCount), wide)] : []), ...list.map((f) => card(f, wide))];
-    if (!list.length && !showFav) { body.replaceChildren(emptyState({ art: 'search', title: 'No folder matches', text: 'Try another name or clear the filter.', actions: [{ label: 'Clear filters', onClick: () => { st.q = ''; st.filter = 'all'; search.value = ''; update(); } }] })); return; }
-    body.replaceChildren(h('div', { class: ['lib-grid', wide && 'is-list'], role: 'list' }, nodes.map((n) => { n.setAttribute('role', 'listitem'); return n; })));
+    const entries = [...(showFav ? [favouritesFolder(favCount)] : []), ...list];
+    if (!list.length && !showFav) { grid = null; body.replaceChildren(emptyState({ art: 'search', title: 'No folder matches', text: 'Try another name or clear the filter.', actions: [{ label: 'Clear filters', onClick: () => { st.q = ''; st.filter = 'all'; search.value = ''; update(); } }] })); return; }
+    // v2.6.9 (owner: "after an action everything loads again"): the grid stays; only the cards whose data changed are rebuilt, new ones are added, gone ones removed, moved ones moved
+    const fresh = !grid || !grid.isConnected || grid.dataset.wide !== String(wide);
+    if (fresh) { grid = h('div', { class: ['lib-grid', wide && 'is-list'], role: 'list', 'data-wide': String(wide) }); body.replaceChildren(grid); }
+    reconcileList(grid, entries, {
+      key: (f) => f.id,
+      sig: (f) => [f.name, f.lc || 0, f.up || 0, colorOf(f), f.icon || '', f.pinned ? 1 : 0, f.lk ? 1 : 0].join('|'),
+      build: (f) => { const n = card(f, wide); n.setAttribute('role', 'listitem'); return n; }
+    });
+    if (fresh && st.painted) softIn(grid, { from: 0.4, ms: 220 });   // a switch of view or a return from an empty state eases in
+    st.painted = true;
   }
+  let grid = null;   // v2.6.9: the folder grid element that is reconciled
 
+  const stopSticky = watchSticky(page.querySelector('.lib-head'), document.getElementById('page-root') || document.scrollingElement);   // v2.6.9: soft fade under the fixed header while stuck
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; update(); }, 120); });
     viewBtn.addEventListener('click', () => { st.view = st.view === 'grid' ? 'list' : 'grid'; setPref(LIB.view, st.view); update(); });
   let raf = 0; const off = engine.subscribe((ev) => { if (ev.type === 'change' || ev.type === 'ready' || ev.type === 'sync') { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); } });
@@ -136,7 +151,7 @@ export async function mount(container, ctx) {
   update();
   // v2.2.3 (owner): the install suggestion shows HERE only (not on other pages), as a dock that follows the bottom bar
   const suggest = mountInstallSuggest({ mountDock, page });
-  return () => { stopHold(); off(); offPrefs.forEach((o) => o()); offKeys(); cancelAnimationFrame(raf); clearTimeout(t); suggest.remove(); };
+  return () => { stopSticky(); stopHold(); off(); offPrefs.forEach((o) => o()); offKeys(); cancelAnimationFrame(raf); clearTimeout(t); suggest.remove(); };
 }
 
 export async function refresh() { /* v2.5.3: the router rebuilds the page after the app-wide refresh (core/refresh.js); nothing page-specific is left to do */ }

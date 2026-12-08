@@ -41,7 +41,7 @@
 .pv-fetch { display: flex; align-items: center; gap: var(--s2); padding: 6px var(--s3); font-size: var(--fs-xs); font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border-bottom: 1px solid var(--line); flex: none; }
 @media (min-width: 600px) { .pv-bar { grid-template-columns: repeat(8, 1fr); } .pv-act-wide { display: grid; } .pv-act { min-height: 48px; } }
 .pv-side { display: none; }
-.pv-tab-open { margin-left: auto; border-color: var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 700; text-decoration: none; }
+.pv-tab-open { margin-left: auto; border-color: var(--accent-strong); background: var(--accent-strong); color: var(--accent-fg); font-weight: 700; text-decoration: none; }
 @media (hover: hover) { .pv-tab-open:hover { filter: brightness(1.06); text-decoration: none; } }
 .pv-audiobody { align-items: center; justify-content: center; text-align: center; gap: var(--s3); padding-block: var(--s6, 40px); }
 .pv-audio-ic { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 22px; background: var(--accent-soft); color: var(--accent-text); }
@@ -115,8 +115,11 @@
 .pv-side-toggle { flex: none; }
 @media (min-width: 1100px) {
   /* v2.6.8 (owner): collapsed = fully hidden (it used to leave a 56px rail with pieces of the list) */
-  .pv.side-collapsed .pv-main { grid-template-columns: minmax(0, 1fr); }
-  .pv.side-collapsed .pv-side { display: none; }
+  /* v2.6.9 (owner): collapsing and expanding the suggested column eases (the column stays in the page and narrows to nothing; it used to vanish at once) */
+  .pv-main { transition: grid-template-columns 260ms var(--ease); }
+  .pv-side { transition: opacity 180ms var(--ease), visibility 180ms var(--ease), padding 260ms var(--ease), border-color 260ms var(--ease); }
+  .pv.side-collapsed .pv-main { grid-template-columns: minmax(0, 1fr) 0px; }
+  .pv.side-collapsed .pv-side { display: block; opacity: 0; visibility: hidden; padding-inline: 0; border-left-color: transparent; overflow: hidden; pointer-events: none; }
   .pv-main { transition: grid-template-columns var(--t-std) var(--ease); }
 }
 @media (max-width: 1099px) { .pv-side-toggle { display: none; } }
@@ -165,3 +168,38 @@ html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
 /* v2.6.8: suggested links with thumbnails and the Show 20 more button */
 .pv-side-thumb { flex: none; display: grid; }
 .pv-rel-more { margin-top: var(--s2); width: 100%; justify-content: center; }
+
+/* ================= v2.6.9 (owner round) ================= */
+/* Screenshot tab: the picture box fills the tab like every other tab; the two buttons are one small row under it */
+.pv-shotbody { gap: var(--s2); }
+.pv-shotbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pv-shotbox > .pv-imgwrap { flex: 1; min-height: 160px; }
+.pv-shot-actions { flex: none; margin-top: 0; gap: var(--s2); }
+.pv-shot-actions .btn { flex: 0 1 auto; max-width: 100%; } .pv-shot-actions .btn > span { white-space: normal; text-align: left; }
+.pv-imgwrap .pv-note { margin: var(--s3); }
+/* Details tab: row 1 = Fetch details + Edit link, row 2 = the Microlink button with its note under it */
+.pv-det-actions { display: grid; gap: var(--s2); align-items: start; justify-items: start; margin-top: var(--s3); }
+.pv-det-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.pv-ml { display: grid; gap: 6px; justify-items: start; max-width: 100%; } .pv-ml .help { margin: 0; }
+/* Frames and tab bodies keep their own area when the browser is zoomed out: nothing paints outside the box */
+.pv-frame, .pv-imgwrap, .pv-panel { contain: layout paint; }
+.pv-frame iframe { max-width: 100%; max-height: 100%; }
+/* Wide screens: the card follows the window height at ANY size (it used to stop at 880px), and the page scrolls only on a very small window (420px) */
+@media (min-width: 900px) {
+  .pv-wrap { height: max(420px, calc(100dvh - var(--s4) * 2 - 8px)); }
+}
+/* Tabs: a tab change fades the new body in */
+.pv-panel > .pv-tabbody { animation: lk-pv-in 180ms var(--ease) both; }
+@keyframes lk-pv-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* v2.6.9 (owner item 22): the Preview in its own small window (?popup=1): only the preview, nothing that leaves it; and the placeholder the main page shows while that window is open */
+html[data-popup-win] .pv-head > .btn-icon:first-child { display: none; }
+html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n, html[data-popup-win] .pv-fs-close, html[data-popup-win] .pv-head-actions > button[aria-label*='ullscreen'] { display: none !important; }
+html[data-popup-win] .pv.is-full { padding: 0; }
+.pv-parked { display: grid; place-items: center; min-height: 320px; text-align: center; animation: lk-fade 220ms var(--ease) both; }
+.pv-parked-in { display: grid; justify-items: center; gap: var(--s3); padding: var(--s5) var(--s4); max-width: 520px; }
+.pv-parked-ic { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); }
+.pv-parked-t { margin: 0; font: 650 var(--fs-lg, 20px) / 1.25 var(--font-brand); }
+.pv-parked-s { margin: 0; color: var(--sub); overflow-wrap: anywhere; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pv-parked-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+.pv-parked-acts .btn { min-height: 44px; }

@@ -33,7 +33,7 @@ import { faviconUrl, linkTitle, safeHref } from '../library/folder-style.js';
 import { bulk, linkMenuItems, copyText, pointsStepper } from '../library/link-actions.js';
 import { relatedBlock } from './preview-related.js';   // v2.6.2
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
-import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks } from './preview-model.js';
+import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks, tabLabel } from './preview-model.js';
 import { buildPanel } from './preview-tabs.js';
 import { ensureMeta, fetchStatus } from './preview-meta.js';   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
 import { setInRandom } from './preview-ctx.js';
@@ -80,6 +80,12 @@ export async function mount(container, ctx) {
   const fetching = h('div', { class: 'pv-fetch', role: 'status', 'aria-live': 'polite', hidden: true });
   const root = h('div', { class: 'pv page-enter' }, h('div', { class: 'pv-wrap' }, head, h('div', { class: 'pv-main' }, h('div', { class: 'pv-col' }, fetching, stage, bar), side)));
   container.appendChild(root);
+  // v2.6.9 (owner item 22): this page is either the normal Preview, the Preview shown in the small popup window (?popup=1: only the preview, no app bars, no back / steps / fullscreen),
+  // or the normal Preview whose content is parked while its popup window is open (a placeholder with Focus, Close and Bring back).
+  const asPopup = !emb && new URLSearchParams(location.search).get('popup') === '1';
+  if (asPopup) { document.documentElement.dataset.popupWin = '1'; document.documentElement.setAttribute('data-pv-full', ''); root.classList.add('is-full'); }
+  const canPop = !emb && !asPopup && mq('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches && typeof window.open === 'function';
+  let popWin = null, popTimer = 0, parked = null;
   document.documentElement.dataset.pv = emb && emb.src === 'random' ? 'random' : '1';   // toast.css: on a phone toasts sit just above the action bar (above Random's floating group in Random)
   // v2.6.2 (owner): the toast sits at the bottom edge of the preview body: just above the action bar, and above the floating Random buttons in Random. The heights are measured.
   const measure = () => { const s = document.documentElement.style, fl = stage.querySelector('.rnd-fab'); s.setProperty('--pv-bar-h', `${bar.offsetHeight || 60}px`); s.setProperty('--pv-float-h', `${fl ? fl.offsetHeight : 0}px`); };
@@ -114,6 +120,7 @@ export async function mount(container, ctx) {
   const onKey = (e) => {   // Left and Right arrow step too (not while typing, not with a modifier key)
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     const t = e.target; if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''))) return;
+    if (parked || asPopup) return;   // v2.6.9: no stepping while the preview is in its own window
     const n = around(); if (n) stepTo(e.key === 'ArrowLeft' ? n.prev : n.next);
   };
   document.addEventListener('keydown', onKey);
@@ -121,6 +128,40 @@ export async function mount(container, ctx) {
   // v2.6.3 (owner): no Fullscreen button in the installed phone app; a phone's browser gets REAL fullscreen (not CSS); a browser without element fullscreen (iPhone Safari) has no button
   const fsPlan = fullscreenPlan({ touch: mq('(pointer: coarse)').matches, standalone: !!(installState.get() || {}).standalone, supported: canFullscreen() });
   fsBtn.hidden = !fsPlan.show;
+  const popBtn = h('button', { type: 'button', class: 'btn-icon pv-popout', 'aria-label': 'Open in a small window', 'data-tip': 'Open in a small window', on: { click: () => openPopup() } }, icon('popout', { size: 20 }));
+  /** v2.6.9 (owner item 22): a small window with the preview only (no tabs, no address bar: the browser's popup style); this page shows a placeholder until it is closed or brought back. */
+  function openPopup() {
+    if (popWin && !popWin.closed) { popWin.focus(); return; }
+    const w = 1040, hgt = 720, left = Math.max(0, Math.round((screen.availWidth - w) / 2)), top = Math.max(0, Math.round((screen.availHeight - hgt) / 2));
+    const win = window.open(`/link/${encodeURIComponent(lid)}?popup=1`, `lk-pv-${lid}`, `popup=yes,width=${w},height=${hgt},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+    if (!win) { toast('The browser blocked the small window. Allow pop-ups for this site and try again.', { type: 'error' }); return; }
+    popWin = win; park();
+    popTimer = setInterval(() => { if (!popWin || popWin.closed) bringBack(); }, 600);   // closed by hand: the preview returns here
+  }
+  /** Parks the preview (its nodes are kept, not rebuilt) and shows the placeholder in the same card. */
+  function park() {
+    if (parked) return;
+    parked = [...root.childNodes];
+    const l = link();
+    const card = h('div', { class: 'pv-wrap pv-parked', role: 'status' },
+      h('div', { class: 'pv-parked-in' },
+        h('span', { class: 'pv-parked-ic', 'aria-hidden': 'true' }, icon('popout', { size: 30 })),
+        h('h2', { class: 'pv-parked-t', text: 'This preview is open in a small window' }),
+        h('p', { class: 'pv-parked-s', text: l ? linkTitle(l) : '' }),
+        h('div', { class: 'pv-parked-acts' },
+          h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => { try { popWin && popWin.focus(); } catch { /* ignore */ } } } }, icon('popout', { size: 18 }), 'Focus window'),
+          h('button', { type: 'button', class: 'btn', on: { click: () => bringBack() } }, icon('arrow-left', { size: 18 }), 'Bring back'),
+          h('button', { type: 'button', class: 'btn', on: { click: () => { try { popWin && popWin.close(); } catch { /* ignore */ } bringBack(); } } }, icon('close', { size: 18 }), 'Close window'))));
+    root.replaceChildren(card);
+  }
+  /** The window is closed (or the person asked): the preview content comes back exactly as it was. */
+  function bringBack() {
+    clearInterval(popTimer); popTimer = 0;
+    try { if (popWin && !popWin.closed) popWin.close(); } catch { /* ignore */ }
+    popWin = null;
+    if (!parked) return;
+    root.replaceChildren(...parked); parked = null; measure();
+  }
   function paintHead() {
     const l = link(); if (!l) return;
     const fav = h('span', { class: 'pv-fav', 'aria-hidden': 'true' }, h('span', { class: 'lfav-l', text: (l.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
@@ -129,7 +170,7 @@ export async function mount(container, ctx) {
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back', 'data-tip': 'Back', on: { click: back } }, icon('arrow-left', { size: 22 })),
       fav,
       h('div', { class: 'pv-id' }, h('h1', { class: 'pv-title', text: linkTitle(l) }), h('p', { class: 'pv-url', text: l.url })),
-      h('div', { class: 'pv-head-actions' }, ...stepButtons(), sideBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
+      h('div', { class: 'pv-head-actions' }, ...stepButtons(), sideBtn, canPop && popBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
     document.title = `${linkTitle(l)} | Linkivo`;
   }
 
@@ -192,7 +233,7 @@ export async function mount(container, ctx) {
     const ids = [...TABS.filter((t) => a.includes(t)), ...(relTab() ? ['related'] : [])];
     // v2.6.2 (owner): Open in new tab is the FIRST button of the tab row (css moves it to the far end on a wide screen)
     tabsEl.replaceChildren(h('a', { class: 'pv-tab pv-tab-open', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), h('span', { text: 'Open in new tab' })),
-      ...ids.map((t) => h('button', { type: 'button', role: 'tab', class: 'pv-tab', 'aria-selected': String(t === tab), 'data-tab': t, on: { click: () => choose(t, true) } }, icon(TAB_ICONS[t], { size: 18 }), h('span', { text: TAB_LABELS[t] }))));
+      ...ids.map((t) => h('button', { type: 'button', role: 'tab', class: 'pv-tab', 'aria-selected': String(t === tab), 'data-tab': t, on: { click: () => choose(t, true) } }, icon(TAB_ICONS[t], { size: 18 }), h('span', { text: tabLabel(t, link()) }))));
   }
   const onSideMq = () => { paintTabs(); if (tab === 'related' && !relTab()) choose(firstTab(avail()), false); };
   sideWide.addEventListener && sideWide.addEventListener('change', onSideMq);
@@ -202,7 +243,7 @@ export async function mount(container, ctx) {
     panelNode?.dispose?.();
     const built = t === 'related' ? { el: h('div', { class: 'pv-tabbody pv-relbody' }, relatedBlock(engine, link())) } : buildPanel(t, { link: link(), meta, engine, refetch: (o = {}) => load(!o.microlink, o), fullscreen: () => full, onSafe: () => paintVeil() });
     panelNode = built; panel.replaceChildren(built.el);
-    panel.setAttribute('aria-label', TAB_LABELS[t]);
+    panel.setAttribute('aria-label', tabLabel(t, link()));
     root.dataset.tab = t;
     paintVeil();
   }
@@ -266,6 +307,6 @@ export async function mount(container, ctx) {
   const off = engine.subscribe((e) => { if (e.type === 'change' && (e.links || []).includes(lid)) { if (!link() || link().del) { if (emb && emb.onGone) emb.onGone(); else back(); return; } paintHead(); paintBar(); if (tab === 'details') panelNode?.update?.({ link: link(), meta }); } });   // v2.3.2: points and flags update live in Details
   load();
 
-  return () => { disposed = true; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
+  return () => { disposed = true; clearInterval(popTimer); delete document.documentElement.dataset.popupWin; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
     setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measure); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

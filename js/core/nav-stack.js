@@ -58,7 +58,9 @@ export function handlePop() {
     return true;
   }
   const h = hist();
-  if (h && isMarker(h.state)) { skip++; h.back(); return true; }   // a leftover entry of a layer that is long closed: step over it
+  // v2.6.9 (owner: after "Show in folder" the browser Back changed only the address bar and a second Back went to the Library): the old code counted this step as OUR event and also swallowed
+  // the NEXT popstate, so the router never showed the page the browser had arrived at. Now only the step itself is ours; the arrival is routed (a second leftover entry is stepped over the same way).
+  if (h && isMarker(h.state)) { h.back(); return true; }   // a leftover entry of a layer that is long closed: step over it
   return false;
 }
 

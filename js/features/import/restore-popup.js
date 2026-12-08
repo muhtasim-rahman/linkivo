@@ -8,6 +8,7 @@
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
+import { registerDropTarget } from '../../ui/global-drop.js';   // v2.6.9
 import { toast } from '../../ui/toast.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getQueue } from '../../core/app-data.js';
@@ -25,9 +26,9 @@ export async function openRestorePopup({ engine, router = null, file = null }) {
     const input = h('input', { type: 'file', accept: '.json,.linkivo.json,application/json', hidden: true, on: { change: (e) => { read(e.target.files[0]); e.target.value = ''; } } });
     const drop = h('div', { class: 'imp-drop', tabindex: '0', role: 'button', 'aria-label': 'Choose a Linkivo backup file or drop it here',
       on: { click: () => input.click(), keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } },
-        dragover: (e) => { e.preventDefault(); drop.classList.add('is-over'); }, dragleave: () => drop.classList.remove('is-over'),
-        drop: (e) => { e.preventDefault(); drop.classList.remove('is-over'); read(e.dataTransfer?.files?.[0]); } } },
-      icon('shield', { size: 28 }), h('strong', { text: 'Choose a Linkivo backup' }), h('span', { class: 'help', text: 'or drop the file here' }));
+      } },   // v2.6.9 (owner): no drop handlers here; the app-wide drop overlay (ui/global-drop.js) hands the file to read() below
+      icon('shield', { size: 28 }), h('strong', { text: 'Choose a Linkivo backup' }), h('span', { class: 'help', text: 'or drop the file anywhere on the page' }));
+    const offDrop = registerDropTarget((fs) => read(fs[0]));
     const go = h('button', { type: 'button', class: 'btn btn-primary', disabled: true, text: 'Restore backup', on: { click: start } });
     const other = h('a', { class: 'link-btn is-sm imp-other', href: '/import', text: 'Import links from other files', on: { click: (e) => { if (router) { e.preventDefault(); sheet.close(); router.navigate('/import'); } } } });
 
@@ -49,7 +50,7 @@ export async function openRestorePopup({ engine, router = null, file = null }) {
       busy = false; go.disabled = !backup;
     }
     const sheet = openSheet({ title: 'Restore a Linkivo backup', body: h('div', { class: 'form' }, drop, input, panel.el, note, other, h('div', { class: 'imp-foot' }, go)), actions: [],   // v2.2.2: the link is small and left aligned, the button stays alone in the footer
-      onClose: () => { if (job) openJobDetails({ queue, engine, router, jobId: job.id, autoClose: true }); resolve(job); } });
+      onClose: () => { offDrop(); if (job) openJobDetails({ queue, engine, router, jobId: job.id, autoClose: true }); resolve(job); } });
     if (file) read(file);
   });
 }

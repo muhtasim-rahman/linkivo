@@ -255,9 +255,12 @@ export async function mount(container, ctx) {
   function startAuto() {
     clearInterval(timer); timer = 0; paused = false;
     const s0 = autoSeconds(); if (!s0) { auto = 0; paintAuto(); return; }
-    auto = s0; paintAuto();
+    // v2.6.9 (owner: after Stop, Start showed the stopped look first and the count began at n-1): paintAuto() reads `timer`, so the timer must exist BEFORE the first paint. Now Start paints
+    // "Next in 15s" (the full time) at once and the first tick, one second later, shows 14.
+    auto = s0;
     timer = setInterval(() => { if (disposed || document.hidden || paused) return; auto -= 1; if (auto <= 0) { next(); return; } paintAuto(); }, 1000);
     if (timer && typeof timer.unref === 'function') timer.unref();   // (tests in Node: a pending countdown must not keep the process alive; a browser returns a number)
+    paintAuto();
   }
   function stopAuto() { clearInterval(timer); timer = 0; auto = 0; paused = false; paintAuto(); }   // leaving the preview: no state change for the person's choice
   function pauseAuto() { if (!timer || paused) return; paused = true; paintAuto(); }

@@ -16,6 +16,23 @@ export const TAB_LABELS = { page: 'Page', video: 'Video', audio: 'Audio', pdf: '
 export const TAB_ICONS = { page: 'globe', video: 'video', audio: 'music', pdf: 'file', photo: 'image', shot: 'monitor', details: 'info', related: 'list' };
 
 const FILE_VIDEO = /\.(mp4|webm|ogv|ogg|mov|m4v)(\?|#|$)/i;
+const FILE_IMAGE = /\.(jpe?g|png|gif|webp|avif|bmp|svg|ico|heic|heif|tiff?)(\?|#|$)/i;
+
+/** v2.6.9 (owner): what a web address IS when its path ends in a file extension: 'photo', 'video', 'audio', 'pdf', or null (an ordinary page). Only the PATH counts (not the host), so it is "sure". Pure. */
+export function fileKind(raw) {
+  let u; try { u = new URL(raw); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const p = u.pathname;
+  if (FILE_IMAGE.test(p)) return 'photo';
+  if (FILE_VIDEO.test(p)) return 'video';
+  if (/\.(mp3|m4a|aac|wav|oga|opus|flac)$/i.test(p)) return 'audio';
+  if (/\.pdf$/i.test(p)) return 'pdf';
+  return null;
+}
+/** The address shown in the Photo tab: the link itself when it IS a picture file, else the page picture the details found. */
+export const photoSource = (link, meta) => (fileKind(link && link.url) === 'photo' ? link.url : meta && /^https?:\/\//i.test(meta.image || '') ? meta.image : null);
+/** The tab name: a direct picture file calls its tab "Photo" (not "Thumbnail"). */
+export const tabLabel = (t, link) => (t === 'photo' && fileKind(link && link.url) === 'photo' ? 'Photo' : TAB_LABELS[t]);
 
 /** true = the Worker said the page can be framed, false = it refuses (stored as `nf`), null = nobody knows yet. */
 export const frameState = (meta) => (meta && meta.frameable ? true : meta && meta.nf ? false : null);
@@ -45,8 +62,19 @@ export function embedFor(raw) {
 }
 
 /** Screenshot services. v2.3.1: thum.io first (no key; its free allowance is 1000 hits a month for the whole site, see CONTEXT), WordPress mShots as the second. */
-export const mshotUrl = (url, width = 1200) => `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${width}`;
-export const thumUrl = (url, width = 1200) => `https://image.thum.io/get/width/${width}/${url}`;
+/** v2.6.9 (owner): the size of a screenshot follows the user's screen. Four classes with a fixed ratio: phone 9:16 (portrait), tablet 3:4 portrait / 4:3 landscape, desktop 16:10, large screen 16:9.
+ *  `width` x `height` is the picture asked from the service, `viewport` the browser width the page is laid out for. Pure, tested. */
+export function shotSpec(vw = 1280, vh = 800) {
+  const w = Math.max(280, Math.round(vw || 0)), h = Math.max(280, Math.round(vh || 0)), land = w > h;
+  if (w < 600) return { id: 'phone', ratio: '9:16', width: 540, height: 960, viewport: 390 };
+  if (w < 1024) return land ? { id: 'tablet', ratio: '4:3', width: 1024, height: 768, viewport: 1024 } : { id: 'tablet', ratio: '3:4', width: 768, height: 1024, viewport: 768 };
+  if (w < 1600) return { id: 'desktop', ratio: '16:10', width: 1280, height: 800, viewport: 1366 };
+  return { id: 'large', ratio: '16:9', width: 1600, height: 900, viewport: 1920 };
+}
+/** mShots: `w` and `h` are the picture. A plain number keeps the old call shape (width only). */
+export const mshotUrl = (url, spec = 1200) => (typeof spec === 'number' ? `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec}` : `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec.width}&h=${spec.height}`);
+/** thum.io: width, crop (the height) and viewportWidth. [verify in a browser: thum.io may ignore an option it does not offer without a key; the picture is then simply its default size] */
+export const thumUrl = (url, spec = 1200) => (typeof spec === 'number' ? `https://image.thum.io/get/width/${spec}/${url}` : `https://image.thum.io/get/width/${spec.width}/crop/${spec.height}/viewportWidth/${spec.viewport}/${url}`);
 export const shotUrl = mshotUrl;   // kept: older callers (and tests) ask for the plain mShots address
 
 const FILE_AUDIO = /\.(mp3|m4a|aac|wav|oga|ogg|opus|flac)(\?|#|$)/i, FILE_PDF = /\.pdf(\?|#|$)/i;
@@ -57,8 +85,12 @@ export const pdfSource = (link) => (link && link.url && /^https?:\/\//i.test(lin
 export function availableTabs(link, meta) {
   const m = meta || {}, out = [];
   const web = safeHref(link && link.url) !== '#';
+  // v2.6.9 (owner): an address that ends in a picture or video file extension IS that file: only its own tab (plus Details; Suggested is added by the page)
+  const kind = web ? fileKind(link && link.url) : null;
+  if (kind === 'photo') return ['photo', 'details'];
+  if (kind === 'video') return ['video', 'details'];
   if (web && frameState(m) !== false && !pdfSource(link)) out.push('page');
-  if (m.image && /^https?:\/\//i.test(m.image)) out.push('photo');
+  if (photoSource(link, m)) out.push('photo');
   if (web) out.push('shot');
   if (videoSource(link, m)) out.push('video');
   if (audioSource(link, m)) out.push('audio');

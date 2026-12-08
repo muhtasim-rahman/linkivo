@@ -345,8 +345,19 @@ export class Engine {
   async duplicateFolder(id, name) {
     const src = this.folders.get(id);
     if (!src || src.del) return null;
-    const { id: _id, lc, up, del, pinned, ...rest } = src;
-    const copy = await this.createFolder({ ...rest, name: (name || `${src.name} copy`).slice(0, 80), order: (src.order || 0) + 1 });
+    const { id: _id, lc, up, del, pinned, lk: _lk, ...rest } = src;
+    const data = { ...rest, name: (name || `${src.name} copy`).slice(0, 80), order: (src.order || 0) + 1 };
+    let copy;
+    if (this.lk.folders.has(id)) {
+      // v2.6.9 (owner: copying a locked folder must leave NO plaintext window): the sanitiser drops the in-memory `lk` marker, so a plain createFolder would make a NORMAL folder and its links would
+      // be written to the normal tree. The copy is made LOCKED from its first write: the record carries the marker and is registered as locked BEFORE anything is saved, so the engine routes the
+      // folder and then every link (addLinks asks the folder) to the vault tree only. If the save fails (the vault session ended) the half-made copy is removed from memory again.
+      const t = this.now(), rec = { id: newId(t), ...sanitizeFolder(data, t), lk: true };
+      this.lk.folders.add(rec.id);
+      try { const ch = this._newChanges(); this._putFolder(ch, rec); await this._finish(ch); }
+      catch (e) { this.lk.folders.delete(rec.id); this.folders.delete(rec.id); throw e; }
+      copy = rec;
+    } else copy = await this.createFolder(data);
     const links = this.listLinks({ fid: id }).map(({ id: _l, fid, up: _u, del: _d, imp, ...fields }) => fields);
     if (links.length) await this.addLinks(links, { fid: copy.id, dedupe: false });
     return this.folders.get(copy.id);

@@ -58,6 +58,9 @@ export function openSheet({ title = '', body = null, actions = [], wide = false,
 
   const content = typeof body === 'function' ? body(api) : body;
   const bodyEl = h('div', { class: 'sheet-body' }, typeof content === 'string' ? h('p', { text: content }) : content);
+  // v2.6.9 (owner item 14, re-checked): on a phone the keyboard can cover the field that was just tapped (iOS does not shrink the page for it; Android does, a moment later). Once the keyboard has had
+  // time to open, the field is scrolled to the middle of the sheet's own scroll area. Nothing happens for buttons or on a screen with a physical keyboard.
+  bodyEl.addEventListener('focusin', (e) => { const t = e.target; if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches)) return; setTimeout(() => { try { if (t.isConnected) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* no scroll */ } }, 320); });
   const foot = actions.length ? h('div', { class: 'sheet-foot' }, actions.map((a) => h('button', {
     type: 'button', class: ['btn', a.variant === 'primary' && 'btn-primary', a.variant === 'danger' && 'btn-danger', a.variant === 'danger' && a.primary !== false && 'btn-primary', a.variant === 'quiet' && 'btn-quiet'],
     text: a.label, on: { click: async () => { const r = a.onClick ? await a.onClick(api) : undefined; if (a.closes !== false && r !== false) api.close(a.value ?? r); } }

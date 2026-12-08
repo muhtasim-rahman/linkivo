@@ -229,3 +229,16 @@
 .set-tint[hidden] { display: none; }
 .set-tint-cb { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
 .set-tint-t { display: grid; gap: 2px; } .set-tint-t b { font-weight: 600; } .set-tint-t small { color: var(--sub); font-size: var(--fs-sm); line-height: 1.35; }
+
+/* ================= v2.6.9 (owner item 42): the Testing section on a small screen, and the resizable results box ================= */
+.set-sec pre, .set-sec code, .mt-card pre, .wk-status pre, .wk-problems { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+.mt-tester table, .wk-status table { display: block; max-width: 100%; overflow-x: auto; }
+.mt-tools .btn, .mt-line .btn, .wk-status .btn { max-width: 100%; white-space: normal; text-align: left; }
+.mt-tester .seg { flex-wrap: wrap; max-width: 100%; }
+.mt-card img, .mt-img { max-width: 100%; height: auto; }
+.mt-head > :last-child, .mt-url, .mt-facts > * { overflow-wrap: anywhere; }
+.rz { display: grid; min-width: 0; }
+.rz-body { overflow: auto; min-width: 0; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--r-group) var(--r-group) 0 0; background: var(--bg); padding: var(--s2); }
+.rz-grip { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-group) var(--r-group); background: var(--surface-2); color: var(--sub); cursor: ns-resize; touch-action: none; transition: background-color var(--t-micro) var(--ease), color var(--t-micro) var(--ease); }
+.rz-grip:focus-visible, .rz.is-dragging .rz-grip { background: var(--accent-soft); color: var(--accent-text); outline-offset: -2px; }
+.rz.is-dragging { user-select: none; }

@@ -165,7 +165,7 @@ function mlQuotaRow() {
   const render = () => {
     const q = mlQuota(), on = mlEnabled();
     const info = null;
-    box.replaceChildren(row('Microlink allowance today', on ? `${q.left} of ${q.limit} lookups left (a reminder, Microlink may still answer).` : 'Switched off. Turn it on above.'));
+    box.replaceChildren(row('Microlink allowance today', `${q.left} of ${q.limit} lookups left on this device (a reminder, Microlink may still answer). It only runs when you press Extract with Microlink in a link's Details.`));   // v2.6.9: the on/off switch is long gone, so there is no "switched off" any more
   };
   subscribeQuota(() => { if (box.isConnected) render(); });
   render(); return box;

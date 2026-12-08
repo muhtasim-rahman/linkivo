@@ -133,3 +133,13 @@
 
 /* v2.6.3: Background jobs toolbar (Clear all) */
 .jobs-toolbar { display: flex; justify-content: flex-end; margin: 0 0 var(--s2); }
+
+/* v2.6.9 (owner): export preview drawn at the real page size (a tall sheet for Print), the note under it, and a one-at-a-time accordion that opens softly */
+.ex-pv { aspect-ratio: var(--pw, 16) / var(--ph, 9); width: min(100%, calc(var(--maxh, 380px) * var(--pw, 16) / var(--ph, 9))); margin-inline: auto; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 6px 18px rgba(0, 0, 0, .1); }
+.ex-pv-note { margin: var(--s1) 0 0; text-align: center; }
+.ex-preview-wrap { display: grid; gap: 0; }
+.ex-sec[open] .ex-sec-body { animation: lk-fade 200ms var(--ease) both; }
+.ex-sec { transition: border-color var(--t-micro) var(--ease), background-color var(--t-micro) var(--ease); }
+.ex-sec[open] { border-color: var(--line-strong); }
+.ex-preview { max-height: 220px; }
+@media (prefers-reduced-motion: reduce) { .ex-sec[open] .ex-sec-body { animation: none; } }

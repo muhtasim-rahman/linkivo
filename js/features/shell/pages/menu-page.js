@@ -19,6 +19,7 @@ import { unlockCard } from '../../vault/unlock-card.js';   // v2.5.3
 import { jobsButton } from '../../jobs/jobs-panel.js';
 import { getQueue, getEngine } from '../../../core/app-data.js';
 import { historyCard } from '../history-card.js';   // v2.4.2
+import { duplicatesCard } from '../duplicates-card.js';   // v2.6.9
 import { settingsCard } from '../settings-card.js';   // v2.4.2
 import { appInfoCard, appLinkButtons } from '../../settings/about-card.js';
 import { findEntry } from '../../settings/catalog.js';
@@ -52,6 +53,7 @@ export async function mount(container, ctx = {}) {
         h('div', { class: 'group' }, themeRow(), hide && renderControl(hide), linkRow('database', 'Import and export', 'Backup, restore, export formats', '/settings/data'))),
       settingsCard(),   // v2.4.2 (owner): a distinct filled card, so it clearly reads as Settings (was a plain row)
       historyCard(),   // v2.4.2 (owner): directly above the Recycle Bin card
+      duplicatesCard(),   // v2.6.9 (owner): the whole-library Duplicate scan
       binCard(),
       appInfoCard(),
       appLinkButtons(),

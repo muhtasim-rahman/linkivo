@@ -116,7 +116,7 @@
 .lmore, .lopen { color: var(--sub); } @media (hover: hover) { .lmore:hover, .lopen:hover { color: var(--text); } }
 .ltags { display: flex; gap: 4px; margin-top: 2px; } .ltag { font-size: var(--fs-xs); padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--sub); }
 .selbar { position: relative; display: flex; align-items: center; gap: 2px; padding: var(--s1) var(--s2); border: 1px solid var(--line-strong); border-radius: var(--r-group); background: color-mix(in srgb, var(--surface) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--shadow-float); } /* v2.2.2: no sideways scroll: icons only, count is a corner pill */
-.selbar[hidden] { display: none; } .selcount { position: absolute; top: -11px; left: 14px; padding: 1px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: var(--fs-xs); font-weight: 650; line-height: 1.5; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.18); } .selgap { flex: 1; min-width: 0; }
+.selbar[hidden] { display: none; } .selcount { position: absolute; top: -11px; left: 14px; padding: 1px 10px; border-radius: 999px; background: var(--accent-strong); color: var(--accent-fg); font-size: var(--fs-xs); font-weight: 650; line-height: 1.5; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.18); } .selgap { flex: 1; min-width: 0; }
 .selbtn { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; min-width: 44px; padding: 0 var(--s2); border-radius: var(--r-control); color: var(--text); justify-content: center; flex: none; }
 .selbtn.is-on { background: var(--accent-soft); }
 @media (hover: hover) { .selbtn:hover:not(:disabled) { background: var(--accent-soft); } } .selbtn.is-on { color: var(--accent-text); } .selbtn:disabled { opacity: 0.4; } .selbtn.is-danger { color: var(--danger); } .selbtn-l { display: none; font-size: var(--fs-sm); font-weight: 560; }
@@ -251,3 +251,42 @@
 .bin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bin-kind { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: 700 11px/18px var(--font-brand); letter-spacing: .04em; text-transform: uppercase; }
 .bin-empty:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ================= v2.6.9 (owner round) ================= */
+/* One tooltip: only the three-dot and the open-in-new-tab button have an app tooltip; the rest of a row shows the browser's own tooltip with the address (js/features/library/link-row.js). */
+/* Flag icons: one fixed box. An empty box takes no room; a new icon pops in, a removed one fades out (no row is rebuilt for a pin or a favourite). */
+.lflags:empty { display: none; }
+.lflag { display: inline-grid; transition: opacity 160ms var(--ease), transform 160ms var(--ease); }
+.lflag.is-new { animation: lk-flag-in 200ms var(--ease) both; }
+.lflag.is-out { opacity: 0; transform: scale(.55); pointer-events: none; }
+@keyframes lk-flag-in { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
+/* Selecting: the three-dot (list rows too) fades out and keeps its room, the open-in-new-tab button fades out, the flags do not slide. Nothing jumps. */
+.lrow .lmore { transition: opacity var(--t-micro, 120ms) var(--ease), visibility var(--t-micro, 120ms) var(--ease), color var(--t-micro, 120ms) var(--ease); }
+.lrow.is-selecting .lmore { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) {
+  .lrow.is-selecting:hover .lopen, .lrow.is-selecting .lopen { display: inline-grid; opacity: 0; translate: 8px -50%; pointer-events: none; }
+  .lrow:not(.is-card).is-selecting:hover .lflags, .lrow:not(.is-card).is-selecting:focus-within .lflags { transform: none; }
+}
+/* The check box fades in on touch screens too (it used to pop in with display: none). */
+@media (hover: none), (pointer: coarse) {
+  .lrow:not(.is-selecting):not(.is-selected) .lcheck { display: grid; opacity: 0; pointer-events: none; }
+}
+.lcheck { transition: opacity var(--t-micro, 120ms) var(--ease), background-color var(--t-micro, 120ms) var(--ease), border-color var(--t-micro, 120ms) var(--ease), color var(--t-micro, 120ms) var(--ease); }
+.lrow { transition: background-color var(--t-micro, 120ms) var(--ease), opacity var(--t-std, 200ms) var(--ease); }
+.vlist.is-grid .lrow.is-card { transition: background-color var(--t-micro, 120ms) var(--ease), border-color var(--t-micro, 120ms) var(--ease), opacity var(--t-std, 200ms) var(--ease); }
+
+/* v2.6.9: the Photos / Videos / PDFs chips sit right after All and read a little differently from the site chips (a bar under the label when on) */
+.chip-kind { font-weight: 600; }
+
+/* v2.6.9: the Merge sheet: "The merged folder is" Locked / Not locked (two tappable choices, a radio group) */
+.mg-group { display: grid; gap: var(--s2); }
+.mg-opt { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer; transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease); }
+.mg-opt[aria-checked='true'] { background: var(--accent-soft); border-color: var(--accent); }
+.mg-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); color: var(--accent-text); }
+.mg-t { display: grid; gap: 2px; min-width: 0; } .mg-t .help { margin: 0; }
+
+/* v2.6.9 (owner item 7): the drag rectangle (ui/drag-select.js) over a list; rows and pictures are not natively draggable, so the drag is ours */
+.dsel { position: absolute; z-index: 6; pointer-events: none; border: 1px solid var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, transparent); transition: opacity var(--t-micro) var(--ease); }
+.dsel.is-out { opacity: 0; }
+html.is-dragsel, html.is-dragsel * { user-select: none !important; -webkit-user-select: none !important; cursor: crosshair !important; }
+.lrow img, .hs-item img, .bin-row img { -webkit-user-drag: none; user-drag: none; }

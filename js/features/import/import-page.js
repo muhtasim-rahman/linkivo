@@ -17,6 +17,7 @@ import { plural, relativeTime } from '../../core/format.js';
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
 import { createImportForm, takeFiles, takeText } from './import-form.js';
 import { openJobDetails } from './import-progress.js';
+import { registerDropTarget } from '../../ui/global-drop.js';   // v2.6.9
 
 const STATUS = { queued: 'Waiting', running: 'Working', paused: 'Paused', stopped: 'Stopped', failed: 'Failed', done: 'Finished' };
 
@@ -61,13 +62,9 @@ export async function mount(container, ctx) {
   renderJobs();
   ilog?.purgeOld?.().catch(() => {});   // v2.2.3: "Auto delete recent imports" (setting, off by default)
 
-  const over = (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); page.classList.add('is-over'); } };
-  const leave = () => page.classList.remove('is-over');
-  const drop = (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); leave(); form.addFiles(e.dataTransfer.files); } };
-  page.addEventListener('dragover', over); page.addEventListener('dragleave', leave); page.addEventListener('drop', drop);
-  // v2.2.3 (owner): the form's own drop zone stops the event, so the page never saw the drop and kept its highlight (accent tint on the input card)
-  // for good. A capture listener sees every drop first, and a drag that ends elsewhere clears it too.
-  page.addEventListener('drop', leave, true); window.addEventListener('dragend', leave); window.addEventListener('drop', leave);
+  // ! Removed in v2.6.9 (owner: two drop fields, a custom highlight): the page-level dragover / drop handlers and the 'is-over' tint. ONE drop for the whole app now (ui/global-drop.js): a full-page
+  //   overlay on every page. On this page it hands the files straight to the form (the Files tab opens by itself); the drop box here is only clicked to choose files.
+  const offDrop = registerDropTarget((files) => form.addFiles(files));
   setTimeout(() => form.focus(), 80);
-  return () => { offJob(); offRem?.(); offLog?.(); removeDock(); form.destroy(); window.removeEventListener('dragend', leave); window.removeEventListener('drop', leave); };
+  return () => { offJob(); offRem?.(); offLog?.(); offDrop(); removeDock(); form.destroy(); };
 }

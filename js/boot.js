@@ -23,6 +23,7 @@ import { loadProfile, cachedProfile, applyProfileLook } from './core/profile-dat
 import { ensureUnlocked, startLockWatch, installSensitiveGate } from './features/lock/lock-controller.js';   // v2.5.0 app lock
 import { setRefreshHandler, refreshApp } from './core/refresh.js';
 import { initPullRefresh } from './ui/pull-refresh.js';
+import { installGlobalDrop } from './ui/global-drop.js';   // v2.6.9: ONE full-page file drop for the whole app
 import { sleep } from './core/utils.js';
 import { toast } from './ui/toast.js';
 import { initBackupReminder } from './features/export/backup-reminder.js';
@@ -108,8 +109,9 @@ export async function boot() {
 
   // Pull down at the top of a page that can change (library, folder, history, profile: route flag `refresh`) = in-app refresh of that page's
   // data. No setting, no app reload, no splash, no update check (updates have their own checks). Pages without the flag ignore the gesture.
+  installGlobalDrop({ router });   // v2.6.9 (owner): drag files over any page = one overlay; supported files open the Import page (Files tab)
   initPullRefresh({ scroller: container, enabled: () => getSession().mode !== 'none' && router.canRefresh(),
-    onRefresh: () => refreshApp(), holdEnabled: () => prefs.get('ui.pullReload', true) !== false });   // v2.5.7: the hold-to-reload part has a setting
+    onRefresh: () => refreshApp(), reloadEnabled: () => prefs.get('ui.pullReload', true) !== false });   // v2.5.7: the reload stage has a setting (v2.6.9: no more hold)
   // v2.5.3 (owner): ONE refresh for the gesture, the header icon and the menus: sync the account, then rebuild the page from the current data (like a reload of that page)
   setRefreshHandler(async () => {
     forgetThumbs();   // v2.5.7 (owner): a refresh makes every row ask for its saved picture and page data again (a picture that did not load, or an old one, comes back right)

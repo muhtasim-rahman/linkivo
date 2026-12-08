@@ -6,7 +6,7 @@
  * API: default export format { id:'print', options, visual:true, previewHtml, toText, build }
  */
 import { commonOptions, textBlob } from './common.js';
-import { renderPage, loadLogo, PAGE_SIZES } from './page-render.js';
+import { renderPage, loadLogo, PAGE_SIZES, paperPx } from './page-render.js';
 import { pageOptions } from './webpage.js';
 
 async function toText(items, o, ctx = {}) { return renderPage(items, o, { mode: 'print', label: ctx.label, now: ctx.now, logo: await loadLogo() }); }
@@ -23,7 +23,9 @@ export default {
     ...commonOptions()
   ],
   preview: async (items, o, ctx) => (await toText(items.slice(0, 4), o, ctx)).slice(0, 600),
-  previewHtml: async (items, o, ctx = {}) => renderPage(items, { ...o, theme: 'light' }, { mode: 'web', label: ctx.label, limit: 6, logo: await loadLogo() }),
+  // v2.6.9 (owner: fix Print): the preview is ONE real sheet of the chosen paper (size, direction, margins, header, footer), not the screen page it used to show; previewSize tells the popup how big that sheet is
+  previewHtml: async (items, o, ctx = {}) => renderPage(items, { ...o, theme: 'light' }, { mode: 'print', paper: true, label: ctx.label, limit: 6, now: ctx.now, logo: await loadLogo() }),
+  previewSize: (o) => paperPx(o),
   toText,
   async build(items, o, ctx) { return textBlob(await toText(items, o, ctx), 'text/html'); }
 };

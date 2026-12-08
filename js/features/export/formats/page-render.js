@@ -17,6 +17,10 @@ export const ACCENTS = { blue: '#2563eb', emerald: '#059669', violet: '#7c3aed',
 export const PAGE_SIZES = { a4: 'A4', a5: 'A5', letter: 'Letter' };
 export const SHOW_CHOICES = [{ value: 'icon', label: 'Icon' }, { value: 'url', label: 'URL' }, { value: 'desc', label: 'Description' }, { value: 'tags', label: 'Tags' }, { value: 'added', label: 'Date' }, { value: 'num', label: 'Numbers' }];
 const MARGINS = { narrow: '8mm', normal: '14mm', wide: '22mm' };
+/** v2.6.9: a paper size in CSS pixels (96 per inch), portrait; swapped for landscape. The Print preview is drawn on exactly this page, the opened file shows the same sheet on screen. Pure, tested. */
+export const PAGE_PX = { a4: [794, 1123], a5: [559, 794], letter: [816, 1056] };
+export const MARGIN_PX = { narrow: 30, normal: 53, wide: 83 };
+export function paperPx(o = {}) { const [w, h] = PAGE_PX[o.pageSize] || PAGE_PX.a4; return o.orientation === 'landscape' ? { w: h, h: w } : { w, h }; }
 const SCALES = { small: 0.88, normal: 1, large: 1.14 };
 
 /** An address that may become a clickable link: http or https only. Anything else (javascript:, data:) is dropped. */
@@ -35,7 +39,7 @@ export async function loadLogo() {
   return logoCache;
 }
 
-function css(o, mode) {
+function css(o, mode, paper = false) {
   const ac = ACCENTS[o.accent] || ACCENTS.blue, mono = mode === 'print' && o.color === 'mono';
   const dense = o.density === 'comfortable' ? 1.25 : 1, scale = (SCALES[o.scale] || 1) * (mode === 'print' ? 0.95 : 1);
   const theme = mode === 'print' ? 'light' : (o.theme || 'light');
@@ -67,7 +71,8 @@ table.tb{width:100%;border-collapse:collapse;margin-top:4px}.tb th{text-align:le
 .ft{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:34px;padding-top:12px;border-top:1px solid var(--line);color:var(--mut);font-size:.8em}.ft a{color:var(--ac);font-weight:600}
 ${mode === 'print' ? `@page{size:${size} ${o.orientation === 'landscape' ? 'landscape' : 'portrait'};margin:${MARGINS[o.margin] || MARGINS.normal};${o.pageNumbers === false ? '' : '@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9pt system-ui;color:#5b6b82}'}}
 table.sheet{width:100%;border-collapse:collapse}table.sheet>thead{display:table-header-group}table.sheet>tfoot{display:table-footer-group}table.sheet>thead>tr>td,table.sheet>tfoot>tr>td,table.sheet>tbody>tr>td{padding:0;border:0}
-.ft{margin-top:10px}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}` : `@media(max-width:560px){.wrap{padding:26px 14px 40px}.dt{display:none}}`}
+.ft{margin-top:10px}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+${(() => { const { w, h } = paperPx(o), m = MARGIN_PX[o.margin] || MARGIN_PX.normal; return `@media screen{html{background:${paper ? '#fff' : '#e8ecf2'}}.wrap{width:${w}px;max-width:100%;margin:${paper ? '0' : '22px auto'};padding:${m}px;background:#fff;color:#0c1629;min-height:${paper ? h : 0}px${paper ? ';overflow:hidden' : ';box-shadow:0 1px 3px rgba(0,0,0,.14),0 10px 30px rgba(0,0,0,.12)'}}.pb{position:fixed;right:16px;top:14px;z-index:9;padding:9px 16px;border:0;border-radius:99px;background:var(--ac);color:#fff;font:600 14px system-ui;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2)}}@media print{.pb{display:none!important}.wrap{box-shadow:none}}`; })()}` : `@media(max-width:560px){.wrap{padding:26px 14px 40px}.dt{display:none}}`}
 ${mono ? '.gt{background:#111 !important}img{filter:grayscale(1)}' : ''}`;
 }
 
@@ -92,7 +97,7 @@ async function groupBody(g, start, show, o) {
   return { html: out.join(''), end: n };
 }
 
-export async function renderPage(items, o = {}, { mode = 'web', label = 'Library', limit = 0, now = Date.now(), logo = '' } = {}) {
+export async function renderPage(items, o = {}, { mode = 'web', label = 'Library', limit = 0, now = Date.now(), logo = '', paper = false } = {}) {   // v2.6.9: `paper` = the Print preview (one sheet, exactly the paper size, no button)
   const show = new Set(o.show && o.show.length ? o.show : ['icon', 'url']);
   const sel = selectItems(items, o), shown = limit ? sel.slice(0, limit) : sel;
   const groups = groupItems(shown, o.group || 'folder');
@@ -108,5 +113,5 @@ export async function renderPage(items, o = {}, { mode = 'web', label = 'Library
   const main = `<main>${body.join('') || '<p class="cap">No links to show.</p>'}</main>`;
   const content = mode === 'print' ? `<table class="sheet"><thead><tr><td>${header}</td></tr></thead><tbody><tr><td>${main}</td></tr></tbody><tfoot><tr><td>${footer}</td></tr></tfoot></table>` : `${header}${main}${footer}`;
   // watermark: a generator meta and a comment, so the file can be recognised as a Linkivo export by its content
-  return `<!DOCTYPE html>\n<!-- Exported by Linkivo ${esc.html(appInfo.version)} - ${esc.html(appInfo.hosting)} -->\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="generator" content="Linkivo ${esc.html(appInfo.version)}"><title>${title} - Linkivo</title><style>${css(o, mode)}</style></head><body><div class="wrap">${content}</div></body></html>`;
+  return `<!DOCTYPE html>\n<!-- Exported by Linkivo ${esc.html(appInfo.version)} - ${esc.html(appInfo.hosting)} -->\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="generator" content="Linkivo ${esc.html(appInfo.version)}"><title>${title} - Linkivo</title><style>${css(o, mode, paper)}</style></head><body>${mode === 'print' && !paper ? '<button class="pb" type="button">Print or save as PDF</button><script>document.querySelector(".pb").addEventListener("click",function(){window.print()})</script>' : ''}<div class="wrap">${content}</div></body></html>`;
 }

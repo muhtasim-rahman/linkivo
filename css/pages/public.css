@@ -4,7 +4,7 @@
 /* the app sets overflow:hidden on body (it scrolls inside its own container); these pages scroll like a normal document */
 :root:has(body.pub) { height: auto; overscroll-behavior: auto; scroll-behavior: smooth; scroll-padding-top: 76px; }
 body.pub { height: auto; min-height: 100%; overflow: visible; overscroll-behavior: auto; display: flex; flex-direction: column; }
-.pub-skip { position: absolute; left: var(--s3); top: -60px; z-index: 100; padding: var(--s2) var(--s4); border-radius: var(--r-control); background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.pub-skip { position: absolute; left: var(--s3); top: -60px; z-index: 100; padding: var(--s2) var(--s4); border-radius: var(--r-control); background: var(--accent-strong); color: var(--accent-fg); font-weight: 600; }
 .pub-skip:focus { top: var(--s3); }
 .pub-wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding-left: max(var(--s4), env(safe-area-inset-left)); padding-right: max(var(--s4), env(safe-area-inset-right)); }
 
@@ -104,7 +104,7 @@ body.pub { height: auto; min-height: 100%; overflow: visible; overscroll-behavio
 @media (hover: hover) { .pub-side-list a:hover { text-decoration: none; background: var(--surface); color: var(--text); } }
 .pub-side-list a.is-now { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
 .pub-side-n { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); font: 700 11px var(--font-brand); }
-.pub-side-list a.is-now .pub-side-n { background: var(--accent); color: var(--accent-fg); }
+.pub-side-list a.is-now .pub-side-n { background: var(--accent-strong); color: var(--accent-fg); }
 .pub-toc { margin-top: var(--s2); padding: var(--s3) var(--s4); border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
 .pub-toc-h { margin-bottom: var(--s2); color: var(--sub); font: 700 var(--fs-xs) var(--font-brand); letter-spacing: .08em; text-transform: uppercase; }
 .pub-toc ol { display: grid; gap: 1px; counter-reset: t; }
@@ -121,7 +121,7 @@ body.pub { height: auto; min-height: 100%; overflow: visible; overscroll-behavio
 @media (hover: hover) { .pub-rail a:hover { text-decoration: none; border-color: var(--accent); color: var(--text); } }
 .pub-rail-n { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); font: 700 12px var(--font-brand); }
 .is-done .pub-rail-n { background: var(--accent-soft); color: var(--accent-text); }
-.is-now a { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; } .is-now .pub-rail-n { background: var(--accent); color: var(--accent-fg); }
+.is-now a { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; } .is-now .pub-rail-n { background: var(--accent-strong); color: var(--accent-fg); }
 @media (min-width: 900px) { .pub-rail { display: none; } }
 
 /* article */

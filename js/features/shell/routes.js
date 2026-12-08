@@ -32,6 +32,7 @@ export const ROUTES = [
 
   { id: 'activity', pattern: '/profile/activity', title: 'Activity', parent: '/profile', guard: 'auth', tab: 'menu', refresh: true, load: () => import('../insights/activity-page.js') },   // v2.5.2
   { id: 'stats', pattern: '/profile/stats', title: 'Stats', parent: '/profile', guard: 'auth', tab: 'menu', refresh: true, load: () => import('../insights/stats-page.js') },
+  { id: 'duplicates', pattern: '/duplicates', title: 'Duplicates', parent: (p, env) => (env.isWide ? '/library' : '/menu'), guard: 'auth', tab: 'menu', refresh: true, load: () => import('../duplicates/duplicates-page.js') },   // v2.6.9 (owner): Duplicate scan
   { id: 'menu', pattern: '/menu', title: 'Menu', parent: '/library', guard: 'auth', refresh: true, tab: 'menu', load: () => import('./pages/menu-page.js') },
   { id: 'profile', pattern: '/profile', title: 'Profile', parent: (p, env) => (env.isWide ? '/library' : '/menu'), guard: 'auth', tab: 'menu', refresh: true, load: () => import('./pages/profile-page.js') },
   { id: 'settings', pattern: '/settings', title: 'Settings', parent: (p, env) => (env.isWide ? '/library' : '/menu'), guard: 'auth', refresh: true, tab: 'settings', load: settings },

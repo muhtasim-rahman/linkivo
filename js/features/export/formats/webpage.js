@@ -26,6 +26,7 @@ export default {
   options: [...pageOptions(false), ...commonOptions()],
   preview: async (items, o, ctx) => (await toText(items.slice(0, 4), o, ctx)).slice(0, 600),
   previewHtml: async (items, o, ctx = {}) => renderPage(items, o, { mode: 'web', label: ctx.label, limit: 6, logo: await loadLogo() }),
+  previewSize: () => ({ w: 900, h: 506 }),   // v2.6.9: the screen page is previewed at a laptop-sized window
   toText,
   async build(items, o, ctx) { return textBlob(await toText(items, o, ctx), 'text/html'); }
 };

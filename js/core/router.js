@@ -89,22 +89,25 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
   // mounts the same page again and puts the scroll back. { keepScroll: true } does the same when the page is re-mounted without a suspend (PIN set, changed or removed).
   let parked = null;
   const scrollMemo = new Map();   // path+search -> scrollTop when the page was left (kept for this tab only)
+  // v2.6.9 (owner: a glitch right after unlocking): it returns a promise that resolves when the scroll is back, so the lock screen can wait for it before it fades (the list used to jump while it faded)
   function restoreScroll(target) {
-    if (!(target > 0)) return;
-    let frames = 0;
-    const step = () => {
-      container.style.scrollBehavior = 'auto'; container.scrollTop = target;
-      if (Math.abs(container.scrollTop - target) < 2 || ++frames > 40) { requestAnimationFrame(() => { container.style.scrollBehavior = ''; }); return; }
-      requestAnimationFrame(step);   // the page may still be filling with rows: try again until it is tall enough (about 0.6 s at most)
-    };
-    requestAnimationFrame(step);
+    if (!(target > 0)) return Promise.resolve();
+    return new Promise((done) => {
+      let frames = 0;
+      const step = () => {
+        container.style.scrollBehavior = 'auto'; container.scrollTop = target;
+        if (Math.abs(container.scrollTop - target) < 2 || ++frames > 40) { requestAnimationFrame(() => { container.style.scrollBehavior = ''; done(); }); return; }
+        requestAnimationFrame(step);   // the page may still be filling with rows: try again until it is tall enough (about 0.6 s at most)
+      };
+      requestAnimationFrame(step);
+    });
   }
   async function reevaluateKeeping({ keepScroll = false } = {}) {
     const p = parked; parked = null;
     const target = p ? p.scroll : keepScroll ? container.scrollTop : 0;
     const path = p ? p.path : current ? fullPath() : location.pathname + location.search;
     await go(path, { force: true });
-    restoreScroll(target);
+    await restoreScroll(target);
   }
 
   function unmountCurrent() {

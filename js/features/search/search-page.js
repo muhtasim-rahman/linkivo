@@ -17,7 +17,8 @@ import { getEngine } from '../../core/app-data.js';
 import { getLock } from '../../core/lock.js';
 import { vaultOn, vaultCodeMatch, getVault, subscribeVault, VAULT_PREFIXES } from '../../core/vault.js';
 import { tryCode } from '../vault/vault-unlock.js';
-import { playUnlockBurst } from '../../ui/unlock-burst.js';
+import { toast } from '../../ui/toast.js';   // v2.6.9
+import { playUnlockBurst, unlockToastLead } from '../../ui/unlock-burst.js';   // v2.6.9: the animation plays inside a toast (owner)
 import { plural } from '../../core/format.js';
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { faviconUrl, linkTitle, safeHref, folderTile } from '../library/folder-style.js';
@@ -81,6 +82,10 @@ export async function mount(container, ctx) {
     const folders = engine ? searchFolders(engine.listFolders(), q) : [];
     const sets = withApp ? searchSettings(visibleCatalog(), visibleSections(), q) : [];
     const tab = prefs.get('lib.openIn', 'preview') === 'tab';
+    // v2.6.9 (owner: an action must not rebuild the whole page): a data change that leaves every shown result the same (a pin, a favourite: the results do not show them) repaints nothing
+    const sig = [q, tab, st.shown.pages, st.shown.settings, st.shown.folders, st.shown.links, pgs.map((r) => r.page.path).join(), sets.map((r) => r.entry.id).join(), folders.map((r) => r.folder.id + r.folder.name).join(), links.map(({ link: l }) => `${l.id}${l.title}${l.host}${engine ? (engine.getFolder(l.fid) || {}).name : ''}`).join()].join('\u0001');
+    if (!fresh && st.had && sig === st.sig) { st.grow = null; return; }
+    st.sig = sig;
     const nodes = [];
     if (pgs.length) nodes.push(group('Pages', pgs.length, pgs.slice(0, st.shown.pages).map((r) => li(h('a', { class: 'sp-item', href: r.page.path, on: { click: (e) => openFrom(e, q) } }, h('span', { class: 'sp-ic' }, icon(r.page.icon, { size: 18 })), h('span', { class: 'sp-t' }, h('span', { class: 'sp-name' }, marked(r.page.label, ws)), h('span', { class: 'sp-sub', text: r.page.desc }))))), 'pages', st.shown.pages));
     // v2.6.2 (owner): a settings result must always lead somewhere: the Recycle Bin entry is a card at the top (not a row of a section), so it opens its page directly
@@ -118,7 +123,8 @@ export async function mount(container, ctx) {
   async function tryVaultCode(code) {
     const nf = nothingFound(); out.replaceChildren(nf.el); st.had = false;
     if (getVault().open) return;
-    if (await tryCode(code) && nf.ic.isConnected) playUnlockBurst(nf.ic, { inline: true });
+    // v2.6.9 (owner): a right code shows a toast and the padlock opens INSIDE it (a wrong code still shows nothing: no sign that locked folders exist)
+    if (await tryCode(code)) { const lead = unlockToastLead(); toast('Locked folders are open.', { lead, duration: 2400 }); playUnlockBurst(lead, { inline: true, hold: 1500 }); }
   }
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => setQuery(input.value), 70); clear.hidden = !input.value; });
   input.addEventListener('keydown', (e) => {

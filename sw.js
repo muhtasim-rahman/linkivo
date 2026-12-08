@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.8';
+const VERSION = '2.6.9';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -66,6 +66,7 @@ const PRECACHE = [
   '/css/components/buttons.css',
   '/css/components/feedback.css',
   '/css/components/forms.css',
+  '/css/components/global-drop.css',
   '/css/components/kit.css',
   '/css/components/nav.css',
   '/css/components/sheet.css',
@@ -78,6 +79,7 @@ const PRECACHE = [
   '/css/core/tokens.css',
   '/css/pages/auth.css',
   '/css/pages/data.css',
+  '/css/pages/duplicates.css',
   '/css/pages/history.css',
   '/css/pages/library.css',
   '/css/pages/lock.css',
@@ -181,6 +183,9 @@ const PRECACHE = [
   '/js/features/check/check-sheet.js',
   '/js/features/docs/docs-content.js',
   '/js/features/docs/docs-page.js',
+  '/js/features/duplicates/dup-ignore.js',
+  '/js/features/duplicates/duplicate-model.js',
+  '/js/features/duplicates/duplicates-page.js',
   '/js/features/export/backup-crypto.js',
   '/js/features/export/backup-reminder.js',
   '/js/features/export/copy-clipboard.js',
@@ -289,6 +294,7 @@ const PRECACHE = [
   '/js/features/share/share-model.js',
   '/js/features/share/share-page.js',
   '/js/features/shell/bin-card.js',
+  '/js/features/shell/duplicates-card.js',
   '/js/features/shell/history-card.js',
   '/js/features/shell/install-banner.js',
   '/js/features/shell/install-card.js',
@@ -320,12 +326,15 @@ const PRECACHE = [
   '/js/ui/browser-history-note.js',
   '/js/ui/confirm.js',
   '/js/ui/dock.js',
+  '/js/ui/drag-select.js',
   '/js/ui/edge-fade.js',
   '/js/ui/empty-state.js',
   '/js/ui/float-scroll.js',
+  '/js/ui/global-drop.js',
   '/js/ui/icons.js',
   '/js/ui/image-menu.js',
   '/js/ui/img-fade.js',
+  '/js/ui/keyed.js',
   '/js/ui/lock-button.js',
   '/js/ui/long-press.js',
   '/js/ui/motion.js',
@@ -334,6 +343,7 @@ const PRECACHE = [
   '/js/ui/popover.js',
   '/js/ui/pull-refresh.js',
   '/js/ui/refresh-button.js',
+  '/js/ui/resize-box.js',
   '/js/ui/scroll-fade.js',
   '/js/ui/scroll-row.js',
   '/js/ui/secret-field.js',
@@ -345,6 +355,7 @@ const PRECACHE = [
   '/js/ui/shortcut-help.js',
   '/js/ui/skeleton.js',
   '/js/ui/smooth-details.js',
+  '/js/ui/sticky-fade.js',
   '/js/ui/tag-input.js',
   '/js/ui/task-chip.js',
   '/js/ui/thumb.js',

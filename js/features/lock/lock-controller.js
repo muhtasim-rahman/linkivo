@@ -23,6 +23,11 @@ import { resetSecurityGate } from '../../core/security-gate.js';
 import { endSplash } from '../splash/splash.js';
 import { showLockScreen } from './lock-screen.js';
 import { askPin } from './pin-sheet.js';
+import { prefs } from '../../core/local-prefs.js';   // v2.6.9
+
+/** v2.6.9 (owner): right after a sign-in the PIN screen waits one minute; without the PIN the account is signed out again. Pure: `loginAt` is when the person signed in on this device (core: device.login). */
+export const SIGNIN_PIN_MS = 60 * 1000;
+export const isFreshSignIn = (loginAt, now = Date.now(), window = 2 * 60 * 1000) => Number(loginAt) > 0 && now - Number(loginAt) >= 0 && now - Number(loginAt) <= window;
 
 const WINDOW_MS = 5 * 60 * 1000, TICK_MS = 15000, KEEP_ALIVE_MS = 60000;
 let screen = null, loadedKey = '', verifiedAt = 0, reinitFn = null;
@@ -43,8 +48,17 @@ export async function ensureUnlocked(session) {
   if (await tryResume()) { markVerified(); return true; }   // v2.5.5: "Ask for the PIN on every reload" is OFF and the Auto lock time has not passed
   endSplash();   // the lock screen is the first thing seen
   return new Promise((resolve) => {
-    let settled = false, off = () => {};
-    const done = (v) => { if (settled) return; settled = true; off(); resolve(v); };
+    let settled = false, off = () => {}, gate = 0;
+    const done = (v) => { if (settled) return; settled = true; clearTimeout(gate); off(); resolve(v); };
+    // v2.6.9 (owner): signed in a moment ago and the PIN screen is not opened within a minute = signed out. Only for an account that was just signed in (not a reload, not a lock).
+    if (session.mode === 'account' && isFreshSignIn(prefs.get('device.login', 0))) {
+      gate = setTimeout(async () => {
+        if (settled) return;
+        log.info('lock', 'no PIN within a minute of sign-in: signed out');
+        try { const [a, s] = await Promise.all([import('../auth/auth-service.js'), import('../search/search-store.js')]); s.clearSearchHistory(); await a.signOutUser(); toast('You were signed out: the PIN was not entered within a minute.'); } catch (e) { log.warn('lock', 'sign-out after the PIN time failed', String(e && e.message || e)); }
+      }, SIGNIN_PIN_MS);
+      if (gate && typeof gate === 'object' && gate.unref) gate.unref();
+    }
     off = subscribeSession((s) => { if (keyOf(s) !== key) { screen && screen.dispose(); screen = null; loadedKey = ''; done(false); } });   // logged out from the lock screen
     showLockScreen({ session, router: null, onUnlocked: () => { markVerified(); screen = null; done(true); } }).then((s) => { screen = s; });
   });

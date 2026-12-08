@@ -1,62 +1,48 @@
 /**
- * Linkivo — js/ui/pull-refresh.js  (v2.2.1, v2.2.2)
+ * Linkivo — js/ui/pull-refresh.js  (v2.2.1 ... rewritten in v2.6.9)
  * Purpose: pull down at the top of a page to refresh it (phones). The browser's own pull-to-refresh is disabled app-wide (it reloads the whole app and
- *          replays the splash), so the app provides its own in-app refresh. It only runs on pages that ask for it (`enabled()`), has no setting.
- * Design (v2.2.1, owner request): the PAGE STAYS STILL. Only a round indicator slides down from above the screen, following the finger with resistance.
- *   - while pulling, the refresh icon turns with the pull and a ring around it fills; past the threshold the ring completes and the indicator pops slightly
- *   - on release it settles at its resting spot and the icon spins THERE; when the refresh is done it slides back up and fades out
- *   (v2.1.4 moved the whole page down, which looked heavy and the icon barely moved.)
- * v2.2.2 (owner request: more minimal): the indicator is a small 30px circle holding only a thin ring (no icon): the ring fills while pulling, grows a
- *          little when ready, and becomes a short spinning arc while refreshing.
- * v2.5.6 (owner): a SECOND, deliberate gesture. Pull all the way down (FULL) and keep holding: a second ring around the indicator starts to count down HOLD_MS (3.5 seconds since v2.5.7). If the finger
- *          is still down and still pulled all the way when it ends, letting go RELOADS the whole app (a hard refresh, like the browser's own). Raising the finger a little (below FULL minus
- *          SLACK) cancels the countdown, and letting go before it ends is the normal in-app refresh. This replaces the v2.2.1 rule that the gesture never reloads (D-061 -> D-218).
- * v2.5.7 (owner): the hold is 3.5 seconds (was 5) and a one-line muted hint under the indicator counts it: "Hold 3 sec to reload, or release to refresh" (3, 2, 1). The whole hold gesture can be switched
- *          off in Settings > Behavior (ui.pullReload); then only the ordinary pull-down refresh remains. `holdEnabled()` is read at the start of every pull.
- * API: initPullRefresh({ scroller, onRefresh, onReload, enabled, holdEnabled }) -> destroy()     pullDistance(dy, max) -> number (pure, tested)
- *      indicatorY(d, inset) -> px offset of the indicator (pure)      THRESHOLD, REST, MAX
- *      FULL, SLACK, HOLD_MS     holdState({ pull, holding, elapsed }) -> { holding, progress, done } (pure, tested: the whole hold rule)
+ *          replays the splash), so the app provides its own. It only runs on pages that ask for it (`enabled()`), has no setting except the optional reload stage.
+ * Design: the PAGE STAYS STILL. Only a small round indicator slides down from above the screen, following the finger with resistance (a thin ring that fills while pulling).
+ * v2.6.9 (owner: fresh code, ONE standard height for refresh and ONE for reload): two heights, no timer.
+ *          REFRESH_AT (180): the ring is full; letting go refreshes the page in place.
+ *          RELOAD_AT (275): keep pulling; a second, outer ring fills and turns to the caution colour; letting go RELOADS the whole app. The hint under the ring says which one a release does.
+ *          Pulling back below a height cancels that stage (a release then does the lower one). A short buzz marks each stage (where the browser allows it).
+ *          The old 3.5 second hold is gone. The reload stage can be switched off in Settings > Behavior (ui.pullReload); then only the refresh stage remains.
+ *          The numbers are in indicator space (after resistance): about 130 px of finger travel for a refresh and about 330 px for a reload.
+ * API: initPullRefresh({ scroller, onRefresh, onReload, enabled, reloadEnabled }) -> destroy()
+ *      pullDistance(dy, max) -> number (pure)    indicatorY(d, inset) -> px offset of the indicator (pure)    pullStage(d, reloadOn) -> 'pull' | 'refresh' | 'reload' (pure)
+ *      stageHint(stage, reloadOn) -> string (pure)    stageFill(d, reloadOn) -> 0..1 fill of the outer ring (pure)    THRESHOLD (= REFRESH_AT), RELOAD_AT, REST, MAX
  */
 import { h } from '../core/dom.js';
 import { hardLayerCount } from '../core/nav-stack.js';   // v2.6.5
 import { log } from '../core/logger.js';
 
-// v2.6.4 (owner): a LONGER pull is needed (about twice as far as before) so a small drag no longer refreshes by accident
-// v2.6.7 (owner: a small pull already refreshed): a normal refresh needs a longer pull (THRESHOLD 140 -> 180); the extra pull for the app reload stays as it was (FULL - THRESHOLD = 70), so FULL and MAX move with it
-export const THRESHOLD = 180, REST = 72, MAX = 290;
-/** v2.5.6: "pulled all the way" (the ordinary refresh needs only THRESHOLD), how far the finger may come back before the countdown is cancelled, and how long to hold. */
-export const FULL = 250, SLACK = 12, HOLD_MS = 3500;
-/**
- * The hold rule as a pure function. `pull` = current pull distance, `holding` = a countdown is running, `elapsed` = ms since it started.
- * Starts when pull reaches FULL; is cancelled when pull falls below FULL - SLACK (a small raise); `done` when HOLD_MS has passed while still held.
- */
-/** v2.5.7: the hint text for the countdown: the whole seconds left shown as 3, 2, 1 (never more than 3), then "Release to reload". Pure, tested. */
-export function holdHint(progress) {
-  if (progress >= 1) return 'Release to reload';
-  const left = Math.max(1, Math.min(3, Math.ceil((1 - progress) * HOLD_MS / 1000)));
-  return `Hold ${left} sec to reload, or release to refresh`;
-}
-export function holdState({ pull, holding = false, elapsed = 0 }) {
-  if (!holding) return pull >= FULL ? { holding: true, progress: 0, done: false } : { holding: false, progress: 0, done: false };
-  if (pull < FULL - SLACK) return { holding: false, progress: 0, done: false };
-  const progress = Math.max(0, Math.min(1, elapsed / HOLD_MS));
-  return { holding: true, progress, done: progress >= 1 };
-}
+// v2.6.4: a LONGER pull is needed so a small drag no longer refreshes by accident; v2.6.7: 140 -> 180. v2.6.9: the reload height is ONE fixed number above it (95), the hold timer is gone.
+export const THRESHOLD = 180, REST = 72, MAX = 310;
+export const REFRESH_AT = THRESHOLD, RELOAD_AT = 275;
 const CHIP = 30, HIDDEN = -(CHIP + 12);
+
 /** Resistance curve: close to 1:1 at the start, then it stiffens and never passes `max`. */
 export const pullDistance = (dy, max = MAX) => (dy <= 0 ? 0 : Math.min(max, max * (1 - Math.exp(-dy / 150))));
 /** Vertical position of the indicator for a pull of `d` pixels: hidden above the screen at 0, below the status bar at the threshold. */
-// v2.6.4: the finger now travels about twice as far (THRESHOLD 140), so the little indicator moves at about half the speed and ends where it always did
 export const indicatorY = (d, inset = 0) => HIDDEN + inset + d * 0.39;   // v2.6.7: 0.5 -> 0.39, so with THRESHOLD 180 the indicator still ends at the same place
+/** What a release does at pull distance `d`: nothing yet ('pull'), refresh the page ('refresh') or reload the app ('reload', only when the reload stage is on). */
+export const pullStage = (d, reloadOn = true) => (reloadOn && d >= RELOAD_AT ? 'reload' : d >= REFRESH_AT ? 'refresh' : 'pull');
+/** The one muted line under the indicator: it only appears once a release would refresh, and only when a further stage exists. */
+export function stageHint(stage, reloadOn = true) {
+  if (!reloadOn || stage === 'pull') return '';
+  return stage === 'reload' ? 'Release to reload the app' : 'Release to refresh, or keep pulling to reload';
+}
+/** How full the outer (reload) ring is: 0 until the refresh height, 1 at the reload height. */
+export const stageFill = (d, reloadOn = true) => (!reloadOn || d <= REFRESH_AT ? 0 : Math.min(1, (d - REFRESH_AT) / (RELOAD_AT - REFRESH_AT)));
 
-export function initPullRefresh({ scroller, onRefresh, onReload = () => location.reload(), enabled = () => true, holdEnabled = () => true }) {
+export function initPullRefresh({ scroller, onRefresh, onReload = () => location.reload(), enabled = () => true, reloadEnabled = () => true }) {
   const ring = h('span', { class: 'ptr-ring' });
-  const holdRing = h('span', { class: 'ptr-hold' });   // v2.5.6: the countdown ring around the indicator (conic fill like the first ring, driven by --h)
-  const hint = h('span', { class: 'ptr-hint' });   // v2.5.7: one muted line under the indicator while the hold counts
-  const chip = h('div', { class: 'ptr', 'aria-hidden': 'true' }, ring, holdRing, hint);
+  const outer = h('span', { class: 'ptr-hold' });   // the second (reload) ring around the indicator, conic fill driven by --h
+  const hint = h('span', { class: 'ptr-hint' });
+  const chip = h('div', { class: 'ptr', 'aria-hidden': 'true' }, ring, outer, hint);
   document.body.appendChild(chip);
-  let startY = 0, startX = 0, pull = 0, tracking = false, busy = false, inset = 0;
-  let holding = false, holdStart = 0, holdTimer = 0, holdDone = false, holdOk = true;   // v2.5.6: the hold (3.5 s since v2.5.7); holdOk = the setting is on for this pull
+  let startY = 0, startX = 0, pull = 0, tracking = false, busy = false, inset = 0, reloadOn = true, lastStage = 'pull';
 
   /** The phone's top safe-area inset in pixels (notch / status bar); measured with a probe because env() is not readable directly. */
   function measureInset() {
@@ -70,40 +56,22 @@ export function initPullRefresh({ scroller, onRefresh, onReload = () => location
     chip.style.transition = animate ? 'transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 200ms ease' : 'none';
     chip.style.transform = `translate3d(0, ${y}px, 0)`;
   }
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* not every browser */ } };
   function render(d) {
-    const p = Math.max(0, Math.min(1, d / THRESHOLD));
+    const p = Math.max(0, Math.min(1, d / REFRESH_AT)), stage = pullStage(d, reloadOn);
     place(indicatorY(d, inset));
     chip.style.setProperty('--p', p.toFixed(3));
+    chip.style.setProperty('--h', stageFill(d, reloadOn).toFixed(3));
     chip.classList.toggle('is-ready', p >= 1);
     chip.classList.toggle('is-on', d > 2);
+    chip.classList.toggle('is-holding', reloadOn && stage !== 'pull');   // (class names kept from the old hold design: they show the outer ring and the hint)
+    chip.classList.toggle('is-holdready', stage === 'reload');
+    hint.textContent = stageHint(stage, reloadOn);
+    if (stage !== lastStage) { if (stage !== 'pull') buzz(stage === 'reload' ? 25 : 10); lastStage = stage; }   // one short buzz on entering a stage, none when going back
   }
-  /** Clears the countdown ring and its timer. `keepDone` is for the moment the finger lifts after a completed hold (the reload decision is already taken). */
-  function stopHold() {
-    holding = false; holdDone = false; clearInterval(holdTimer); holdTimer = 0;
-    chip.classList.remove('is-holding', 'is-holdready'); chip.style.setProperty('--h', '0');
-  }
-  /** Runs while the finger stays pulled all the way. A timer (not touch events) drives it, because a still finger sends no touchmove. */
-  function startHold() {
-    holding = true; holdStart = Date.now(); holdDone = false;
-    chip.classList.add('is-holding'); chip.style.setProperty('--h', '0'); hint.textContent = holdHint(0);
-    clearInterval(holdTimer);
-    holdTimer = setInterval(() => {
-      if (!tracking) { stopHold(); return; }
-      const st = holdState({ pull, holding: true, elapsed: Date.now() - holdStart });
-      if (!st.holding) { stopHold(); return; }
-      chip.style.setProperty('--h', st.progress.toFixed(3)); hint.textContent = holdHint(st.progress);
-      if (st.done && !holdDone) { holdDone = true; chip.classList.add('is-holdready'); try { if (navigator.vibrate) navigator.vibrate(25); } catch { /* not every browser */ } }   // a short buzz: "let go now to reload"
-    }, 50);
-    if (holdTimer && typeof holdTimer.unref === 'function') holdTimer.unref();   // (tests in Node)
-  }
-  /** Called after every move: the pure rule decides whether a countdown starts or is cancelled. */
-  function checkHold() {
-    if (!holdOk) return;   // v2.5.7: the setting is off: no countdown, a pull only refreshes
-    const st = holdState({ pull, holding, elapsed: holding ? Date.now() - holdStart : 0 });
-    if (st.holding && !holding) startHold(); else if (!st.holding && holding) stopHold();
-  }
+  function resetStage() { lastStage = 'pull'; chip.classList.remove('is-holding', 'is-holdready'); chip.style.setProperty('--h', '0'); hint.textContent = ''; }
   function leave() {
-    stopHold();
+    resetStage();
     chip.classList.remove('is-loading', 'is-ready'); chip.classList.add('is-leaving');
     place(HIDDEN + inset - 8, { animate: true });
     setTimeout(() => { if (!busy && !tracking) { chip.classList.remove('is-on', 'is-leaving'); chip.style.setProperty('--p', '0'); place(HIDDEN, {}); } }, 320);
@@ -112,7 +80,7 @@ export function initPullRefresh({ scroller, onRefresh, onReload = () => location
   function onStart(e) {
     if (busy || !enabled() || hardLayerCount() > 0 || e.touches.length !== 1 || scroller.scrollTop > 0) return;
     if (e.target.closest && e.target.closest('.sheet, .pop, input, textarea, .set-nav, .fade-x')) return;
-    inset = measureInset(); stopHold(); try { holdOk = holdEnabled() !== false; } catch { holdOk = true; }
+    inset = measureInset(); resetStage(); try { reloadOn = reloadEnabled() !== false; } catch { reloadOn = true; }
     tracking = true; pull = 0; startY = e.touches[0].clientY; startX = e.touches[0].clientX;
     chip.classList.remove('is-leaving');
   }
@@ -122,19 +90,23 @@ export function initPullRefresh({ scroller, onRefresh, onReload = () => location
     if (dy <= 0 || dx > dy || scroller.scrollTop > 0) { tracking = false; leave(); return; }
     pull = pullDistance(dy);
     render(pull);
-    checkHold();   // v2.5.6
   }
   async function onEnd() {
     if (!tracking) return;
     tracking = false;
-    // v2.5.6 (owner): the countdown finished and the finger was still pulled all the way: reload the whole app
-    if (holdDone && holding && holdState({ pull, holding: true, elapsed: Date.now() - holdStart }).done) { stopHold(); busy = true; chip.classList.add('is-loading'); try { onReload(); } catch (e) { log.warn('pull-refresh', 'reload failed', e); busy = false; leave(); } return; }
-    stopHold();
-    if (pull < THRESHOLD) { leave(); return; }
+    const stage = pullStage(pull, reloadOn);
+    if (stage === 'pull') { leave(); return; }
     busy = true;
     chip.classList.add('is-loading');
     chip.style.setProperty('--p', '1');
-    place(REST + inset - CHIP, { animate: true });          // settle at the resting spot; the icon spins right there
+    if (stage === 'reload') {   // the whole app starts again (the page is replaced, nothing to wait for); if it is still here after 4 seconds the reload did not happen: the indicator leaves and a new pull works
+      resetStage();
+      try { onReload(); } catch (e) { log.warn('pull-refresh', 'reload failed', e); busy = false; leave(); return; }
+      const t = setTimeout(() => { busy = false; leave(); }, 4000); if (t && typeof t.unref === 'function') t.unref();
+      return;
+    }
+    resetStage();
+    place(REST + inset - CHIP, { animate: true });          // settle at the resting spot; the ring spins right there
     try { await onRefresh(); } catch (e) { log.warn('pull-refresh', 'refresh failed', e); } // never an unhandled rejection from a touch handler
     finally { busy = false; leave(); }
   }
@@ -143,5 +115,5 @@ export function initPullRefresh({ scroller, onRefresh, onReload = () => location
   scroller.addEventListener('touchmove', onMove, { passive: true });
   scroller.addEventListener('touchend', onEnd, { passive: true });
   scroller.addEventListener('touchcancel', () => { if (tracking) { tracking = false; leave(); } }, { passive: true });
-  return () => { stopHold(); chip.remove(); };
+  return () => { chip.remove(); };
 }

@@ -4,14 +4,18 @@
  *          index (so it works offline and for guests), then builds the chosen format. The Recycle Bin is never exported; vault data is
  *          not part of v2.2.0 (the vault arrives in v2.5.0).
  * Scope: { type: 'all' | 'folders' | 'links' | 'favourites', fids?: string[], lids?: string[] }
+ * v2.6.9 (owner: an EXACT preview with "..." limits): previewText() takes the links the way the export will (filtered, sorted), makes the real text of the first few, cuts it at a line and
+ *          character limit and ends it with "..." when something is cut; the note says how much of the file the preview is. previewFrameSize() gives the sheet size of the page formats.
  * API: previewHtml({ engine, scope, formatId, options }) -> Promise<string|null>  (v2.2.1: the designed page formats show a live miniature)
+ *      previewText({ engine, scope, formatId, options }) -> Promise<{ text, note, cut }>      limitPreview(raw, { shown, total, maxLines, maxChars }) -> { text, cut, lines }  (pure)
+ *      previewFrameSize({ formatId, options }) -> { w, h }
  *      collect(engine, scope) -> { folders, links, items, label }     runExport({ engine, scope, formatId, options, app, now }) -> Promise<{ blob, name, count, size, text? }>
  *      previewExport({ engine, scope, formatId, options }) -> Promise<string>      NATIVE_ID
  */
 import { buildBackup } from './native-format.js';
 import { encryptBackup } from './backup-crypto.js';
 import { getFormat } from './formats/index.js';
-import { fileName } from './formats/common.js';
+import { fileName, selectItems } from './formats/common.js';
 
 export const NATIVE_ID = 'linkivo';
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
@@ -58,6 +62,29 @@ export async function previewExport({ engine, scope, formatId, options = {} }) {
   const fmt = getFormat(formatId);
   return fmt ? fmt.preview(items, options, { label: collect(engine, scope).label }) : '';
 }
+
+/** v2.6.9: cuts a preview text at `maxLines` lines and `maxChars` characters; a cut text ends with a line "..." so it is plain that the file goes on. `cut` is also true when only the first `shown` of `total` links were used. Pure. */
+export function limitPreview(raw, { shown = 0, total = 0, maxLines = 14, maxChars = 1200 } = {}) {
+  const all = String(raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+  let lines = all.slice(0, maxLines), text = lines.join('\n'), cut = all.length > maxLines || shown < total;
+  if (text.length > maxChars) { text = text.slice(0, maxChars).replace(/\s+\S*$/, ''); cut = true; }
+  if (cut) text += '\n...';
+  return { text, cut, lines: Math.min(all.length, maxLines) };
+}
+export async function previewText({ engine, scope, formatId, options = {} }) {
+  const { items, folders, links, label } = collect(engine, scope);
+  if (formatId === NATIVE_ID) return { text: `Linkivo backup\n${folders.length} folders, ${links.length} links\nFolders, points, flags and tags are kept. Import it again from the Import page.`, note: '', cut: false };
+  const fmt = getFormat(formatId); if (!fmt) return { text: '', note: '', cut: false };
+  if (fmt.visual) return { text: '', note: '', cut: false };
+  const sel = selectItems(items, options), head = sel.slice(0, 6);   // the links in the order the file will have them
+  const raw = await fmt.preview(head, options, { label });
+  if (fmt.summaryOnly) return { text: String(raw || '').trim(), note: '', cut: false };   // PDF / Excel: a description of the file, not its start: no "..."
+  const r = limitPreview(raw, { shown: head.length, total: sel.length });
+  const n = sel.length;
+  return { text: r.text, cut: r.cut, note: fmt.summaryOnly ? '' : `Exact start of the file: ${Math.min(6, n)} of ${n} link${n === 1 ? '' : 's'}${r.cut ? ', cut where it says ...' : ''}` };
+}
+/** v2.6.9: how big the previewed page is (a sheet of paper for Print, a laptop window for the Web page). */
+export function previewFrameSize({ formatId, options = {} }) { const fmt = getFormat(formatId); return fmt && fmt.previewSize ? fmt.previewSize(options) : { w: 900, h: 506 }; }
 
 /** v2.2.1: the HTML of a small live preview for the designed page formats; null for every other format. */
 export async function previewHtml({ engine, scope, formatId, options = {} }) {

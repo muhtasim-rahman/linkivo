@@ -1,0 +1,10 @@
+/* v2.6.9 (owner): the ONE drop overlay for the whole app (js/ui/global-drop.js). Full page, one dashed frame, calm fade. Below the lock screen (90), above popups. */
+.gdrop { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: var(--s4); background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); opacity: 0; transition: opacity 180ms var(--ease); pointer-events: auto; }
+.gdrop.is-on { opacity: 1; }
+.gdrop-frame { position: absolute; inset: var(--s3); display: grid; place-content: center; justify-items: center; gap: var(--s2); padding: var(--s5); border: 2px dashed var(--accent); border-radius: 22px; background: var(--accent-soft); text-align: center; transform: scale(.985); transition: transform 220ms var(--ease); pointer-events: none; }
+.gdrop.is-on .gdrop-frame { transform: none; }
+.gdrop-ic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--surface); color: var(--accent-text); box-shadow: 0 0 0 1px var(--line); animation: gdrop-bob 1.4s var(--ease) infinite; }
+.gdrop-t { font: 650 var(--fs-xl, 22px) / 1.2 var(--font-brand); color: var(--text); }
+.gdrop-s { color: var(--sub); font-size: var(--fs-sm); max-width: 32ch; }
+@keyframes gdrop-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .gdrop, .gdrop-frame { transition: none; } .gdrop-ic { animation: none; } }

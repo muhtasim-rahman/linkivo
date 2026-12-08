@@ -45,7 +45,8 @@ export function applyAppearance() {
   const before = root.dataset.theme;
   // Theme change on a screen that is already showing: let the browser cross-fade the whole page in one go.
   if (before && before !== theme && !reducedMotion() && typeof document.startViewTransition === 'function') {
-    try { document.startViewTransition(() => paint(root, theme)); return; } catch { /* fall through to the plain switch */ }
+    // v2.6.9: while the browser cross-fades the whole page, the small colour transitions of single controls (css/core/motion.css) are paused, or two fades would run on top of each other
+    try { root.classList.add('theme-swap'); const vt = document.startViewTransition(() => paint(root, theme)); Promise.resolve(vt.finished).catch(() => {}).finally(() => root.classList.remove('theme-swap')); return; } catch { root.classList.remove('theme-swap'); /* fall through to the plain switch */ }
   }
   paint(root, theme);
 }

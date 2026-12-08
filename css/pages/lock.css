@@ -22,7 +22,7 @@
 .pin-grid { display: grid; grid-template-columns: repeat(3, 64px); gap: 14px; justify-content: center; }
 .pin-key { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 22px / 1 var(--font-brand); cursor: pointer; transition: background-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease), opacity var(--t-std) var(--ease); touch-action: manipulation; }
 .pin-key:active:not(:disabled) { transform: scale(0.93); background: var(--surface-2); }
-.pin-key.is-go { background: var(--accent); color: var(--accent-fg); border-color: transparent; } .pin-key.is-aux { color: var(--sub); }
+.pin-key.is-go { background: var(--accent-strong); color: var(--accent-fg); border-color: transparent; } .pin-key.is-aux { color: var(--sub); }
 .pin-key:disabled { opacity: 0.4; cursor: default; }
 @media (hover: hover) { .pin-key:hover:not(:disabled):not(.is-go) { background: var(--surface-2); } }
 .pin-sheet { display: grid; justify-items: center; gap: var(--s3); padding-bottom: var(--s3); } .pin-sheet .pin-text { margin: 0; text-align: center; color: var(--sub); font-size: var(--fs-sm); }
@@ -68,3 +68,11 @@
 
 /* v2.6.3: while the app behind is being put back after a correct PIN, the lock screen stays and does not take presses */
 .lock.is-opening { pointer-events: none; }
+
+/* v2.6.9 (owner: a glitch right after unlocking): the PIN was right, the app behind is still being put back. The card calms down (dims a little, the padlock turns) instead of freezing,
+   and the screen stays until the page and its scroll position are ready (js/features/lock/lock-screen.js). */
+.lock-card { transition: opacity var(--t-std) var(--ease), transform var(--t-std) var(--ease); }
+.lock.is-opening .lock-card { opacity: .78; transform: scale(.985); }
+.lock.is-opening .lock-mark { animation: lock-turn 520ms var(--ease) both; }
+@keyframes lock-turn { from { transform: rotate(0); } 50% { transform: rotate(-14deg) scale(1.08); } to { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .lock.is-opening .lock-mark { animation: none; } }

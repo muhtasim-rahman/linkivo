@@ -16,3 +16,17 @@
 @media (prefers-reduced-motion: no-preference) { :root:not([data-transitions='off']):not([data-motion='reduce']) img.lk-in { animation: lk-imgin 220ms var(--ease) both; } }
 /* Setting "Page transitions" off: pages appear without the rise (the Motion setting already covers reduced motion). */
 :root[data-transitions='off'] .page-enter { animation: none; }
+
+/* ================= v2.6.9 (owner): every UI change eases, set once here ================= */
+/* A calm 120ms colour / fade ease on every control. `:where` gives it NO weight: any rule that sets its own `transition` simply wins, so nothing existing changes. Paused while the browser cross-fades a theme change. */
+:where(a, button, summary, input, select, textarea, label, [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='menuitem'], [role='option'], .btn, .btn-icon, .icon-btn, .chip, .badge, .row, .seg > *, .pk-row, .tile, .card, .bar-item, .side-item, .lrow, .imp-job, .hs-row, .pop-item) {
+  transition-property: background-color, color, border-color, box-shadow, opacity, filter, scale;
+  transition-duration: var(--t-micro); transition-timing-function: var(--ease);
+}
+/* Things that appear or disappear by the `hidden` attribute fade in (ui/auto-motion.js does the in; this keeps the rest of the state changes soft). */
+:where([aria-expanded], [aria-selected], [aria-checked], [aria-pressed], [data-state]) { transition-property: background-color, color, border-color, box-shadow, opacity, filter; transition-duration: var(--t-micro); transition-timing-function: var(--ease); }
+/* Panels that swap content (tab bodies, settings sections, popup steps) fade the new content in once */
+.fade-swap > * { animation: lk-fade 160ms var(--ease) both; }
+.theme-swap *, .theme-swap *::before, .theme-swap *::after { transition: none !important; }
+:root[data-transitions='off'] *, :root[data-transitions='off'] *::before, :root[data-transitions='off'] *::after { transition-duration: 0s !important; }
+@media (prefers-reduced-motion: reduce) { .fade-swap > * { animation: none; } }

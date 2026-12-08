@@ -49,7 +49,7 @@ export function buildWorkbook(items, o) {
 
 const summary = (items, o) => { const sel = selectItems(items, o); return `${sel.length} rows, ${o.sheets === 'folders' ? groupItems(sel, 'folder').length + ' sheets (one per folder)' : '1 sheet'}\n` + sel.slice(0, 4).map((i) => `${i.title || i.host}  |  ${i.url}`).join('\n'); };
 export default {
-  id: 'xlsx', label: 'Excel', desc: 'Workbook with a styled header, widths and clickable URLs.', ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', text: false,
+  id: 'xlsx', summaryOnly: true, label: 'Excel', desc: 'Workbook with a styled header, widths and clickable URLs.', ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', text: false,
   options: [fieldOptions(['title', 'url', 'folder', 'added']), { id: 'sheets', type: 'select', label: 'Sheets', choices: [{ value: 'one', label: 'One sheet' }, { value: 'folders', label: 'One sheet per folder' }], default: 'one' }, ...commonOptions().filter((x) => x.id !== 'group')],
   preview: async (items, o) => summary(items.slice(0, 40), o),
   async build(items, o) { await yieldNow(); return new Blob([buildWorkbook(items, o)], { type: this.mime }); }

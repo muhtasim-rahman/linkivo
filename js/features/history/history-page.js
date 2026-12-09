@@ -37,7 +37,7 @@ import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / Esc 
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { reconcileList, resetKeyed } from '../../ui/keyed.js';   // v2.6.9: a change patches the day groups that changed
-import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9
+import { skeletonRows, createSkelGate } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: minimum skeleton time, then a fade
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade under the fixed header while stuck
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7)
 import { rectsTouch } from '../../ui/drag-select.js';
@@ -71,6 +71,7 @@ export async function mount(container, ctx) {
   await loadCss('/css/pages/history.css');
   if (!engine || !hist) { container.appendChild(h('div', { class: 'page' }, emptyState({ art: 'lost', title: 'History is not ready', text: 'Wait a moment and try again, or reload the app.', actions: [{ label: 'Open profile', href: '/profile', primary: true }] }))); return () => {}; }
 
+  const gate = createSkelGate();   // v2.6.10
   const st = { q: '', src: 'all', shown: PAGE, selecting: false, selected: new Set(), loading: true, failed: false, fSig: null };   // v2.6.9: loading = the first read of the list is still running (skeleton); failed = it could not be read (placeholder with Reload)
   const pager = createPager({ scroller: document.getElementById('page-root'), noun: 'entries', onGrow: () => paint() });
   const list = h('div', { class: 'hs-list' });
@@ -121,11 +122,11 @@ export async function mount(container, ctx) {
     const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host), fl: flagsOf({ ...(l || {}), url: e.url, host: e.host, title: e.title || (l && l.title) || '' }) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
     const more = h('button', { type: 'button', class: 'btn-icon hs-more', 'aria-label': `Options for ${e.title || e.host || 'entry'}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
     more.addEventListener('click', (ev) => { ev.stopPropagation(); more._m = menuFor(e, more); });
-    const main = h(live ? 'a' : 'div', { class: 'hs-main', draggable: 'false', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null, 'data-tip': e.url || null },
+    const main = h(live ? 'a' : 'div', { class: 'hs-main', draggable: 'false', href: live ? `/link/${encodeURIComponent(e.lid)}` : null, 'data-native': st.selecting ? '' : null, title: e.url || null, 'data-native-title': '' },   // v2.6.10 (owner): the address is the browser's own tooltip, like the folder page (! old: 'data-tip': e.url)
       tile,
       h('span', { class: 'hs-tx' }, h('span', { class: 'hs-t', text: e.title || e.host || e.url }),
         h('span', { class: 'hs-u' }, h('span', { class: 'hs-host', text: e.host || e.url }), h('span', { class: 'hs-dot', 'aria-hidden': 'true', text: '\u00b7' }), h('time', { class: 'hs-time', text: timeOf(e.ts), datetime: new Date(e.ts).toISOString() }), live ? null : h('em', { class: 'hs-gone', text: 'removed' }))),
-      h('span', { class: 'hs-src', 'data-tip': s.label }, icon(s.icon, { size: 14, label: s.label })));
+      h('span', { class: 'hs-src', title: s.label, 'data-native-title': '' }, icon(s.icon, { size: 14, label: s.label })));   // v2.6.10: HTML label (! old: data-tip)
     main.addEventListener('click', (ev) => {
       if (st.selecting) { ev.preventDefault(); toggle(); return; }
       if (!live) { ev.preventDefault(); const href = safeHref(e.url); if (href !== '#') window.open(href, '_blank', 'noopener,noreferrer'); }
@@ -175,7 +176,7 @@ export async function mount(container, ctx) {
     const keep = keepMs(prefs.get('history.keep', '7d'), isAdminView());
     paintClear();
     info.textContent = keep === 0 ? 'History is off. Nothing is being recorded.' : `${all.length ? plural(all.length, 'entry', 'entries') : 'No entries'} \u00b7 ${keepText()} \u00b7 ${whereText()}`;
-    if (!all.length && st.loading) { showStatic(skeletonRows('group', 6)); return; }   // v2.6.9: the first read is still running
+    if (!all.length && st.loading) { gate.shown(); showStatic(skeletonRows('group', 6)); return; }   // v2.6.9: the first read is still running
     if (!all.length) {
       showStatic(emptyState({ art: 'search', title: st.q || st.src !== 'all' ? 'Nothing matches' : keep === 0 ? 'History is off' : 'No history yet',
         text: st.q || st.src !== 'all' ? 'Try another word or show every kind of entry.' : keep === 0 ? 'Choose how long to keep history and links you open will be listed here.' : 'Links you open from a folder, the preview or Random Discover show up here, newest first.',
@@ -196,8 +197,11 @@ export async function mount(container, ctx) {
   async function reloadList() {
     st.loading = true; st.failed = false; paint();
     try { await hist.load(); await hist.prune(); } catch (e) { log.warn('history', 'reload failed', String(e && e.message || e)); st.failed = true; }
-    st.loading = false; paint(); softIn(list, { from: 0.3, ms: 260 });
+    await settle();
+    st.loading = false; paint(); softIn(list, { from: 0, ms: 300 });
   }
+  /** v2.6.10 (owner): the skeleton is never gone before it has been seen for a moment (gate.wait), and the list then fades in */
+  const settle = () => new Promise((res) => setTimeout(res, gate.wait()));
   inPlace = reloadList;
 
   let t = 0; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = search.value; pager.reset(); paint(); }, 120); });
@@ -211,13 +215,13 @@ export async function mount(container, ctx) {
   const stopSticky = watchSticky(container.querySelector('.hs-head'), document.getElementById('page-root') || document.scrollingElement);   // v2.6.9
   // v2.6.9 (owner item 7): PC drag-rectangle select over the day groups (the rows are real elements here, so the hit test reads their boxes)
   let dsBase = new Set(), dsWas = false;
-  const stopDrag = attachDragSelect({ area: list, host: () => list, scroller: document.getElementById('page-root') || document.scrollingElement, canStart: () => !!list.querySelector('.hs-item'),
+  const stopDrag = attachDragSelect({ area: list, outer: document.getElementById('page-root') || document.scrollingElement, host: () => list, scroller: document.getElementById('page-root') || document.scrollingElement, canStart: () => !!list.querySelector('.hs-item'),
     hitTest: (r) => [...list.querySelectorAll('.hs-item')].filter((li) => { const b = li.getBoundingClientRect(); return rectsTouch(r, { left: b.left, top: b.top, right: b.right, bottom: b.bottom }); }).map((li) => li.dataset.id),
-    onStart: () => { dsWas = st.selecting; dsBase = new Set(st.selected); if (!st.selecting) setSelecting(true); },
-    onUpdate: (ids, { additive }) => { st.selected = additive ? new Set([...dsBase, ...ids]) : new Set(ids); patchSelection(); paintBar(); },
+    onStart: ({ remove }) => { dsWas = st.selecting; dsBase = new Set(st.selected); if (!st.selecting && !remove) setSelecting(true); },   // v2.6.10: Alt + drag unselects
+    onUpdate: (ids, { additive, remove }) => { st.selected = remove ? new Set([...dsBase].filter((x) => !ids.includes(x))) : additive ? new Set([...dsBase, ...ids]) : new Set(ids); patchSelection(); paintBar(); },
     onEnd: ({ cancelled }) => { if (cancelled) st.selected = new Set(dsBase); if (!dsWas && !st.selected.size) setSelecting(false); else { patchSelection(); paintBar(); } } });
   paint();   // the first paint shows the skeleton while the list is read
-  hist.load().then(() => hist.prune()).catch((e) => { log.warn('history', 'load failed', String(e && e.message || e)); st.failed = true; }).finally(() => { st.loading = false; paint(); });   // reads the chosen store again (the account list may have grown on another device) and applies the keep time
+  hist.load().then(() => hist.prune()).catch((e) => { log.warn('history', 'load failed', String(e && e.message || e)); st.failed = true; }).finally(async () => { await settle(); st.loading = false; gate.reveal(); paint(); softIn(list, { from: 0, ms: 300 }); });   // v2.6.10: minimum skeleton time, then a fade   // reads the chosen store again (the account list may have grown on another device) and applies the keep time
   return () => { inPlace = null; stopSticky(); stopDrag(); guard.stop(); stopHold(); offKeys(); off(); removeDock(); clearTimeout(t); pager.destroy(); };
 }
 

@@ -21,10 +21,10 @@ import { jobsButton } from '../jobs/jobs-panel.js';   // v2.5.3: Background jobs
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { openShortcutHelp } from '../../ui/shortcut-help.js';
 import { emptyState } from '../../ui/empty-state.js';
-import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList)
+import { skeletonRows, createSkelGate } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList); v2.6.10: minimum skeleton time
 import { reconcileList } from '../../ui/keyed.js';   // v2.6.9: a change patches the cards that changed
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9
-import { softIn } from '../../ui/motion.js';   // v2.6.9
+import { softIn, flip, fadeRemove } from '../../ui/motion.js';   // v2.6.9; v2.6.10: flip + fadeRemove (cards that appear or go away after an unlock, a lock or a filter)
 import { toast } from '../../ui/toast.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getEngine, getQueue } from '../../core/app-data.js';
@@ -74,7 +74,7 @@ export async function mount(container, ctx) {
   page.append(
     h('header', { class: 'page-head is-stack lib-head' }, h('div', { class: 'lib-headrow' }, h('h1', { class: 'page-title', text: 'Library' }),
       h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn,   // v2.6.9 (owner): the Library settings button is gone from this header (was: settingsShortcut('library', 'Library settings'), wide screens only)
-      (() => { const a = h('a', { class: 'btn-icon is-wide-only', href: '/duplicates', 'aria-label': 'Find duplicates', 'data-tip': 'Find duplicates' }, icon('copy', { size: 20 })); return a; })(),   // v2.6.9 (owner): the visible place for the Duplicate scan on wide screens (phones: the Menu card)
+      (() => { const a = h('a', { class: 'btn-icon is-wide-only', href: '/duplicates', 'aria-label': 'Find duplicate links', 'data-tip': 'Find duplicate links' }, icon('dup-find', { size: 20 }))/* v2.6.10: one name and its own icon everywhere */; return a; })(),   // v2.6.9 (owner): the visible place for the Duplicate scan on wide screens (phones: the Menu card)
         // v2.5.4 (owner): on a phone the big "New folder" button is a round icon button (a folder with a plus in its top-right corner); wide screens keep the labelled button
         h('button', { type: 'button', class: 'btn btn-primary btn-sm is-wide-only', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 18 }), 'New folder'),   // v2.6.3: same folder-plus icon as on phones, with the text
         h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 22 })))), sub),
@@ -103,12 +103,15 @@ export async function mount(container, ctx) {
   // v2.6.4 (owner): press and hold a folder card on a phone to open its menu (the same menu as the three dots)
   const stopHold = attachLongPress(body, { selector: '.fcard-wrap', onPress: (el) => el.querySelector('.fcard-more')?.click() });
 
+  const gate = createSkelGate(); let gateT = 0;   // v2.6.10 (owner): no blink when the first data arrives
   function update() {
     const folders = engine.listFolders(), counts = engine.counts(), favCount = engine.listLinks().filter((l) => l.fv).length;
     sub.textContent = folders.length ? `${plural(counts.folders, 'folder')}  \u00b7  ${plural(counts.links, 'link')}` : '';
     if (st.viewSig !== st.view) { st.viewSig = st.view; viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid'); }   // v2.6.9: not rebuilt on every change
     const syncing = engine.status().state === 'syncing';
-    if (!folders.length && syncing) { grid = null; body.replaceChildren(skeletonRows('folder', 6)); return; }
+    if (!folders.length && syncing) { grid = null; gate.shown(); body.replaceChildren(skeletonRows('folder', 6)); return; }
+    { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: keep the skeleton a moment
+    if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the folders ease in where the skeleton was
     if (!folders.length) { grid = null; body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => createAndOpen(engine, router) }, { label: 'Import links', href: '/import' }] })); return; }
     const list = sortFolders(filterFolders(folders, st), st.sort);
     const showFav = (!st.q.trim() || 'favourites'.includes(st.q.trim().toLowerCase())) && st.filter === 'all';
@@ -118,11 +121,14 @@ export async function mount(container, ctx) {
     // v2.6.9 (owner: "after an action everything loads again"): the grid stays; only the cards whose data changed are rebuilt, new ones are added, gone ones removed, moved ones moved
     const fresh = !grid || !grid.isConnected || grid.dataset.wide !== String(wide);
     if (fresh) { grid = h('div', { class: ['lib-grid', wide && 'is-list'], role: 'list', 'data-wide': String(wide) }); body.replaceChildren(grid); }
-    reconcileList(grid, entries, {
+    // v2.6.10 (owner: after an unlock or any load, lists must not just pop): a card that appears fades in, one that goes away fades out, the rest glide to their new place
+    flip(grid, () => reconcileList(grid, entries, {
       key: (f) => f.id,
       sig: (f) => [f.name, f.lc || 0, f.up || 0, colorOf(f), f.icon || '', f.pinned ? 1 : 0, f.lk ? 1 : 0].join('|'),
-      build: (f) => { const n = card(f, wide); n.setAttribute('role', 'listitem'); return n; }
-    });
+      build: (f) => { const n = card(f, wide); n.setAttribute('role', 'listitem'); return n; },
+      enter: fresh || !st.painted ? null : (n) => softIn(n, { from: 0, ms: 260 }),
+      leave: (nodes) => { fadeRemove(nodes); }
+    }));
     if (fresh && st.painted) softIn(grid, { from: 0.4, ms: 220 });   // a switch of view or a return from an empty state eases in
     st.painted = true;
   }
@@ -151,7 +157,7 @@ export async function mount(container, ctx) {
   update();
   // v2.2.3 (owner): the install suggestion shows HERE only (not on other pages), as a dock that follows the bottom bar
   const suggest = mountInstallSuggest({ mountDock, page });
-  return () => { stopSticky(); stopHold(); off(); offPrefs.forEach((o) => o()); offKeys(); cancelAnimationFrame(raf); clearTimeout(t); suggest.remove(); };
+  return () => { clearTimeout(gateT); stopSticky(); stopHold(); off(); offPrefs.forEach((o) => o()); offKeys(); cancelAnimationFrame(raf); clearTimeout(t); suggest.remove(); };
 }
 
 export async function refresh() { /* v2.5.3: the router rebuilds the page after the app-wide refresh (core/refresh.js); nothing page-specific is left to do */ }

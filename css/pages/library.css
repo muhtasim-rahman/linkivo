@@ -63,7 +63,7 @@
 
 /* ---- Folder page ---- */
 .fp { --fc: var(--accent); }
-.fp-head { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); margin-bottom: var(--s3); border-bottom: 1px solid var(--line); position: relative; }
+.fp-head { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); margin-bottom: var(--s3); position: relative; }   /* v2.6.10 (owner): the line under the header is gone, the fade does that job (! old: border-bottom: 1px solid var(--line)) */
 .fp-titles { flex: 1; min-width: 0; } .fp-name { font-size: var(--fs-xl); line-height: 1.2; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; }
 /* v2.3.2: font size by title length (data-len is set in folder-page.js), 2 lines at most */
 .fp-name[data-len='m'] { font-size: calc(var(--fs-xl) * .9); } .fp-name[data-len='s'] { font-size: calc(var(--fs-xl) * .78); } .fp-name[data-len='xs'] { font-size: calc(var(--fs-xl) * .66); } .fp-sub { color: var(--sub); font-size: var(--fs-sm); margin: 0; }
@@ -290,3 +290,16 @@
 .dsel.is-out { opacity: 0; }
 html.is-dragsel, html.is-dragsel * { user-select: none !important; -webkit-user-select: none !important; cursor: crosshair !important; }
 .lrow img, .hs-item img, .bin-row img { -webkit-user-drag: none; user-drag: none; }
+
+/* ---- v2.6.10 (owner): the rename pencil sits right after the LAST letter of the title (inside the heading, inline), also when the title wraps to a second line. If the name is so long that
+   the 2-line clamp would cut the pencil off, folder-page.js parks it beside the title instead. While renaming, the input is laid OVER the title row, so its border can never change the header height. ---- */
+.fp-trow { position: relative; }
+.fp-name .fp-edit { display: inline-flex; vertical-align: middle; margin-inline-start: 4px; }
+.fp-trow > .fp-edit { align-self: center; }
+.fp-trow.is-renaming .fp-name { visibility: hidden; }
+.fp-trow .fp-rename { position: absolute; left: -9px; right: 0; top: 50%; translate: 0 -50%; margin: 0; width: calc(100% + 9px); height: 34px; box-sizing: border-box; z-index: 1; }
+/* a title on two lines uses a smaller size on phones so the header stays compact (set by folder-page.js placeEdit) */
+@media (max-width: 899px) { .fp-trow .fp-name.is-wrap { font-size: calc(var(--fs-xl) * .76); line-height: 1.15; } .fp-trow .fp-name.is-wrap[data-len='xs'] { font-size: calc(var(--fs-xl) * .62); } }
+
+/* v2.6.10 (owner): the three-dot of a Library folder card highlights in the FOLDER's own colour on hover, not the accent colour */
+@media (hover: hover) { .fcard-more:hover, .fcard-more:focus-visible { background: color-mix(in srgb, var(--fc, var(--accent)) 26%, transparent); color: var(--text); } }

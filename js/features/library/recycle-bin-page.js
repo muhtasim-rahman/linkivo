@@ -25,7 +25,7 @@ import { logActivity } from '../../core/activity.js';
 import { folderTile, linkTitle, faviconUrl } from './folder-style.js';
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / header back / Esc / reload ask before a selection is dropped
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
-import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9
+import { skeletonRows, createSkelGate } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: minimum skeleton time, then a fade
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade under the fixed header while stuck
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7)
 import { softIn } from '../../ui/motion.js';   // v2.6.9
@@ -101,9 +101,9 @@ export async function mount(container, ctx) {
     const acts = h('span', { class: 'bin-acts' },
       h('button', { type: 'button', class: 'icon-btn is-sm bin-res', 'aria-label': `Restore ${r.name}`, 'data-tip': 'Restore', on: { click: (e) => { e.stopPropagation(); restoreOne(r); } } }, icon('restore', { size: 18 })),
       h('button', { type: 'button', class: 'icon-btn is-sm bin-del', 'aria-label': `Delete ${r.name} forever`, 'data-tip': 'Delete forever', on: { click: (e) => { e.stopPropagation(); purgeOne(r); } } }, icon('trash', { size: 18 })));
-    return h('div', { class: ['bin-row', 'pk-row', f && 'is-folder', on && 'is-selected'], role: 'listitem', 'data-id': r.id, 'data-tip': f ? null : (r.rec.url || null), on: { click: toggle } },   /* v2.6.8 (owner): the address is the app tooltip (data-tip), never the browser's native title */
+    return h('div', { class: ['bin-row', 'pk-row', f && 'is-folder', on && 'is-selected'], role: 'listitem', 'data-id': r.id, on: { click: toggle } },   /* v2.6.10 (owner): the address is the browser's own HTML tooltip again, like the folder page (it sits on the name area below, so the Restore / Delete buttons never show two tooltips). ! old (v2.6.8): 'data-tip' on the row */
       pickTile({ face, on, selecting: false, label: `Select ${r.name}`, onToggle: toggle }),   // v2.6.2 (owner): site icons stay icons while others are ticked; the box shows on hover and on ticked rows only
-      h('span', { class: 'ltext' }, h('span', { class: 'ltitle' }, f ? h('span', { class: 'bin-kind', text: 'Folder' }) : null, h('span', { class: 'bin-name', text: r.name })), h('span', { class: 'lsub', text: f ? `${plural(r.n, 'link')} inside  \u00b7  ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
+      h('span', Object.assign({ class: 'ltext' }, f ? {} : { title: r.rec.url || null, 'data-native-title': '' }), h('span', { class: 'ltitle' }, f ? h('span', { class: 'bin-kind', text: 'Folder' }) : null, h('span', { class: 'bin-name', text: r.name })), h('span', { class: 'lsub', text: f ? `${plural(r.n, 'link')} inside  \u00b7  ${relativeTime(r.del)}` : `${r.rec.host || 'Link'}  \u00b7  ${relativeTime(r.del)}` })),
       h('span', { class: ['badge', daysLeft(r.del) <= 2 && 'is-warn'], text: `${daysLeft(r.del)} d left` }), acts);
   };
   function patchSel() { if (!vl) return; for (const row of vl.el.querySelectorAll('.bin-row')) { const on = st.sel.has(row.dataset.id); row.classList.toggle('is-selected', on); syncPick(row.querySelector('.pk'), { on, selecting: false }); } }
@@ -118,6 +118,7 @@ export async function mount(container, ctx) {
     }));
   }
   /** v2.6.9 (owner): a failure while the list is built shows a placeholder with Reload in the list area; the header, the search and the filters stay. */
+  const gate = createSkelGate(); let gateT = 0;   // v2.6.10 (owner): no blink when the first data arrives
   function update() {
     try { updateCore(); } catch (e) {
       log.warn('bin', 'list failed', String(e && e.message || e));
@@ -134,7 +135,9 @@ export async function mount(container, ctx) {
     pager.setTotal(rows.length);
     st.rows = rows; for (const id of [...st.sel]) if (!shown.some((r) => r.id === id)) st.sel.delete(id);
     paintBar();
-    if (!all.length && engine.status && engine.status().state === 'syncing') { vl?.destroy(); vl = null; body.replaceChildren(skeletonRows('bin', 5)); return; }   // v2.6.9: the account is still loading
+    if (!all.length && engine.status && engine.status().state === 'syncing') { gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(skeletonRows('bin', 5)); return; }   // v2.6.9: the account is still loading
+    { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: keep the skeleton a moment
+    if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the content eases in
     if (!shown.length) { vl?.destroy(); vl = null; body.replaceChildren(emptyState({ art: 'library', title: all.length ? 'Nothing matches' : 'The Recycle Bin is empty', text: all.length ? 'Try another word.' : 'Deleted folders and links wait here, so a mistake is never final.' })); return; }
     if (!vl) { body.replaceChildren(); vl = createVirtualList({ scroller, rowHeight: 56, render: row, same: (a, b) => (a.head ? a.head === b.head : a.rec === b.rec && a.n === b.n && a.del === b.del) }); vl.el.setAttribute('role', 'list'); body.appendChild(vl.el); body.appendChild(pager.el); }   // v2.6.9: `same` = binItems() builds new objects every time; the SAME record is the same row (no rebuild)
     vl.setItems(rows.slice(0, pager.limit()));
@@ -157,14 +160,15 @@ export async function mount(container, ctx) {
   const stopSticky = watchSticky(page.querySelector('.page-head'), scroller);   // v2.6.9
   // v2.6.9 (owner item 7): PC drag-rectangle select (day headings are skipped, only deleted links and folders can be picked)
   let dsBase = new Set();
-  const stopDrag = attachDragSelect({ area: body, host: () => vl && vl.el, scroller, canStart: () => !!vl && st.rows.some((r) => r.kind),
+  const stopDrag = attachDragSelect({ area: body, outer: scroller, host: () => vl && vl.el, scroller, canStart: () => !!vl && st.rows.some((r) => r.kind),
     hitTest: (r) => (vl ? vl.hitClient(r) : []).map((i) => st.rows[i]).filter((x) => x && x.kind).map((x) => x.id),
     onStart: () => { dsBase = new Set(st.sel); },
-    onUpdate: (ids, { additive }) => { st.sel = additive ? new Set([...dsBase, ...ids]) : new Set(ids); paintBar(); patchSel(); },
+    onUpdate: (ids, { additive, remove }) => { st.sel = remove ? new Set([...dsBase].filter((x) => !ids.includes(x))) : additive ? new Set([...dsBase, ...ids]) : new Set(ids);   // v2.6.10: Alt + drag unselects
+    paintBar(); patchSel(); },
     onEnd: ({ cancelled }) => { if (cancelled) st.sel = new Set(dsBase); paintBar(); patchSel(); } });
   update();
   inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9: refresh repaints the list only
-  return () => { inPlace = null; stopSticky(); stopDrag(); guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
+  return () => { inPlace = null; clearTimeout(gateT); stopSticky(); stopDrag(); guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
 }
 
 let inPlace = null;   // v2.6.9: set by the mounted page

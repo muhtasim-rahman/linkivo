@@ -8,6 +8,7 @@
 import { pushUndo, undoEntry } from '../../core/undo-stack.js';
 import { openSheet } from '../../ui/sheet.js';
 import { h } from '../../core/dom.js';
+import { icon } from '../../ui/icons.js';   // v2.6.10 (owner: "Merge into does nothing"): openMergeChoice (v2.6.9) draws icons but this file never imported `icon`, so with a vault on the sheet threw a ReferenceError and Merge silently stopped
 import { toast } from '../../ui/toast.js';
 import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
@@ -37,16 +38,23 @@ export async function renameFolder(engine, f) {
   return renameFolderTo(engine, f, text);
 }
 
-export async function duplicateFolder(engine, f) {
+/** v2.6.10 (owner: "show a toast when a folder is duplicated from the Library"): a toast right away (a big folder takes a moment), then the result with an Open button; a failure is shown too
+ *  (before, an error here was silent). `router` is optional (the Library passes it so the toast can open the copy). */
+export async function duplicateFolder(engine, f, { router = null } = {}) {
+  const open = (copy) => (router && copy ? { action: { label: 'Open', onClick: () => router.navigate(`/folder/${encodeURIComponent(copy.id)}`) } } : {});
   if (f.lk) {   // v2.6.9 (owner): a LOCKED folder is copied INSIDE the vault (engine.duplicateFolder writes the copy to the vault tree from its first write; nothing plain is ever created)
     const gate = await ensureVaultOpen({ title: 'Enter your code to copy this folder' });
     if (!gate.ok) return;
-    try { const copy = await engine.duplicateFolder(f.id); if (copy) { toast('Copied inside the locked folders.'); await logActivity(engine, 'duplicate', nameFor(f)); } }
-    catch { toast('Could not copy it. Nothing was lost: try again.', { type: 'error' }); }
+    const wait = toast('Duplicating...', { duration: 1500 });
+    try { const copy = await engine.duplicateFolder(f.id); wait(); if (copy) { toast('Copied inside the locked folders.', open(copy)); await logActivity(engine, 'duplicate', nameFor(f)); } }
+    catch { wait(); toast('Could not copy it. Nothing was lost: try again.', { type: 'error' }); }
     return;
   }
-  const copy = await engine.duplicateFolder(f.id);
-  if (copy) { toast(`Duplicated as "${copy.name}".`); await logActivity(engine, 'duplicate', nameFor(f)); }
+  const wait = toast(`Duplicating \"${f.name}\"...`, { duration: 1500 });
+  try {
+    const copy = await engine.duplicateFolder(f.id); wait();
+    if (copy) { toast(`Duplicated as \"${copy.name}\".`, open(copy)); await logActivity(engine, 'duplicate', nameFor(f)); }
+  } catch { wait(); toast('Could not duplicate it. Nothing was lost: try again.', { type: 'error' }); }
 }
 
 function typedConfirm(f) {
@@ -154,8 +162,8 @@ export function folderMenuItems({ engine, router, folder: f }) {   // v2.6.5: th
     { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
     { separator: true },
     // v2.6.9: Duplicate of a LOCKED folder is created INSIDE the vault (engine.duplicateFolder) and Merge asks whether the merged folder is locked (openMergeChoice)
-    { label: 'Duplicate', icon: 'copy', onSelect: () => duplicateFolder(engine, f) },   // v2.6.9: also for a locked folder (the copy is made inside the vault)
-    { label: 'Find duplicates', icon: 'copy', onSelect: () => router.navigate(`/duplicates?fid=${encodeURIComponent(f.id)}`) },   // v2.6.9 (owner): scan just this folder
+    { label: 'Duplicate', icon: 'layers', onSelect: () => duplicateFolder(engine, f, { router }) },   // v2.6.10: its own icon (it shared `copy` with Find duplicates)   // v2.6.9: also for a locked folder (the copy is made inside the vault)
+    { label: 'Find duplicate links', icon: 'dup-find', onSelect: () => router.navigate(`/duplicates?fid=${encodeURIComponent(f.id)}`) },   // v2.6.9 (owner): scan just this folder
     { label: 'Merge into...', icon: 'merge', onSelect: () => mergeFolder(engine, f) },
     vaultOn() && (locked ? { label: 'Remove lock', icon: 'unlock', onSelect: () => removeLockAction(engine, router, f) } : { label: 'Lock folder', icon: 'lock', onSelect: () => lockFolderAction(engine, router, f) }),   // v2.5.3: no separate page: the lock is a property of the folder
     { label: 'Delete', icon: 'trash', danger: true, onSelect: async () => { if (await deleteFolder(engine, f) && router.current()?.route.id === 'folder') router.navigate('/library', { replace: true }); } }

@@ -27,7 +27,7 @@ export async function openRestorePopup({ engine, router = null, file = null }) {
     const drop = h('div', { class: 'imp-drop', tabindex: '0', role: 'button', 'aria-label': 'Choose a Linkivo backup file or drop it here',
       on: { click: () => input.click(), keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } },
       } },   // v2.6.9 (owner): no drop handlers here; the app-wide drop overlay (ui/global-drop.js) hands the file to read() below
-      icon('shield', { size: 28 }), h('strong', { text: 'Choose a Linkivo backup' }), h('span', { class: 'help', text: 'or drop the file anywhere on the page' }));
+      icon('archive', { size: 28 }), h('strong', { text: 'Choose a Linkivo backup' }), h('span', { class: 'help', text: 'or drop the file anywhere on the page' }));
     const offDrop = registerDropTarget((fs) => read(fs[0]));
     const go = h('button', { type: 'button', class: 'btn btn-primary', disabled: true, text: 'Restore backup', on: { click: start } });
     const other = h('a', { class: 'link-btn is-sm imp-other', href: '/import', text: 'Import links from other files', on: { click: (e) => { if (router) { e.preventDefault(); sheet.close(); router.navigate('/import'); } } } });

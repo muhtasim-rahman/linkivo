@@ -28,6 +28,8 @@ export function initClipboardSuggest({ router }) {
     const ses = getSession();
     // v2.5.1 (owner): never offer links while logged out, while the account is deleted (Reactivate page) or while the app lock screen is up
     const signedIn = (ses.mode === 'account' || ses.mode === 'guest') && (ses.status === undefined || ses.status === 'active');
+    // v2.6.10 (owner): never while a Preview is open (the page, the Random preview or the small popup window): `data-pv` / `data-popup-win` are set by the Preview page. Not marked as seen, so a later check offers it.
+    if (document.documentElement.dataset.pv || document.documentElement.dataset.popupWin) return;
     if (path === '/import' || path.startsWith('/login') || path.startsWith('/reactivate') || !signedIn || document.documentElement.dataset.locked) return;
     const engine = getEngine();
     if (!engine) return;   // the library is not loaded yet: not marked as seen, so the next check (focus, visibility) looks again
@@ -46,6 +48,8 @@ export function initClipboardSuggest({ router }) {
     timer = setTimeout(hide, SHOW_MS);
   }
   const offSession = subscribeSession((s) => { if (!(s.mode === 'account' || s.mode === 'guest') || (s.status && s.status !== 'active')) hide(); });   // v2.5.1: a card already on screen goes away when the person logs out
+  const pvObserver = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (document.documentElement.dataset.pv || document.documentElement.dataset.popupWin) hide(); }) : null;   // a card already on screen goes away when a preview opens
+  pvObserver && pvObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-pv', 'data-popup-win'] });
   const stop = startClipboardWatch({ onFound: show, enabled: () => prefs.get('lib.clipboard', true) !== false, extract: (t) => extractLinks(t, { bare: false }) });
-  return () => { stop(); offSession(); hide(); };
+  return () => { stop(); offSession(); pvObserver && pvObserver.disconnect(); hide(); };
 }

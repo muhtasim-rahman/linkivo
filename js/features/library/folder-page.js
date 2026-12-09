@@ -26,7 +26,7 @@ import { attachScrollRow } from '../../ui/scroll-row.js';
 import { mountDock } from '../../ui/dock.js';
 import { selBarContent } from '../../ui/sel-bar.js';
 import { flashRow, softIn } from '../../ui/motion.js';   // v2.6.3: Show in folder; v2.6.9: softIn (a refreshed or filtered list fades in)
-import { skeletonRows } from '../../ui/skeleton.js';   // v2.6.9
+import { skeletonRows, createSkelGate } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: the skeleton stays at least a moment, the content then fades in
 import { fileKind } from '../preview/preview-model.js';   // v2.6.9: photo / video / PDF filter
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade below the fixed header while stuck
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7): drag a rectangle with the mouse
@@ -47,8 +47,7 @@ import { isEnabled } from '../../core/flags.js';
 import { FAV_ID, favouritesFolder, colorOf, folderTile } from './folder-style.js';
 import { createLinkRow, patchRowSelection, patchRow, cardLayout, ROW_HEIGHT } from './link-row.js';   // v2.6.9: patchRow = a flag change updates one icon
 import { linkMenuItems, bulk, openInPreview, moveLinksTo, copyLinksTo } from './link-actions.js';
-import { runCheck } from '../check/check-sheet.js';
-import { runFetchDetails, runFetchMissing, runRefreshDetails } from './fetch-missing.js';   // v2.6.0; v2.6.1: + runRefreshDetails
+import { runFetchDetails } from './fetch-missing.js';   // v2.6.10: the old runFetchMissing / runRefreshDetails are deleted (nothing used them)
 import { setPreviewQueue } from '../preview/preview-queue.js';   // v2.6.0
 import { renameFolderTo, deleteFolder } from './folder-actions.js';   // v2.6.5: the folder page has its own, shorter menu; v2.6.7: renaming is inline (no popup)
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5
@@ -111,10 +110,22 @@ export async function mount(container, ctx) {
   const title = h('h1', { class: 'page-title fp-name' }), sub = h('p', { class: 'fp-sub', 'aria-live': 'polite' }), tile = h('span', { class: 'fp-tile' });
   const renameInput = h('input', { class: 'input fp-rename', type: 'text', maxlength: '80', 'aria-label': 'Folder name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', hidden: true });
   const editBtn = h('button', { type: 'button', class: 'btn-icon fp-edit', 'aria-label': 'Rename folder', 'data-tip': 'Rename folder' }, icon('edit', { size: 16 }));
-  const titleRow = h('div', { class: 'fp-trow' }, title, editBtn, renameInput);
+  // v2.6.10: the pencil is a child of the title (so it follows the last letter, also on a second line). When the 2-line clamp would hide it (a very long name) it is parked beside the title.
+  // A title that wraps gets `is-wrap` (css shrinks it a little on phones). Measured with the class removed first, so the result never flips between frames.
+  const titleRow = h('div', { class: 'fp-trow' }, title, renameInput);
+  const placeEdit = () => {
+    if (isFav || !title.isConnected) return;
+    title.classList.remove('is-wrap'); if (editBtn.parentNode !== title) title.append(editBtn);
+    const lh = typeof getComputedStyle === 'function' ? parseFloat(getComputedStyle(title).lineHeight) || 0 : 0;
+    if (title.scrollHeight > title.clientHeight + 2) titleRow.insertBefore(editBtn, renameInput);
+    else if (lh && title.clientHeight > lh * 1.5) title.classList.add('is-wrap');
+  };
+  const roEdit = typeof ResizeObserver === 'function' ? new ResizeObserver(() => requestAnimationFrame(placeEdit)) : null;
   let renaming = false;
-  const stopRename = () => { renaming = false; renameInput.hidden = true; title.hidden = false; editBtn.hidden = isFav; };
-  const startRename = () => { const f = folder(); if (!f || isFav || renaming) return; renaming = true; renameInput.value = f.name; title.hidden = true; editBtn.hidden = true; renameInput.hidden = false; renameInput.focus(); renameInput.select(); };
+  // v2.6.10 (owner): the title stays in the layout (hidden by css `.is-renaming`) and the input is laid OVER the row, so the input's border never changes the header height.
+  // ! old: title.hidden = true / false (the row shrank to the input's own height)
+  const stopRename = () => { renaming = false; renameInput.hidden = true; titleRow.classList.remove('is-renaming'); editBtn.hidden = isFav; };
+  const startRename = () => { const f = folder(); if (!f || isFav || renaming) return; renaming = true; renameInput.value = f.name; titleRow.classList.add('is-renaming'); editBtn.hidden = true; renameInput.hidden = false; renameInput.focus(); renameInput.select(); };
   const saveRename = async () => { if (!renaming) return; const f = folder(); const v = renameInput.value; renaming = false; if (f) await renameFolderTo(engine, f, v); stopRename(); paintHead(); };
   editBtn.addEventListener('click', startRename);
   renameInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); saveRename(); } else if (e.key === 'Escape') { e.preventDefault(); stopRename(); } });
@@ -150,13 +161,14 @@ export async function mount(container, ctx) {
   const removeDock = mountDock(bar);
   const detachChips = attachScrollRow(chips);
   const stopSticky = watchSticky(page.querySelector('.fp-head'), scroller);   // v2.6.9
+  roEdit && roEdit.observe(titleRow);   // v2.6.10
   // v2.6.9 (owner item 7): PC drag-rectangle select. A drag that starts on the list (not on a button or tick box) selects every row it touches; Ctrl / Shift adds to the picks. A drag that selects
   // nothing leaves the page as it was; Esc puts the old picks back. The rectangle follows the page while it scrolls by itself near an edge (ui/drag-select.js).
   let dsBase = new Set(), dsWas = false;
-  const stopDrag = attachDragSelect({ area: body, host: () => vl && vl.el, scroller, canStart: () => !!vl && st.rows.length > 0,
+  const stopDrag = attachDragSelect({ area: body, outer: scroller, host: () => vl && vl.el, scroller, canStart: () => !!vl && st.rows.length > 0,
     hitTest: (r) => (vl ? vl.hitClient(r) : []).map((i) => st.rows[i] && st.rows[i].id).filter(Boolean),
-    onStart: () => { dsWas = st.selecting; dsBase = new Set(st.selected); if (!st.selecting) { setSelecting(true); st.byBox = true; } },
-    onUpdate: (ids, { additive }) => { st.selected = additive ? new Set([...dsBase, ...ids]) : new Set(ids); st.last = ids.length ? st.rows.findIndex((x) => x.id === ids[ids.length - 1]) : st.last; paintBar(); patchSel(); },
+    onStart: ({ remove }) => { dsWas = st.selecting; dsBase = new Set(st.selected); if (!st.selecting && !remove) { setSelecting(true); st.byBox = true; } },   // v2.6.10: Alt + drag only unselects, so it never turns selecting on by itself
+    onUpdate: (ids, { additive, remove }) => { st.selected = remove ? new Set([...dsBase].filter((x) => !ids.includes(x))) : additive ? new Set([...dsBase, ...ids]) : new Set(ids); st.last = ids.length ? st.rows.findIndex((x) => x.id === ids[ids.length - 1]) : st.last; paintBar(); patchSel(); },
     onEnd: ({ cancelled }) => { if (cancelled) st.selected = new Set(dsBase); if (!dsWas && !st.selected.size) setSelecting(false); else { paintBar(); patchSel(); } } });
   // v2.6.2 (owner): a round "scroll to top" button appears at the right edge after a long scroll (not on a short one) and slides out to the right again when you are back near the top
   const topBtn = h('button', { type: 'button', class: 'fp-top', 'aria-label': 'Scroll to top', 'data-tip': 'Back to top', tabindex: '-1', on: { click: () => scroller.scrollTo({ top: 0, behavior: 'smooth' }) } }, icon('chevron-up', { size: 22 }));
@@ -169,7 +181,7 @@ export async function mount(container, ctx) {
     const f = folder(); if (!f) return;
     const n = count ?? sourceLinks().length, sig = [f.name, f.lk ? 1 : 0, colorOf(f), f.icon || '', n, st.view, st.selecting ? 1 : 0].join('|');   // v2.6.9: nothing changed in the header = nothing is rebuilt (no icon flicker on every data change)
     if (sig === st.headSig) return; st.headSig = sig;
-    title.textContent = f.name; if (f.lk) title.append(h('span', { class: 'fp-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 16 }))); title.dataset.len = lenClass(f.name); title.title = f.name; document.title = `${f.name} - Folder | Linkivo`;   // v2.2.2
+    title.textContent = f.name; if (f.lk) title.append(h('span', { class: 'fp-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 16 }))); title.dataset.len = lenClass(f.name); title.title = f.name; if (!isFav) { title.append(editBtn); requestAnimationFrame(placeEdit); } document.title = `${f.name} - Folder | Linkivo`;   // v2.2.2
     tile.replaceChildren(folderTile(f, 44)); page.style.setProperty('--fc', colorOf(f));
     sub.textContent = plural(n, 'link');
     viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid');
@@ -235,7 +247,7 @@ export async function mount(container, ctx) {
       more: () => [
         // v2.6.1 (owner: \"export from a multi-select does not work\"): Export is the FIRST item of the menu, and a failure to open the popup is shown instead of being swallowed.
         { label: 'Export selection', icon: 'download', onSelect: () => exportSelection(ids()) },
-        { label: 'Fetch details', icon: 'download', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
+        { label: 'Fetch details', icon: 'cloud-down', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
         { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
         { label: 'Copy to folder', icon: 'copy', onSelect: () => toTarget((o) => bulk.copy(engine, ids(), o)) },
         { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-x' : 'clock', onSelect: () => done(bulk.readLater(engine, ids())) },
@@ -247,6 +259,7 @@ export async function mount(container, ctx) {
   function setSelecting(on) { st.selecting = on; st.byBox = false; if (!on) { st.selected.clear(); st.clipSig = null; } if (on) guard.start(); else guard.stop(); page.classList.toggle('is-selecting', on); page.classList.toggle('has-dock', on); paintHead(); paintBar(); patchSel(); }
 
   /** v2.6.8 (owner): a failure while the list is built shows a placeholder with Reload in the list area; the header, the search and the filters stay. */
+  const gate = createSkelGate(); let gateT = 0;   // v2.6.10 (owner): no blink when the first data arrives
   function update() {
     try { updateCore(); } catch (e) {
       log.warn('folder', 'list failed', String(e && e.message || e));
@@ -267,7 +280,9 @@ export async function mount(container, ctx) {
     paintHead(all.length); paintChips(all); paintBar();
     info.textContent = st.rows.length === all.length ? '' : `${st.rows.length} of ${all.length} links`;
     // v2.6.9 (owner: skeleton wherever a list loads): no links yet while the account is still loading is a skeleton, not "This folder is empty"
-    if (!all.length && engine.status && engine.status().state === 'syncing') { st.skel = true; vl?.destroy(); vl = null; body.replaceChildren(skeletonRows(st.view === 'grid' ? 'card' : 'link', 6)); return; }
+    if (!all.length && engine.status && engine.status().state === 'syncing') { st.skel = true; gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(skeletonRows(st.view === 'grid' ? 'card' : 'link', 6)); return; }
+    { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: data is here but the skeleton has only just been drawn: keep it a moment
+    if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the content eases in where the skeleton was
     st.skel = false;
     if (!all.length) {
       vl?.destroy(); vl = null;
@@ -297,7 +312,7 @@ export async function mount(container, ctx) {
     const f = folder();
     const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches;   // wide screens show Add links, Random, Refresh and list/grid OUTSIDE the menu, so the menu does not repeat them
     const canRandom = !isFav && isEnabled('randomFromFolder');
-    const fetchAll = { label: 'Fetch details', icon: 'download', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) };
+    const fetchAll = { label: 'Fetch details', icon: 'cloud-down', onSelect: () => runFetchDetails({ engine, queue, ids: sourceLinks().map((l) => l.id), title: 'Fetching details' }) };
     const groups = isFav ? [
       [phone && { label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } }, { label: 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(true) }],
       [fetchAll],
@@ -307,7 +322,8 @@ export async function mount(container, ctx) {
       [phone && { label: 'Refresh', icon: 'refresh', onSelect: () => { reshuffle && reshuffle(); refreshApp(); } },
        phone && canRandom && { label: 'Random preview', icon: 'random', onSelect: () => router.navigate(`/random?folder=${encodeURIComponent(fid)}`) },
        { label: 'Select multiple', icon: 'check-square', onSelect: () => setSelecting(true) }],
-      [fetchAll, phone && { label: 'Add links here', icon: 'plus', onSelect: openImportHere }],   // v2.6.7: "Rename folder" left the menu (the pencil after the title renames inline)
+      // v2.6.10 (owner): the same "Find duplicate links" as the Library folder menu: scans just this folder
+      [fetchAll, { label: 'Find duplicate links', icon: 'dup-find', onSelect: () => router.navigate(`/duplicates?fid=${encodeURIComponent(f.id)}`) }, phone && { label: 'Add links here', icon: 'plus', onSelect: openImportHere }],   // v2.6.7: "Rename folder" left the menu (the pencil after the title renames inline)
       [{ label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
        { label: 'Delete', icon: 'trash', danger: true, onSelect: async () => { if (await deleteFolder(engine, f)) router.navigate('/library', { replace: true }); } }],
       [{ label: 'Folder settings', icon: 'settings', onSelect: () => router.navigate('/settings/library') }]
@@ -325,7 +341,7 @@ export async function mount(container, ctx) {
   body.addEventListener('click', (e) => {
     const row = e.target.closest('.lrow'); if (!row) return;
     const id = row.dataset.id, act = e.target.closest('[data-act]')?.dataset.act, l = engine.getLink(id); if (!l) return;
-    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l }); if (isFav && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
+    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l }); if (isFav && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder-open', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
       a._m = openMenu(a, items); return; }
     if (act === 'toggle' && !st.selecting) {   // v2.2.2: the favicon turned into a checkbox on hover: a click on it starts selecting
       e.preventDefault(); setSelecting(true); st.byBox = true; st.selected.add(id); st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel(); return;   // v2.6.5: st.byBox = started by the hover box, so unticking the LAST one ends the selection again
@@ -410,7 +426,7 @@ export async function mount(container, ctx) {
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
   inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9 (owner): the refreshed list eases in, no hard cut   // v2.6.8: Refresh and pull-to-refresh rebuild only the list, never the header and filters
-  return () => { inPlace = null; stopSticky(); stopDrag(); guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  return () => { inPlace = null; clearTimeout(gateT); roEdit && roEdit.disconnect(); stopSticky(); stopDrag(); guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let inPlace = null;   // v2.6.8: set by the mounted page (refresh() below answers true when it was used)

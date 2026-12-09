@@ -52,9 +52,12 @@ function startWatchdog() {
   return () => clearTimeout(t);
 }
 
+/** v2.6.10 (owner): the Preview in its own small window (?popup=1) starts light: no update prompt, no drop overlay, no welcome / guest offers, no backup reminder, no clipboard suggestion, no share prompt. */
+const POPUP = typeof location !== 'undefined' && /(^|[?&])popup=1(&|$)/.test(location.search || '') && /^\/link\//.test(location.pathname || '');
+
 export async function boot() {
   const stopWatchdog = startWatchdog();
-  initUpdates({ isBusy: () => !!(getQueue() && getQueue().isBusy()), onAvailable: (v) => import('./features/shell/update-prompt.js').then((m) => m.showUpdatePrompt(v)) });
+  if (!POPUP) initUpdates({ isBusy: () => !!(getQueue() && getQueue().isBusy()), onAvailable: (v) => import('./features/shell/update-prompt.js').then((m) => m.showUpdatePrompt(v)) });
   await initAuth();
 
   let router = null, shell = null, checkedUid = null, destroyChip = null, lastKey = '';
@@ -109,7 +112,7 @@ export async function boot() {
 
   // Pull down at the top of a page that can change (library, folder, history, profile: route flag `refresh`) = in-app refresh of that page's
   // data. No setting, no app reload, no splash, no update check (updates have their own checks). Pages without the flag ignore the gesture.
-  installGlobalDrop({ router });   // v2.6.9 (owner): drag files over any page = one overlay; supported files open the Import page (Files tab)
+  if (!POPUP) installGlobalDrop({ router });   // v2.6.9 (owner): drag files over any page = one overlay; supported files open the Import page (Files tab)
   initPullRefresh({ scroller: container, enabled: () => getSession().mode !== 'none' && router.canRefresh(),
     onRefresh: () => refreshApp(), reloadEnabled: () => prefs.get('ui.pullReload', true) !== false });   // v2.5.7: the reload stage has a setting (v2.6.9: no more hold)
   // v2.5.3 (owner): ONE refresh for the gesture, the header icon and the menus: sync the account, then rebuild the page from the current data (like a reload of that page)
@@ -131,11 +134,12 @@ export async function boot() {
   // v2.6.2 (owner): the sensitive-content lists (domains, words) and the shared "not sensitive" whitelist, in the background, at most every 12 hours; the built-in lists work without them
   setTimeout(() => { import('./core/sensitive-lists.js').then((m) => { m.refreshLists(); m.refreshSafe(); }).catch((e) => log.warn('boot', 'sensitive lists failed', e)); }, 4000);
   // v2.6.3 (owner): the person's own "blur / do not blur this link" choices live in the account: read them once the library is up (a guest keeps them on the device)
-  setTimeout(() => { import('./features/vault/share-notice.js').then((m) => m.resumeShareVaultPrompt()).catch((e) => log.warn('boot', 'share prompt failed', e)); }, 6000);   // v2.6.3: a permission popup that was reloaded away comes back once
+  if (!POPUP) setTimeout(() => { import('./features/vault/share-notice.js').then((m) => m.resumeShareVaultPrompt()).catch((e) => log.warn('boot', 'share prompt failed', e)); }, 6000);   // v2.6.3: a permission popup that was reloaded away comes back once
   setTimeout(() => { import('./core/app-data.js').then(async (d) => { const e = d.getEngine && d.getEngine(); if (e && e.uid && e.adapter) { const m = await import('./core/sensitive-reports.js'); await m.loadOverrides({ adapter: e.adapter, uid: e.uid }); } }).catch((e) => log.warn('boot', 'personal sensitive choices failed', e)); }, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - defaultsAt > 30 * 60 * 1000) loadDefaults(); });
   router.on('mounted', () => {
     document.documentElement.dataset.boot = 'ok'; stopWatchdog(); endSplash();
+    if (POPUP) return;   // v2.6.10: nothing below belongs in the small preview window
     // v2.5.4 (owner): a brand-new account first gets the welcome flow (profile, then the intro video), and only after it the offer to move guest links
     if (getSession().mode === 'account') import('./features/profile/welcome-flow.js').then((w) => w.maybeWelcome({ getEngine, getSession })).catch(() => {}).then(() => import('./features/auth/guest-transfer.js')).then((m) => m.offerGuestTransfer()).catch(() => {});   // v2.5.1: offer to move the guest links into the account (once per sign-in)
     if (!stopRemind) stopRemind = initBackupReminder({ engine: getEngine });   // v2.5.3: once per app start, after the page is up

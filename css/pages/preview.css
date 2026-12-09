@@ -203,3 +203,16 @@ html[data-popup-win] .pv.is-full { padding: 0; }
 .pv-parked-s { margin: 0; color: var(--sub); overflow-wrap: anywhere; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pv-parked-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
 .pv-parked-acts .btn { min-height: 44px; }
+
+/* v2.6.10 (owner): in the small popup window the suggested column shows from 900px of width (the window is 1040px wide; the 1100px rule above hid the column and its hide / show button there). Same collapse look as the wide page. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  html[data-popup-win] .pv-main { grid-template-columns: minmax(0, 1fr) 300px; transition: grid-template-columns var(--t-std) var(--ease); }
+  html[data-popup-win] .pv-side { display: block; overflow-y: auto; padding: var(--s3); border-left: 1px solid var(--line); background: var(--surface); transition: opacity var(--t-std) var(--ease), padding var(--t-std) var(--ease); }
+  html[data-popup-win] .pv.side-collapsed .pv-main { grid-template-columns: minmax(0, 1fr) 0px; }
+  html[data-popup-win] .pv.side-collapsed .pv-side { opacity: 0; visibility: hidden; padding-inline: 0; border-left-color: transparent; overflow: hidden; pointer-events: none; }
+  html[data-popup-win] .pv.no-side .pv-main { grid-template-columns: minmax(0, 1fr); }
+  html[data-popup-win] .pv.no-side .pv-side { display: none; }
+  /* the hide / show button itself: `@media (max-width: 1099px) { .pv-side-toggle { display: none } }` above hid it in the 1040px window, which is why it did nothing */
+  html[data-popup-win] .pv-head-actions .pv-side-toggle { display: inline-flex; }
+  html[data-popup-win] .pv-head-actions .pv-side-toggle[hidden] { display: none; }
+}

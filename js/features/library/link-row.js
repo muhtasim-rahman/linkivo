@@ -8,6 +8,7 @@
  *          shows when the pointer is on the favicon (a click starts selecting), selected rows keep it, unselected rows show their favicon again until hovered.
  * v2.2.3 (owner): while select mode is ON every row shows its check box (no hover needed), on mouse screens too. Outside select mode only hover shows it.
  *          On touch screens it shows on every row while selecting.
+ * v2.6.10 (owner): the flag icons (locked, pinned, favourite, read later, dead, blocked) have an HTML label each (title), so hovering one names it.
  * v2.6.9 (owner): (1) ONE tooltip: the row's address is the browser's own tooltip (`title`, kept by the app tooltip through data-native-title); the flag icons have no tooltip of their own, so the same
  *          address shows over them; only the three-dot and the open-in-new-tab button keep the app tooltip. (2) The flag icons always live in one `.lflags` element, so a favourite / pin / read later
  *          change only adds or removes ONE icon (`patchRow`), the row itself is not rebuilt. (3) Cards are 12px shorter (the empty strip under the text is gone).
@@ -54,7 +55,9 @@ export function flagSpecs(l) {
 export const rowSig = (l) => [l.title || '', l.url || '', l.host || '', l.ts || 0, l.pt ?? 100, l.fid || ''].join('\u0001');
 
 // ! No tooltip on the flag icons (owner v2.6.9): the row's own address tooltip shows over them. `aria-hidden` icons are labelled through the title of the row; the label stays for screen readers.
-const flagNode = (f) => h('span', { class: `lflag${f.cls ? ' ' + f.cls : ''}`, 'data-k': f.k }, icon(f.icon, { size: 14, label: f.label }));
+// v2.6.10 (owner): every flag icon has its own HTML label: a plain `title` (the browser's tooltip, no css / js tooltip). The nearest title wins, so over the icon the label shows, over the rest of the row the address.
+// ! old (v2.6.9): no label on the icons, the row's address showed over them.
+const flagNode = (f) => h('span', { class: `lflag${f.cls ? ' ' + f.cls : ''}`, 'data-k': f.k, title: f.label, 'data-native-title': '' }, icon(f.icon, { size: 14, label: f.label }));
 
 /** Brings the flag icons of a row in line with the link: icons that are gone fade out, new icons pop in, the others are not touched. */
 export function patchFlags(box, l) {

@@ -14,7 +14,7 @@ export default {
   id: 'print', label: 'Print', icon: 'printer', desc: 'A page set up for paper or PDF.', ext: 'html', mime: 'text/html', text: true, visual: true,
   options: [
     { id: 'pageSize', group: 'layout', type: 'seg', label: 'Page', choices: Object.entries(PAGE_SIZES).map(([value, label]) => ({ value, label })), default: 'a4' },
-    { id: 'orientation', group: 'layout', type: 'seg', label: 'Direction', choices: [{ value: 'portrait', label: 'Portrait', icon: 'file' }, { value: 'landscape', label: 'Landscape', icon: 'rows' }], default: 'portrait' },
+    { id: 'orientation', group: 'layout', type: 'seg', label: 'Direction', choices: [{ value: 'portrait', label: 'Portrait', icon: 'page-portrait' }, { value: 'landscape', label: 'Landscape', icon: 'page-landscape' }], default: 'portrait' },
     { id: 'margin', group: 'layout', type: 'seg', label: 'Margins', choices: [{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }], default: 'normal' },
     ...pageOptions(true),
     { id: 'color', group: 'style', type: 'seg', label: 'Ink', choices: [{ value: 'color', label: 'Color' }, { value: 'mono', label: 'Black and white' }], default: 'color' },

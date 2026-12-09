@@ -25,7 +25,7 @@ export const SECTIONS = [
   { id: 'preview', label: 'Preview and metadata', desc: 'The link preview, and the services that fetch titles, pictures and screenshots', icon: 'globe' },
   { id: 'history', label: 'History and profile', desc: 'Where the list of opened links is kept, for how long, and what Profile shows', icon: 'history' },
   { id: 'account', label: 'Account and sync', desc: 'Sign-in, devices and where your settings live', icon: 'user' },
-  { id: 'security', label: 'Security', desc: 'App lock, PIN, auto-lock and the locked folders', icon: 'lock' },
+  { id: 'security', label: 'Security', desc: 'App lock, PIN, auto-lock and the locked folders', icon: 'key' },
   { id: 'data', label: 'Import, export and backup', desc: 'Import options, export, backup and the Recycle Bin', icon: 'database' },
   { id: 'admin', label: 'Admin', desc: 'Tools only admins see', icon: 'shield', admin: true },
   { id: 'danger', label: 'Danger zone', desc: 'Actions that reset settings, sign you out or erase data on this device', icon: 'alert' },

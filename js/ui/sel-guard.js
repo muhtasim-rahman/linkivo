@@ -6,6 +6,7 @@
  *          The reload / close-tab question is the browser's own box (core/leave-guard.js), shown only while at least one item is picked.
  * v2.6.7 (owner): leaving is asked too. A tab / page change (router page guard) and the header Back ask once, and a YES drops the selection AND goes on; Back (browser) does the same
  *          (`back` option). Cancel leaves the selection exactly as it was.
+ * v2.6.10 (owner): Back (browser, phone) with something picked asks once; a YES unselects and STAYS on the page (it used to go back to the previous page as well).
  * v2.6.9 (owner): after Ctrl+C / Ctrl+X the picks stay, and closing the selection (Back, page switch, Esc, reload) asks nothing while they are unchanged: `skipAsk()` says so.
  * API: createSelGuard({ count() -> number, drop(), noun?, back?, skipAsk?() -> boolean }) -> { start(), stop(), ask({ leaving? }) -> Promise<boolean> }
  *        start()  select mode turned on          stop()  select mode turned off (always call it, also on unmount)
@@ -31,7 +32,9 @@ export function createSelGuard({ count, drop, noun = 'link', back = null, skipAs
     return asking;
   }
   // The browser Back button popped our layer already: ask, and when the person keeps selecting, put the layer back for the next Back press.
-  const onBack = () => { layer = null; ask({ leaving: true }).then((ok) => { if (!ok && live) layer = pushLayer(onBack, { soft: true }); else if (ok && back) setTimeout(back, 150); }); };   // v2.6.7: a YES also goes back. v2.6.8 (owner: after the question the page stayed): the question's own back entry is removed first (next tick), THEN Back runs; called at once it only removed that entry
+  // v2.6.10 (owner): a YES closes the selection and the page STAYS where it is (everything unselected). v2.6.7 / v2.6.8 also ran `back` here, which took the person to the previous page.
+  // ! old: else if (ok && back) setTimeout(back, 150);   (the `back` option is still accepted so callers keep working; it is no longer used)
+  const onBack = () => { layer = null; ask({ leaving: true }).then((ok) => { if (!ok && live) layer = pushLayer(onBack, { soft: true }); }); };   // v2.6.7: a YES also goes back. v2.6.8 (owner: after the question the page stayed): the question's own back entry is removed first (next tick), THEN Back runs; called at once it only removed that entry
 
   return {
     start() { if (live) return; live = true; layer = pushLayer(onBack, { soft: true }); offLeave = addLeaveGuard(() => live && count() > 0 && !skipAsk()); offPage = addPageLeaveGuard(() => (live && count() > 0 && !skipAsk() ? ask({ leaving: true }) : true)); },

@@ -14,7 +14,7 @@ import { prefs } from '../../core/local-prefs.js';
 import { icon } from '../../ui/icons.js';
 import { safeHref } from '../library/folder-style.js';
 import { bulk } from '../library/link-actions.js';
-import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, shotSpec, photoSource } from './preview-model.js';
+import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
@@ -69,7 +69,7 @@ function shotTab({ link, meta, engine }) {
   // v2.6.8 (owner): the tab starts with the FREE screenshot that has no limit (WordPress mShots) at once. Under it are two buttons that take another one: a free one, and thum.io (primary colour,
   // with its daily allowance). thum.io never starts by itself and has no switch in Settings. A screenshot made with thum.io is saved with the link details (linkMeta.shot) and shows next time.
   const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };
-  const spec = shotSpec(typeof window !== 'undefined' ? window.innerWidth : 1280, typeof window !== 'undefined' ? window.innerHeight : 800);   // v2.6.9 (owner): the picture follows this screen (phone / tablet / desktop / large)
+  const spec = SHOT_SPEC;   // v2.6.10 (owner): one layout for every device (the PC ratio); the size is no longer taken from this screen
   const hint = h('p', { class: 'pv-hint' }), box = h('div', { class: 'pv-shotbox' });
   const thumBtn = h('button', { type: 'button', class: 'btn btn-sm btn-primary pv-thumshot' });
   const paintBtn = () => {
@@ -134,7 +134,7 @@ function detailsTab(ctx) {
       log.length ? h('ul', { class: 'pv-log' }, log.map((x) => h('li', { class: x.ok ? 'is-ok' : 'is-bad' }, icon(x.ok ? 'check-circle' : 'x-circle', { size: 16 }), h('span', { class: 'pv-log-e', text: x.engine }), h('span', { class: 'pv-log-m', text: x.ok ? `${x.ms} ms` : (x.error || 'failed') })))) : h('p', { class: 'muted', text: meta && meta.checkedAt ? 'No log was kept for this link.' : 'The details have not been fetched yet.' })
       ] : []),
       // v2.6.9 (owner: the Details buttons were broken): row 1 = Fetch details + Edit link, row 2 = the Microlink button with its note under it. Nothing floats to the far right any more.
-      h('div', { class: 'pv-det-actions' }, h('div', { class: 'pv-det-row' }, actionBtn('download', 'Fetch details', () => ctx.refetch()), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')), microBtn(ctx)),
+      h('div', { class: 'pv-det-actions' }, h('div', { class: 'pv-det-row' }, actionBtn('cloud-down', 'Fetch details', () => ctx.refetch()), h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => bulk.editLink(ctx.engine, [link.id]) } }, icon('edit', { size: 16 }), 'Edit link')), microBtn(ctx)),
       // v2.6.3 (owner): Sensitive content block: a personal blur choice for this link (kept in the account) and the two reports with the same steps (report-flow.js).
       // ! Replaces the v2.6.2 single \"Not a sensitive URL\" button, which only existed for links the lists had flagged.
       // v2.6.5 hid this block when Settings > Blur sensitive content was OFF; v2.6.7 (owner: \"I added that by mistake\"): it is ALWAYS shown again (sens-section.js explains the OFF state)

@@ -191,24 +191,24 @@ export async function mount(container, ctx) {
         const DROP = new Set(['Pin to top', 'Unpin', 'Move to folder', 'Copy to folder']), block = items.find((it) => /Random$/.test(it.label));
         // v2.6.2 (owner): blocking the link that is open in Random moves on to the next random link
         if (block && emb.onBlocked && block.label === 'Block from Random') { const orig = block.onSelect; block.onSelect = async () => { await orig(); const x = link(); if (x && x.bl) emb.onBlocked(); }; }
-        const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder', onSelect: () => { if (emb.beforeFolder) emb.beforeFolder(); router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`); } } : null;   // v2.6.3 (owner): the folder scrolls to this link and marks it for 5 seconds; v2.6.7: Back returns to this Random link
+        const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder-open', onSelect: () => { if (emb.beforeFolder) emb.beforeFolder(); router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`); } } : null;   // v2.6.3 (owner): the folder scrolls to this link and marks it for 5 seconds; v2.6.7: Back returns to this Random link
         items = [...(block ? [block, { separator: true }] : []), ...items.filter((it) => it !== block && !DROP.has(it.label)), ...(where ? [{ separator: true }, where] : [])];
       } else {
         // v2.6.3 (owner): the normal Preview has \"Show in its folder\" too (it matters when the link was opened from Search, History or a shared address)
         const l1 = link();
         if (l1 && l1.fid && engine.getFolder(l1.fid)) {
           const at = items.findIndex((it) => it.label === 'Move to folder');
-          items.splice(at < 0 ? items.length : at, 0, { label: 'Show in its folder', icon: 'folder', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`) });
+          items.splice(at < 0 ? items.length : at, 0, { label: 'Show in its folder', icon: 'folder-open', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`) });
         }
       }
-      if (!wide) items.unshift({ label: 'Fetch details', icon: 'download', onSelect: () => load(true) }, { separator: true });   // v2.6.8 (owner): ONE name for this action everywhere
+      if (!wide) items.unshift({ label: 'Fetch details', icon: 'cloud-down', onSelect: () => load(true) }, { separator: true });   // v2.6.8 (owner): ONE name for this action everywhere
       more._m = openMenu(more, tidy([...items]));
     });
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
     // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
     bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), stepper,
       b('copy', 'Copy link', (e) => copyText(l.url, e.currentTarget)),   // v2.6.3: the icon turns into a tick, no toast
-      b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('download', 'Fetch details', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
+      b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('cloud-down', 'Fetch details', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
   const tidy = (items) => items.filter((it, i, a) => !(it.separator && (i === 0 || i === a.length - 1 || a[i - 1].separator)));
@@ -216,7 +216,9 @@ export async function mount(container, ctx) {
   // ---- tabs ---------------------------------------------------------------------------------------------------------
   const avail = () => availableTabs(link(), meta);
   // v2.6.2 (owner): the suggested list is a column on a wide screen (1100px and up) and the LAST tab (after Details) everywhere else
-  const sideWide = mq('(min-width: 1100px)');
+  // v2.6.10 (owner: the suggested bar collapse / expand did nothing in the small window): the window is 1040px wide, under the 1100px this query needs, so the column and its toggle never existed there.
+  // The popup counts as "wide" from 900px. ! old: const sideWide = mq('(min-width: 1100px)');
+  const sideWide = mq(asPopup ? '(min-width: 900px)' : '(min-width: 1100px)');
   const relWanted = () => !emb && prefs.get('preview.related', true) !== false;
   const relTab = () => relWanted() && !sideWide.matches;
   // v2.6.8 (owner): the hide / show button of the suggested column lives in the HEADER, next to Fullscreen (PC only). A hidden column is gone completely: no rail, nothing left behind.

@@ -11,6 +11,7 @@
  */
 import { h } from '../../core/dom.js';
 import { secretUser, markSecret } from '../../ui/secret-field.js';   // v2.6.7
+import { setDetails } from '../../ui/motion.js';   // v2.6.10: animated accordion
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
@@ -33,7 +34,7 @@ export function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-const NATIVE = { id: NATIVE_ID, label: 'Linkivo backup', icon: 'shield', ext: 'linkivo.json', options: [] };
+const NATIVE = { id: NATIVE_ID, label: 'Linkivo backup', icon: 'archive', ext: 'linkivo.json', options: [] };
 const ICONS = { copy: 'copy', pdf: 'file', json: 'code', csv: 'table', xlsx: 'table', txt: 'file', md: 'file', bookmarks: 'bookmark', opml: 'share' };
 const GROUPS = { content: ['Content', 'list'], layout: ['Layout', 'panel'], style: ['Style', 'palette'], order: ['Order', 'sort'], filter: ['Filter', 'filter'] };
 const GROUP_BY_ID = { sort: 'order', group: 'order', dateFormat: 'order', skipBlocked: 'filter', onlyFavourites: 'filter', onlyTag: 'filter', delimiter: 'style', lineEnding: 'style', bom: 'style', pretty: 'style', header: 'layout', sheets: 'layout' };
@@ -76,7 +77,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
   let opts = {}, fileName = '';
   const cur = () => all.find((f) => f.id === fmtId);
   const nativeTile = h('button', { type: 'button', class: 'ex-native', role: 'radio', on: { click: () => pick(NATIVE_ID) } },
-    h('span', { class: 'ex-native-ic' }, icon('shield', { size: 24 })), h('span', { class: 'ex-native-t' }, h('strong', { text: 'Linkivo backup' }), h('span', { text: 'Everything, restores fast' })), h('span', { class: 'badge', text: 'Recommended' }));
+    h('span', { class: 'ex-native-ic' }, icon('archive', { size: 24 })), h('span', { class: 'ex-native-t' }, h('strong', { text: 'Linkivo backup' }), h('span', { text: 'Everything, restores fast' })), h('span', { class: 'badge', text: 'Recommended' }));
   const grid = h('div', { class: 'ex-grid', role: 'radiogroup', 'aria-label': 'Format' });
   const previewBox = h('div', { class: 'ex-preview-wrap' });
   const optsBox = h('div', { class: 'ex-opts' });
@@ -121,7 +122,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
         if (html) {
           // v2.6.9 (owner): the preview is drawn at the REAL page size (a sheet of paper for Print, a laptop window for the Web page) and scaled to fit the popup, so what you see is the page you get
           const size = previewFrameSize({ formatId: fmtId, options: opts });
-          const frame = h('iframe', { class: 'ex-frame', sandbox: '', title: 'Preview', srcdoc: html, tabindex: '-1', loading: 'lazy', style: { width: `${size.w}px`, height: `${size.h}px` } });
+          const frame = h('iframe', { class: 'ex-frame', sandbox: '', title: 'Preview', srcdoc: html, tabindex: '-1', loading: 'lazy', scrolling: 'no', style: { width: `${size.w}px`, height: `${size.h}px` } });
           const box = h('div', { class: 'ex-pv', style: { '--pw': String(size.w), '--ph': String(size.h) } }, frame); previewBox.replaceChildren(box, h('p', { class: 'ex-pv-note help', text: size.h > size.w ? 'The first page, as it will print.' : size.w < 900 ? 'The first page, as it will print.' : 'The first links, as the page will look.' }));
           const fit = () => { frame.style.transform = `scale(${(box.clientWidth || 360) / size.w})`; }; fit();
           if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(box);
@@ -140,8 +141,16 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
     const groups = new Map();
     for (const o of f.options.filter((x) => x.id !== 'fileName')) { const g = groupOf(o); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); }
     const order = Object.keys(GROUPS).filter((g) => groups.has(g));
-    // v2.6.9 (owner): an accordion, ONE section open at a time (the first at the start). `name` makes the browser do it; the toggle listener below does it everywhere else.
-    optsBox.replaceChildren(...order.map((g, idx) => h('details', { class: 'ex-sec', name: 'ex-acc', open: idx === 0, on: { toggle: (e) => { if (!e.currentTarget.open) return; for (const d of optsBox.querySelectorAll('details.ex-sec[open]')) if (d !== e.currentTarget) d.open = false; } } }, h('summary', null, icon(GROUPS[g][1], { size: 16 }), h('span', { text: GROUPS[g][0] })),
+    // v2.6.9 (owner): an accordion, ONE section open at a time (the first at the start).
+    // v2.6.10 (owner): and it ANIMATES: a click on the heading opens / closes the section with a height + fade (ui/motion.js setDetails); the section that was open closes at the same time.
+    // ! old: the details `name` attribute (the browser closed the others instantly) and a toggle listener that set open = false
+    const toggleSec = (e) => {
+      e.preventDefault(); const d = e.currentTarget.parentNode;
+      if (d.open) { setDetails(d, false); return; }
+      for (const o of optsBox.querySelectorAll('details.ex-sec[open]')) if (o !== d) setDetails(o, false);
+      setDetails(d, true);
+    };
+    optsBox.replaceChildren(...order.map((g, idx) => h('details', { class: 'ex-sec', open: idx === 0 }, h('summary', { on: { click: toggleSec } }, icon(GROUPS[g][1], { size: 16 }), h('span', { text: GROUPS[g][0] })),
       h('div', { class: 'ex-sec-body' }, groups.get(g).map((o) => control(o, opts[o.id], (v) => { opts[o.id] = v; setPref(LIB.exportOpts, { ...saved(), [fmtId]: opts }); preview(); }))))));
     // v2.6.1: the Copy card puts the text on the clipboard, so it has no file name
     if (!f.copy) optsBox.appendChild(h('div', { class: 'ex-file' }, icon('file', { size: 16 }), fileInput, h('span', { class: 'ex-ext', text: '.' + f.ext })));

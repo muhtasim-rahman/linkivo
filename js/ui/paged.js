@@ -26,21 +26,23 @@ export function createPager({ scroller, size = PAGE_SIZE, onGrow, noun = 'items'
   function paint() {
     const all = lim >= total, end = all && !!endText && total > 0;
     el.hidden = all && !end; el.classList.toggle('is-end', end); btn.hidden = end;
+    if (all) { clearTimeout(loading); loading = 0; el.classList.remove('is-loading'); el.removeAttribute('aria-busy'); }   // v2.6.10: the last page is in: any dots still showing go away
     label.textContent = end ? endText : `Showing ${Math.min(lim, total).toLocaleString()} of ${total.toLocaleString()} ${noun}`;
     schedule();
   }
   // near the bottom (within 700px)? then the next page is added; checked again after every paint until the list is full or the bottom is far away
   function near() { if (dead || el.hidden || !el.isConnected) return false; const r = el.getBoundingClientRect(), s = scroller && scroller.getBoundingClientRect ? scroller.getBoundingClientRect() : { bottom: window.innerHeight }; return r.top < s.bottom + 700; }
   // v2.6.7: scrolling to the bottom shows the dots first, then adds the page
-  function growSoon() { if (loading || dead) return; loading = setTimeout(() => { loading = 0; el.classList.remove('is-loading'); el.removeAttribute('aria-busy'); grow(); }, LOAD_MS); el.classList.add('is-loading'); el.setAttribute('aria-busy', 'true'); }
-  function schedule() { if (raf || dead) return; raf = requestAnimationFrame(() => { raf = 0; if (near() && !loading) growSoon(); }); }
+  function growSoon() { if (loading || dead || lim >= total) return;   // v2.6.10 (owner): nothing left to load = no loading dots, the end text shows instead
+    loading = setTimeout(() => { loading = 0; el.classList.remove('is-loading'); el.removeAttribute('aria-busy'); grow(); }, LOAD_MS); el.classList.add('is-loading'); el.setAttribute('aria-busy', 'true'); }
+  function schedule() { if (raf || dead) return; raf = requestAnimationFrame(() => { raf = 0; if (lim < total && near() && !loading) growSoon(); }); }
   btn.addEventListener('click', grow);
   const onScroll = () => schedule();
   (scroller || window).addEventListener('scroll', onScroll, { passive: true });
   return {
     el,
     limit: () => lim,
-    reset() { lim = size; clearTimeout(loading); loading = 0; el.classList.remove('is-loading'); paint(); },
+    reset() { lim = size; clearTimeout(loading); loading = 0; el.classList.remove('is-loading'); el.removeAttribute('aria-busy'); paint(); },
     setTotal(n) { total = n; if (lim > Math.max(size, n)) lim = Math.max(size, n); paint(); },
     setLimit(n) { lim = Math.max(size, n); paint(); },
     destroy() { dead = true; cancelAnimationFrame(raf); clearTimeout(loading); (scroller || window).removeEventListener('scroll', onScroll); },

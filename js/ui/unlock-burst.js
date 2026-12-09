@@ -18,7 +18,9 @@ export async function playUnlockBurst(container, { inline = false, hold = 1300 }
   const lock = document.createElementNS(svg, 'svg');
   lock.setAttribute('viewBox', '0 0 48 48'); lock.setAttribute('class', 'ub-svg'); lock.setAttribute('aria-hidden', 'true');
   lock.innerHTML = '<path class="ub-shackle" d="M16 22v-6a8 8 0 0 1 16 0v6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><rect x="10" y="22" width="28" height="20" rx="5" fill="currentColor"/><circle cx="24" cy="31" r="2.6" fill="var(--bg)"/>';   // safe: a fixed string, nothing from the user
-  const node = h('div', { class: ['ub', inline && 'is-inline'], role: 'img', 'aria-label': 'Unlocked' }, h('span', { class: 'ub-ring' }), h('span', { class: 'ub-ring is-late' }), lock);
+  // v2.6.10 (owner): ONLY the padlock animation; the two spreading rings (the "drop circle") are gone
+  // ! old: h('span', { class: 'ub-ring' }), h('span', { class: 'ub-ring is-late' }),
+  const node = h('div', { class: ['ub', inline && 'is-inline'], role: 'img', 'aria-label': 'Unlocked' }, lock);
   if (inline) container.classList.add('is-unlocking');
   container.append(node);
   return new Promise((resolve) => { setTimeout(() => { node.classList.add('is-out'); setTimeout(() => { node.remove(); if (inline) container.classList.remove('is-unlocking'); resolve(); }, 260); }, hold); });

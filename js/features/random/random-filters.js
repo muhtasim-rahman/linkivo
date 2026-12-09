@@ -71,6 +71,8 @@ export function rankCounts(links, pick) {
   for (const l of links) { if (l.del) continue; for (const k of pick(l)) m.set(k, (m.get(k) || 0) + 1); }
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
+/** v2.6.10 (owner): once folders are picked, the Sites and Tags lists offer only what is in THOSE folders (not the whole library). No folder picked = every link. Pure, tested. */
+export const scopeLinks = (links, folders) => { const ids = Object.keys(folders || {}); if (!ids.length) return links; const set = new Set(ids); return links.filter((l) => set.has(l.fid)); };
 export const hostKeys = (l) => { const h0 = String(l.host || '').toLowerCase().replace(/^www\./, ''); return h0 ? [h0] : []; };
 /** v2.4.3: a link's own tags AND the keywords the page itself declared (kw, saved by the metadata fetch) are both offered as tags. */
 export const tagKeys = (l) => [...new Set(`${l.tags || ''},${l.kw || ''}`.toLowerCase().split(',').map((t) => t.trim()).filter(Boolean))];
@@ -164,7 +166,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   const siteMore = h('button', { type: 'button', class: 'rf-more', on: { click: () => { ui.allSites = !ui.allSites; paintSites(); } } });
   const tagMore = h('button', { type: 'button', class: 'rf-more', on: { click: () => { ui.allTags = !ui.allTags; paintTags(); } } });
   function paintSites() {
-    const links = engine.listLinks(), ranked = rankCounts(links, hostKeys);
+    const links = scopeLinks(engine.listLinks(), f.folders), ranked = rankCounts(links, hostKeys);   // v2.6.10: only the picked folders
     sitesHead.replaceChildren(head('Sites', f.include.length + f.exclude.length, () => { f.include.length = 0; f.exclude.length = 0; changed(); }));
     const chosen = [...f.include, ...f.exclude], items = visibleChoices(ranked, chosen, { top: TOP_SITES, all: ui.allSites, q: ui.siteQ });
     const stateOf = (k) => (f.include.includes(k) ? 'in' : f.exclude.includes(k) ? 'out' : '');
@@ -178,7 +180,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
     if (!sitesBody.firstChild) fill(sitesBody, siteTools, siteChips, siteNone, siteMore);
   }
   function paintTags() {
-    const links = engine.listLinks(), ranked = rankCounts(links, tagKeys);
+    const links = scopeLinks(engine.listLinks(), f.folders), ranked = rankCounts(links, tagKeys);   // v2.6.10: only the picked folders
     tagsHead.replaceChildren(head('Tags', f.tags.length, () => { f.tags.length = 0; changed(); }));
     const items = visibleChoices(ranked, f.tags, { top: TOP_TAGS, all: ui.allTags, q: ui.tagQ });
     const stateOf = (k) => (f.tags.includes(k) ? 'in' : '');

@@ -237,7 +237,7 @@ export function linkMenuItems({ engine, link: l }) {
     { label: l.rl ? 'Remove from read later' : 'Read later', icon: l.rl ? 'clock-x' : 'clock', onSelect: () => bulk.readLater(engine, ids) },
     { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: l.bl ? 'unblock' : 'block', onSelect: () => bulk.block(engine, ids) },
     // v2.6.8 (owner): "Check link" is gone from this menu; Fetch details (the same action as the folder menu) replaces it
-    { label: 'Fetch details', icon: 'download', onSelect: () => import('./fetch-missing.js').then((m) => import('../../core/app-data.js').then((d) => m.runFetchDetails({ engine, queue: d.getQueue(), ids, title: 'Fetching details' }))) },
+    { label: 'Fetch details', icon: 'cloud-down', onSelect: () => import('./fetch-missing.js').then((m) => import('../../core/app-data.js').then((d) => m.runFetchDetails({ engine, queue: d.getQueue(), ids, title: 'Fetching details' }))) },
     { separator: true },
     { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids) },
     { label: 'Copy to folder', icon: 'copy', onSelect: () => bulk.copy(engine, ids) },

@@ -9,7 +9,8 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.6.9';   // v2.6.9: re-read; no new data is collected or shared (ignored duplicate groups are kept on the device only as short one-way codes; a device session is only a time stamp of a sign-in; the file drop and the small preview window stay on the device)
+export const REVIEWED_FOR = '2.6.10';   // v2.6.10: re-read; no new data is collected or shared (a copied link or a duplicated folder copies the saved page-picture ADDRESSES of the original inside the same account or device; the screenshot layout is one fixed size; the lighter small window only skips start-up work)
+// ! old: export const REVIEWED_FOR = '2.6.9';   // v2.6.9: re-read; no new data is collected or shared (ignored duplicate groups are kept on the device only as short one-way codes; a device session is only a time stamp of a sign-in; the file drop and the small preview window stay on the device)
 // ! old: export const REVIEWED_FOR = '2.6.8';   // v2.6.8: re-read; no new data is collected or shared (Microlink and thum.io now only run on a button press; Recent imports auto delete is 3 days)
 // ! old: export const REVIEWED_FOR = '2.6.7';   // v2.6.7: re-read; no new data is collected or shared (the new password-manager guard and tag editor are on-device only)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

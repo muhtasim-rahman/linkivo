@@ -16,7 +16,7 @@ import { prefs } from '../../core/local-prefs.js';
 import { sleep } from '../../core/utils.js';
 import app from '../../core/app-info.js';   // v2.2.3: tiny module with no imports, so the splash module graph stays small
 
-const MIN_MS = { full: 3200, short: 600, still: 300 };
+const MIN_MS = { full: 3200, short: 600, still: 300, pop: 0 };   // v2.6.10: pop = the small preview window (?popup=1): no animation, the plain boot ring until the page is ready
 const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 let el, mode = 'still', startedAt = 0, started = false, ended = false, timeline = Promise.resolve();
@@ -96,6 +96,9 @@ function runFull() {
   ]);
 }
 
+/** v2.6.10: true for the Preview opened in its own small window. Pure apart from `location`; exported for the tests. */
+export function isPopupStart(loc = typeof location !== 'undefined' ? location : null) { return !!loc && /(^|[?&])popup=1(&|$)/.test(loc.search || '') && /^\/link\//.test(loc.pathname || ''); }
+
 export function startSplash() {
   if (started) return; // splash-start.js runs it first; main.js calls it again as a safety net
   el = $('splash');
@@ -104,10 +107,12 @@ export function startSplash() {
   const reduce = (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || prefs.get('ui.reduceMotion', 'system') === 'reduce';
   const now = Date.now();
   mode = resolveMode({ setting: prefs.get('ui.splash', 'auto'), reduce, lastFull: Number(prefs.get('splash.lastFull', 0)) || 0, now });
+  // v2.6.10 (owner: the small window took long to open): it shows only the boot ring and ends the moment the preview is mounted. It never counts as the "last full animation".
+  if (isPopupStart()) mode = 'pop';
   if (mode === 'full') prefs.set('splash.lastFull', now);   // v2.5.5: the Auto rule counts from the last FULL animation
   // a browser that can not run the Web Animations API still gets the finished logo
   if (mode === 'full' && typeof el.animate !== 'function') mode = 'short';
-  el.dataset.mode = mode;
+  el.dataset.mode = mode === 'pop' ? 'pending' : mode;   // 'pending' = the CSS-only ring (splash.css)
   const tag = $('sp-tag'); if (tag) tag.textContent = `${tag.textContent} \u00b7 v${app.version}`;   // v2.2.4 (owner): the version at the end of the caption (was a badge at the bottom)
   startedAt = performance.now();
   if (mode === 'full') timeline = runFull();

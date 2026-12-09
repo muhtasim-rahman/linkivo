@@ -358,18 +358,36 @@ export class Engine {
       catch (e) { this.lk.folders.delete(rec.id); this.folders.delete(rec.id); throw e; }
       copy = rec;
     } else copy = await this.createFolder(data);
-    const links = this.listLinks({ fid: id }).map(({ id: _l, fid, up: _u, del: _d, imp, ...fields }) => fields);
-    if (links.length) await this.addLinks(links, { fid: copy.id, dedupe: false });
+    const srcLinks = this.listLinks({ fid: id }), links = srcLinks.map(({ id: _l, fid, up: _u, del: _d, imp, ...fields }) => fields);
+    if (links.length) { const r = await this.addLinks(links, { fid: copy.id, dedupe: false }); await this._copyMeta(r.added.map((rec, i) => [srcLinks[i].id, rec.id]), r.added.length === srcLinks.length); }   // v2.6.10: the copies keep the page pictures
     return this.folders.get(copy.id);
   }
 
   /** Copies links into another folder (same fields, new ids). Duplicates are allowed on purpose: that is what copy means. */
   async copyLinks(ids, fid) {
     if (!this.folders.has(fid)) throw new Error('Folder not found');
-    const items = [];
-    for (const id of ids) { const l = this.links.get(id); if (l && !l.del) { const { id: _i, fid: _f, up, del, imp, ...fields } = l; items.push(fields); } }
+    const items = [], srcIds = [];
+    for (const id of ids) { const l = this.links.get(id); if (l && !l.del) { const { id: _i, fid: _f, up, del, imp, ...fields } = l; items.push(fields); srcIds.push(id); } }
     const r = await this.addLinks(items, { fid, dedupe: false });
+    await this._copyMeta(r.added.map((rec, i) => [srcIds[i], rec.id]), r.added.length === srcIds.length);   // v2.6.10 (owner): the copy keeps the page picture
     return r.added.length;
+  }
+
+  /** v2.6.10 (owner: after copy / duplicate a link showed a SCREENSHOT although the original had a thumbnail, and a refresh did not help): the page picture lives in linkMeta under the link's id, and a copy
+   *  is a NEW id with no linkMeta. This copies the saved page data of the originals to the copies, so the copy looks like the original at once. `pairs` = [[fromId, toId]].
+   *  This device's copy is read first (no network); only for the first 200 links the account is asked too. A picture that cannot be read is skipped: the copy itself is never affected. */
+  async _copyMeta(pairs, aligned = true) {
+    if (!aligned || !pairs.length) return;
+    const out = [];
+    const take = async ([from, to], i) => {
+      try {
+        let m = await this.peekLinkMeta(from);
+        if (!m && i < 200) m = await this.getLinkMeta(from);
+        if (m) { const { id: _i, checkedAt: _c, ...rest } = m; if (Object.keys(rest).length) out.push([to, rest]); }
+      } catch { /* no picture to copy */ }
+    };
+    for (let i = 0; i < pairs.length; i += 8) await Promise.all(pairs.slice(i, i + 8).map((p, j) => take(p, i + j)));
+    if (out.length) { try { await this.saveLinkMeta(out); } catch (e) { log.warn('engine', 'could not copy the page pictures', String(e && e.message || e)); } }
   }
 
   /** Moves the live links of the source folders into the target (a link whose address is already in the target is dropped), then deletes the sources. */

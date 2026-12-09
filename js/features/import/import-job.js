@@ -4,7 +4,7 @@
  *   'import' job: params { items, updates?, fid, imp, dedupe, perItemFolder?, folderIds?, enrich?, speed? }. Items are written in chunks of 100,
  *                 several chunks in parallel (gentle 2 / normal 4 / fast 6). Every item has its own id from the start, so a job that is resumed
  *                 after a reload (or after Pause) never creates a link twice. Pause and Stop act between chunks.
- *   'enrich' job: params { ids, onlyMissing?, refresh? } (v2.6.1: refresh = read the pages again and write the newest details to the master list too). Fetches title, description and keywords through the Worker in groups and writes them with one update per
+ *   'enrich' job: params { ids, refresh? } (v2.6.1: refresh = read the pages again and write the newest details to the master list too). Fetches title, description and keywords through the Worker in groups and writes them with one update per
  *                 group. The fetched title replaces the imported one unless the user edited it (tEdit).
  *                 v2.6.0: links the first pass could not read (a blocked site, a busy free service) get a SECOND, patient pass after a short pause
  *                 (job.weak, job.pass2Done); `onlyMissing` (folder menu "Fetch missing details") skips links whose page data is already saved.
@@ -151,19 +151,13 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
       const [a, b] = await Promise.all([rest.length ? fetchMeta(rest.map((l) => l.url), { ...o, refresh }) : new Map(), vault.length ? fetchMeta(vault.map((l) => l.url), { ...o, refresh, vault: true }) : new Map()]);
       return new Map([...a, ...b]);
     };
-    /** `onlyMissing`: keep the links whose extra page data was never saved (cloud: asks the account, four at a time). */
-    const needing = async (links) => {
-      if (!job.params.onlyMissing) return links;
-      const flags = new Array(links.length).fill(true);
-      await runParallel(links.map((l, i) => i), async (i) => { const m = await engine.getLinkMeta(links[i].id); flags[i] = !(m && m.checkedAt); }, { concurrency: 4, min: 2, max: 6, retries: 0 });
-      return links.filter((_, i) => flags[i]);
-    };
+    // ! removed (v2.6.10, owner: the old Fetch missing details is deleted): `needing(links)` / params.onlyMissing, which only that old action used
 
     while (at < ids.length) {
       if (ctx.shouldStop()) return;
       const all = ids.slice(at, at + GROUP).map((id) => engine.getLink(id)).filter((l) => l && !l.del);
       try {
-        const group = await needing(all);
+        const group = all;   // v2.6.10: every link in the group is read (was: needing(all) for onlyMissing)
         if (group.length) job.weak.push(...await apply(group, await fetchGroup(group)));
       } catch (e) { log.warn('enrich', 'a group of links could not be enriched', e); job.failed = (job.failed || 0) + all.length; }
       at += GROUP;

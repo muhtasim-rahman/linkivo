@@ -62,15 +62,10 @@ export function embedFor(raw) {
 }
 
 /** Screenshot services. v2.3.1: thum.io first (no key; its free allowance is 1000 hits a month for the whole site, see CONTEXT), WordPress mShots as the second. */
-/** v2.6.9 (owner): the size of a screenshot follows the user's screen. Four classes with a fixed ratio: phone 9:16 (portrait), tablet 3:4 portrait / 4:3 landscape, desktop 16:10, large screen 16:9.
- *  `width` x `height` is the picture asked from the service, `viewport` the browser width the page is laid out for. Pure, tested. */
-export function shotSpec(vw = 1280, vh = 800) {
-  const w = Math.max(280, Math.round(vw || 0)), h = Math.max(280, Math.round(vh || 0)), land = w > h;
-  if (w < 600) return { id: 'phone', ratio: '9:16', width: 540, height: 960, viewport: 390 };
-  if (w < 1024) return land ? { id: 'tablet', ratio: '4:3', width: 1024, height: 768, viewport: 1024 } : { id: 'tablet', ratio: '3:4', width: 768, height: 1024, viewport: 768 };
-  if (w < 1600) return { id: 'desktop', ratio: '16:10', width: 1280, height: 800, viewport: 1366 };
-  return { id: 'large', ratio: '16:9', width: 1600, height: 900, viewport: 1920 };
-}
+/** v2.6.10 (owner): ONE screenshot layout for every device: the PC ratio (16:10, 1280 x 800, the page laid out for a 1366 px browser), because that shows a page well everywhere. The v2.6.9 logic that picked
+ *  a size from the user's screen (phone / tablet / desktop / large) is removed. `width` x `height` is the picture asked from the service, `viewport` the browser width the page is laid out for. */
+export const SHOT_SPEC = Object.freeze({ id: 'desktop', ratio: '16:10', width: 1280, height: 800, viewport: 1366 });
+// ! removed (v2.6.10): export function shotSpec(vw, vh) { phone 9:16 / tablet 3:4 or 4:3 / desktop 16:10 / large 16:9 }
 /** mShots: `w` and `h` are the picture. A plain number keeps the old call shape (width only). */
 export const mshotUrl = (url, spec = 1200) => (typeof spec === 'number' ? `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec}` : `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec.width}&h=${spec.height}`);
 /** thum.io: width, crop (the height) and viewportWidth. [verify in a browser: thum.io may ignore an option it does not offer without a key; the picture is then simply its default size] */

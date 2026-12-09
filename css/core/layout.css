@@ -39,5 +39,8 @@ img, video, canvas, iframe { max-width: 100%; }
 /* v2.6.9 (owner): the Library header is fixed too (same look as the folder page); every fixed header gets a soft fade below it while stuck (js/ui/sticky-fade.js) */
 .lib-head { position: sticky; top: 0; z-index: 14; background: var(--bg); padding-top: var(--s2); margin-top: calc(var(--s2) * -1); isolation: isolate; }
 .lib-head::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); pointer-events: none; }
-.fp-head::after, .hs-head::after, .bin > .page-head::after, .lib-head::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 1px; box-shadow: 0 0 14px 12px var(--bg); opacity: 0; transition: opacity var(--t-std) var(--ease); pointer-events: none; }
-.fp-head.is-stuck::after, .hs-head.is-stuck::after, .bin > .page-head.is-stuck::after, .lib-head.is-stuck::after { opacity: 1; }
+/* v2.6.10 (owner): the fade is ONE soft gradient that starts exactly at the header's bottom edge and goes DOWN. The old box-shadow spread in every direction, so it also washed out the header's own subtitle
+   (the top fade he never asked for) and left a gap below it. */
+.fp-head::after, .hs-head::after, .bin > .page-head::after, .lib-head::after, .dup-head::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: linear-gradient(to bottom, var(--bg), transparent); opacity: 0; transition: opacity var(--t-std) var(--ease); pointer-events: none; }
+/* ! old (v2.6.9): height: 1px; box-shadow: 0 0 14px 12px var(--bg); */
+.fp-head.is-stuck::after, .hs-head.is-stuck::after, .bin > .page-head.is-stuck::after, .lib-head.is-stuck::after, .dup-head.is-stuck::after { opacity: 1; }

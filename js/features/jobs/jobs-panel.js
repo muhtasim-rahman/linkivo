@@ -184,7 +184,7 @@ export function openJobsPanel({ queue, engine }) {
 export function jobsButton({ queue, engine }) {
   if (!queue) return h('span', { hidden: true });   // data not ready (the page shows its own empty state)
   const dot = h('span', { class: 'jobs-dot', 'aria-hidden': 'true', hidden: true });
-  const b = h('button', { type: 'button', class: 'btn-icon jobs-btn', 'aria-label': 'Background jobs', 'data-tip': 'Background jobs', on: { click: () => openJobsPanel({ queue, engine }) } }, icon('clock', { size: 20 }), dot);
+  const b = h('button', { type: 'button', class: 'btn-icon jobs-btn', 'aria-label': 'Background jobs', 'data-tip': 'Background jobs', on: { click: () => openJobsPanel({ queue, engine }) } }, icon('jobs', { size: 20 }), dot);
   const sync = () => { const n = activeCount(queue); dot.hidden = n === 0; b.setAttribute('aria-label', n ? `Background jobs, ${n} running` : 'Background jobs'); };
   sync(); let seen = false;
   const off = queue.subscribe(() => { if (b.isConnected) { seen = true; sync(); } else if (seen) off(); else sync(); });

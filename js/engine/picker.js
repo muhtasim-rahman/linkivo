@@ -120,18 +120,32 @@ export function pickNext({ links, filters = emptyFilters(), opts = {}, seen = ne
   return { link: best, poolSize: all.length, remaining: pool.length - 1, reset };
 }
 
-/** Short readable lines for the active filters (the panel's summary chips). `nameOf(fid)` turns a folder id into its name. */
-export function describeFilters(f, nameOf = (x) => x) {
+/** v2.6.11 (owner): the active filters as CHIPS that know which filter they stand for, so the Random card can show a small cross on each one.
+ *  `exists(fid)` says whether a selected folder is still there (a deleted, merged or hidden folder must not be counted: the card once said "3 folders" with one folder selected).
+ *  Returns [{ key, label }]; clearFilter(f, key) switches that one filter off. */
+export function describeFilterChips(f, nameOf = (x) => x, exists = () => true) {
   const out = [];
-  const fids = Object.keys(f.folders || {});
-  if (fids.length) out.push(fids.length === 1 ? nameOf(fids[0]) : `${fids.length} folders`);
-  if (f.include && f.include.length) out.push(`Only ${f.include.length === 1 ? f.include[0] : f.include.length + ' sites'}`);
-  if (f.exclude && f.exclude.length) out.push(`Not ${f.exclude.length === 1 ? f.exclude[0] : f.exclude.length + ' sites'}`);
-  if (f.tags && f.tags.length) out.push(`Tags: ${f.tags.slice(0, 2).join(', ')}${f.tags.length > 2 ? '...' : ''}`);
-  if (f.onlyFav) out.push('Favourites only');
-  if (f.onlyLiked) out.push('Liked only');
-  if ((f.minPts ?? MIN) > MIN || (f.maxPts ?? MAX) < MAX) out.push(`Points ${f.minPts ?? MIN} to ${f.maxPts ?? MAX}`);
-  if (f.skipDisliked) out.push('Skip disliked');
-  if (f.unseenOnly) out.push('Never opened');
+  const fids = Object.keys(f.folders || {}).filter((id) => exists(id));
+  if (fids.length) out.push({ key: 'folders', label: fids.length === 1 ? nameOf(fids[0]) : `${fids.length} folders` });
+  if (f.include && f.include.length) out.push({ key: 'include', label: `Only ${f.include.length === 1 ? f.include[0] : f.include.length + ' sites'}` });
+  if (f.exclude && f.exclude.length) out.push({ key: 'exclude', label: `Not ${f.exclude.length === 1 ? f.exclude[0] : f.exclude.length + ' sites'}` });
+  if (f.tags && f.tags.length) out.push({ key: 'tags', label: `Tags: ${f.tags.slice(0, 2).join(', ')}${f.tags.length > 2 ? '...' : ''}` });
+  if (f.onlyFav) out.push({ key: 'onlyFav', label: 'Favourites only' });
+  if (f.onlyLiked) out.push({ key: 'onlyLiked', label: 'Liked only' });
+  if ((f.minPts ?? MIN) > MIN || (f.maxPts ?? MAX) < MAX) out.push({ key: 'points', label: `Points ${f.minPts ?? MIN} to ${f.maxPts ?? MAX}` });
+  if (f.skipDisliked) out.push({ key: 'skipDisliked', label: 'Skip disliked' });
+  if (f.unseenOnly) out.push({ key: 'unseenOnly', label: 'Never opened' });
   return out;
 }
+
+/** v2.6.11: switch ONE filter off (what the cross on a chip does). Edits the object in place. Unknown keys change nothing. */
+export function clearFilter(f, key) {
+  if (key === 'folders') f.folders = {};
+  else if (key === 'include' || key === 'exclude' || key === 'tags') f[key] = [];
+  else if (key === 'points') { f.minPts = MIN; f.maxPts = MAX; }
+  else if (['onlyFav', 'onlyLiked', 'skipDisliked', 'unseenOnly'].includes(key)) f[key] = false;
+  return f;
+}
+
+/** Short readable lines for the active filters (the panel's summary chips). `nameOf(fid)` turns a folder id into its name. */
+export function describeFilters(f, nameOf = (x) => x, exists = () => true) { return describeFilterChips(f, nameOf, exists).map((c) => c.label); }

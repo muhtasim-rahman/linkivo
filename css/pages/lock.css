@@ -48,7 +48,7 @@
 
 /* ---- v2.6.3 (owner): the lock screen on a phone uses the whole width. The keys are wide rounded keys that stretch edge to edge (they were small circles with big gaps on the sides), the heading stays
    at the top and the keypad sits low where the thumb is. Popups that carry a keypad (PIN gates) keep the compact circles. ---- */
-.lock-why { margin: -4px 0 0; color: var(--sub); font-size: var(--fs-xs); text-align: center; }   /* v2.6.7: lives inside .pin, under the dots */
+.lock-why { margin: -4px 0 10px;   /* v2.6.11 (owner, photo): a small gap between this note and the keypad. ! old: margin: -4px 0 0 */ color: var(--sub); font-size: var(--fs-xs); text-align: center; }   /* v2.6.7: lives inside .pin, under the dots */
 @media (max-width: 640px) {
   .lock { align-items: stretch; padding-left: var(--s3); padding-right: var(--s3); }
   /* v2.6.7 (owner): ONE balanced block. Icon, title, name and dots sit close together (the gaps were far too big), a little air above the icon, the keypad is a bit wider (less empty

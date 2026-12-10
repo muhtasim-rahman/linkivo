@@ -74,7 +74,7 @@ export async function mount(container, ctx) {
   page.append(
     h('header', { class: 'page-head is-stack lib-head' }, h('div', { class: 'lib-headrow' }, h('h1', { class: 'page-title', text: 'Library' }),
       h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine }), refreshButton(), viewBtn,   // v2.6.9 (owner): the Library settings button is gone from this header (was: settingsShortcut('library', 'Library settings'), wide screens only)
-      (() => { const a = h('a', { class: 'btn-icon is-wide-only', href: '/duplicates', 'aria-label': 'Find duplicate links', 'data-tip': 'Find duplicate links' }, icon('dup-find', { size: 20 }))/* v2.6.10: one name and its own icon everywhere */; return a; })(),   // v2.6.9 (owner): the visible place for the Duplicate scan on wide screens (phones: the Menu card)
+      // ! old (v2.6.10): the wide-screen "Find duplicate links" icon button lived here. v2.6.11 (owner): removed from the Library header (the scan stays in the Menu, the folder three-dot menu and the Duplicates page).
         // v2.5.4 (owner): on a phone the big "New folder" button is a round icon button (a folder with a plus in its top-right corner); wide screens keep the labelled button
         h('button', { type: 'button', class: 'btn btn-primary btn-sm is-wide-only', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 18 }), 'New folder'),   // v2.6.3: same folder-plus icon as on phones, with the text
         h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 22 })))), sub),

@@ -14,7 +14,7 @@ import { prefs } from '../../core/local-prefs.js';
 import { icon } from '../../ui/icons.js';
 import { safeHref } from '../library/folder-style.js';
 import { bulk } from '../library/link-actions.js';
-import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, photoSource } from './preview-model.js';
+import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, isShotPlaceholder, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
 import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
@@ -25,7 +25,7 @@ import { sensitiveSection } from './sens-section.js';   // v2.6.3
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 const note = (text, ...kids) => h('div', { class: 'pv-note' }, h('span', { text }), ...kids);
 // ! Unused since v2.3.1 (the button moved into the tab row); kept, safe to remove later.
-const openBtn = (url) => h('a', { class: 'btn btn-sm', href: safeHref(url), target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), 'Open in new tab');
+// ! removed in v2.6.11 (owner: delete unused code after checking): `openBtn` (an "Open in new tab" button) was declared here but nothing used it; the preview header and bottom bar have the open button.
 const loading = () => h('div', { class: 'pv-loading', role: 'status' }, h('span', { class: 'dots', 'aria-hidden': 'true' }), h('span', { text: 'Loading' }));
 
 function frame(src, title, { allow = '' } = {}) {
@@ -64,13 +64,24 @@ function imageTab(src, alt, extra = null, fl = '') {
   return status;
 }
 const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(photoSource(link, meta), link.title || 'Page image', null, link.fl)) });   // v2.6.9: a picture file shows itself
+/** v2.6.11: load a picture off-screen and report its size (or that it failed), so the tab can tell the mShots placeholder from a real screenshot. */
+const probeImage = (src) => new Promise((resolve) => {
+  const im = new Image(); im.referrerPolicy = 'no-referrer';
+  im.addEventListener('load', () => resolve({ ok: true, w: im.naturalWidth, h: im.naturalHeight }), { once: true });
+  im.addEventListener('error', () => resolve({ ok: false, w: 0, h: 0 }), { once: true });
+  im.src = src;
+});
+
 function shotTab({ link, meta, engine }) {
   const body = h('div', { class: 'pv-tabbody pv-shotbody' });   // v2.6.9: fills the tab like the others
-  // v2.6.8 (owner): the tab starts with the FREE screenshot that has no limit (WordPress mShots) at once. Under it are two buttons that take another one: a free one, and thum.io (primary colour,
-  // with its daily allowance). thum.io never starts by itself and has no switch in Settings. A screenshot made with thum.io is saved with the link details (linkMeta.shot) and shows next time.
+  // v2.6.11 (owner): opening this tab never takes a screenshot by itself. A screenshot that was SAVED with the link shows at once (it costs nothing); otherwise a start card offers the two sources and
+  // the person clicks one. The free source (WordPress mShots) first answers with a small "Generating Preview" picture, so it is asked again a few times (SHOT_WAITS) until the real one is ready.
+  // thum.io: its free allowance without an account is small and SHARED by every Linkivo user, so it may be used up; then it says so and the free source takes over. A thum.io picture is saved with the
+  // link (linkMeta.shot) only AFTER it really loaded. ! old (v2.6.10): the tab started the free screenshot on open, showed the first answer (often the placeholder) and saved the thum.io address before it had loaded.
   const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };
   const spec = SHOT_SPEC;   // v2.6.10 (owner): one layout for every device (the PC ratio); the size is no longer taken from this screen
   const hint = h('p', { class: 'pv-hint' }), box = h('div', { class: 'pv-shotbox' });
+  let dead = false, run = 0, timer = 0;   // run: a newer click cancels the older wait loop
   const thumBtn = h('button', { type: 'button', class: 'btn btn-sm btn-primary pv-thumshot' });
   const paintBtn = () => {
     const q = shotQuota(), ok = canUseThum();
@@ -78,20 +89,49 @@ function shotTab({ link, meta, engine }) {
     // v2.6.9 (owner): the allowance is IN the button (admins: no limit). One short label so the row stays small.
     thumBtn.replaceChildren(icon('monitor', { size: 16 }), h('span', { text: q.limit === null ? 'thum.io screenshot (no limit)' : ok ? `thum.io screenshot (${q.left}/${q.limit} left)` : 'thum.io limit reached today' }));
   };
-  const place = (src, text, fallback = false) => {
-    hint.textContent = text;
-    const retry = h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => place(src, text, fallback) } }, icon('refresh', { size: 16 }), 'Try again');
-    const wrap = imageTab(src, `Screenshot of ${link.host || link.url}`, retry, link.fl);
-    if (fallback) wrap.querySelector('img')?.addEventListener('error', () => { const img = wrap.querySelector('img'); if (img && !img.dataset.fb) { img.dataset.fb = '1'; img.src = mshotUrl(link.url, spec); hint.textContent = 'thum.io did not answer; showing the free screenshot.'; } }, { once: true });
-    box.replaceChildren(wrap);
-  };
-  const free = (bust) => place(mshotUrl(link.url, spec) + (bust ? `&v=${Date.now()}` : ''), 'Free screenshot by WordPress mShots (no limit).');
-  const thum = () => { if (!canUseThum()) return; countThum(); const src = thumUrl(link.url, spec); keep(src); place(src, 'Screenshot by thum.io.', true); paintBtn(); };
+  const show = (src, text) => { hint.textContent = text; box.replaceChildren(imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl)); };
+  /** A skeleton the size of the screenshot while it is made (the owner wants a skeleton, not a spinner). */
+  const waiting = (text) => { hint.textContent = text; box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotwait', role: 'status', 'aria-label': text }, h('div', { class: 'skel pv-shotskel' }))); };
+  const failed = (text, ...actions) => { hint.textContent = ''; box.replaceChildren(h('div', { class: 'pv-imgwrap' }, note(text, ...actions))); };
+  const btn = (label, ic, fn) => h('button', { type: 'button', class: 'btn btn-sm', on: { click: fn } }, icon(ic, { size: 16 }), label);
+
+  /** The free screenshot: ask, and while the answer is the placeholder wait and ask again with the SAME address (a new address would start over). */
+  async function free(bust) {
+    const my = ++run; clearTimeout(timer);
+    const src = mshotUrl(link.url, spec) + (bust ? `&v=${Date.now()}` : '');
+    for (let i = 0; i <= SHOT_WAITS.length; i++) {
+      waiting(i === 0 ? 'Taking the free screenshot...' : `The free service is still preparing it (try ${i + 1} of ${SHOT_WAITS.length + 1})...`);
+      const r = await probeImage(src);
+      if (dead || my !== run) return;
+      if (r.ok && !isShotPlaceholder(r.w, r.h, spec.width)) { show(src, 'Free screenshot by WordPress mShots (no limit).'); return; }
+      if (!r.ok) { failed('The free screenshot service did not answer. Check your connection and try again.', btn('Try again', 'refresh', () => free(false))); return; }
+      if (i < SHOT_WAITS.length) { await new Promise((res) => { timer = setTimeout(res, SHOT_WAITS[i]); }); if (dead || my !== run) return; }
+    }
+    failed('The free service is still preparing this screenshot. Try again in a moment.', btn('Try again', 'refresh', () => free(false)));
+  }
+  async function thum() {
+    if (!canUseThum()) return;
+    const my = ++run; clearTimeout(timer); countThum(); paintBtn();
+    const src = thumUrl(link.url, spec);
+    waiting('Taking the screenshot with thum.io...');
+    const r = await probeImage(src);
+    if (dead || my !== run) return;
+    if (r.ok) { keep(src); show(src, 'Screenshot by thum.io.'); return; }
+    // thum.io answers an error picture (or nothing) when its free allowance, which every Linkivo user shares, is used up: say so and use the free source instead
+    await free(false);
+    if (!dead && box.querySelector('img.pv-img')) hint.textContent = 'thum.io did not answer (its free allowance is shared by everyone who uses Linkivo and may be used up for this month). This is the free screenshot instead.';
+  }
   thumBtn.addEventListener('click', thum);
+  const startCard = () => {
+    hint.textContent = '';
+    box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotstart' }, h('div', { class: 'pv-shotstart-in' }, icon('monitor', { size: 28 }), h('strong', { text: 'Take a screenshot of this page' }),
+      h('span', { class: 'help', text: 'A screenshot is made only when you ask, so opening this tab costs nothing.' }),
+      h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => free(false) } }, icon('monitor', { size: 18 }), 'Take a free screenshot'))));
+  };
   body.replaceChildren(hint, box, h('div', { class: 'pv-shot-actions' }, thumBtn, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => free(true) } }, icon('refresh', { size: 16 }), h('span', { text: 'New free one' }))));
   paintBtn();
-  if (meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot)) place(meta.shot, 'Saved screenshot.'); else free(false);
-  return { el: body };
+  if (meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot)) show(meta.shot, 'Saved screenshot.'); else startCard();
+  return { el: body, dispose: () => { dead = true; clearTimeout(timer); } };
 }
 
 function audioTab({ link, meta }) {

@@ -95,7 +95,8 @@ export function createLinkRow(l, { card = false, selecting = false, selected = f
       h('span', { class: 'ltext' }, h('span', { class: 'ltitle', text: linkTitle(l) }), h('span', { class: 'lsub', text: meta }), card && flags),
       !card && flags),
     // mouse screens: a quick "open in new tab" button beside the menu (the row itself opens the link on touch screens). Its app tooltip is one of the two that stay (with the three-dot).
-    !card && h('a', { class: 'icon-btn is-sm lopen', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', 'aria-label': `Open ${linkTitle(l)} in a new tab`, 'data-tip': 'Open in new tab' }, icon('external', { size: 16 })),
+    // v2.6.11 (owner): the grid card has the quick "open in new tab" button too (a round button beside the three-dot, mouse screens). ! old: `!card &&` (list rows only)
+    h('a', { class: 'icon-btn is-sm lopen', href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', 'aria-label': `Open ${linkTitle(l)} in a new tab`, 'data-tip': 'Open in new tab' }, icon('external', { size: 16 })),
     h('button', { type: 'button', class: 'icon-btn is-sm lmore', 'data-act': 'menu', 'aria-label': `Actions for ${linkTitle(l)}`, 'aria-haspopup': 'menu', 'data-tip': 'More actions' }, icon('more', { size: 18 })));
 }
 

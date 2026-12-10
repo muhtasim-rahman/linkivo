@@ -86,6 +86,10 @@ export async function moveLinksTo(engine, ids, fid) {
 }
 /** v2.6.5: copy links into a folder (new ids, same data) and offer Undo. Returns how many were copied. */
 export async function copyLinksTo(engine, ids, fid) {
+  // v2.6.11 (owner): copying into the folder a link ALREADY sits in asks first, on EVERY path (Copy to folder, the menus, Ctrl+V). Until v2.6.10 only Ctrl+V asked (the question lived in folder-page.js pasteHere).
+  // Returns 0 when the person says no, so callers must not close the selection or open the folder then.
+  const here = ids.filter((i) => { const l = engine.getLink(i); return l && l.fid === fid; });
+  if (here.length && !(await confirmDialog({ title: 'Already in this folder', message: `${plural(here.length, 'link')} ${here.length === 1 ? 'is' : 'are'} already here. Make ${here.length === 1 ? 'a duplicate' : 'duplicates'}?`, confirmLabel: 'Make duplicates', cancelLabel: 'Cancel' }))) return 0;
   const items = ids.map((i) => engine.getLink(i)).filter(Boolean).map(({ id, fid: _f, up, del, imp, ...fields }) => fields);
   const r = await engine.addLinks(items, { fid, dedupe: false });
   const copied = r.added.map((l) => l.id);
@@ -166,6 +170,7 @@ export const bulk = {
     const fid = await openFolderPicker({ engine, title: `Copy ${plural(ids.length, 'link')} to` });
     if (!fid) return 0;
     const n = await copyLinksTo(engine, ids, fid);
+    if (!n) return 0;   // v2.6.11: the person declined the same-folder question: nothing was copied, the selection stays and no folder opens
     if (onTarget) onTarget(fid);
     openTarget(fid);
     return n;
@@ -240,7 +245,7 @@ export function linkMenuItems({ engine, link: l }) {
     { label: 'Fetch details', icon: 'cloud-down', onSelect: () => import('./fetch-missing.js').then((m) => import('../../core/app-data.js').then((d) => m.runFetchDetails({ engine, queue: d.getQueue(), ids, title: 'Fetching details' }))) },
     { separator: true },
     { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids) },
-    { label: 'Copy to folder', icon: 'copy', onSelect: () => bulk.copy(engine, ids) },
+    { label: 'Copy to folder', icon: 'copy-folder', onSelect: () => bulk.copy(engine, ids) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, onSelect: () => bulk.remove(engine, ids) }
   ];

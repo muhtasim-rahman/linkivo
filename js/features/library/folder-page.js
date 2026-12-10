@@ -125,7 +125,10 @@ export async function mount(container, ctx) {
   // v2.6.10 (owner): the title stays in the layout (hidden by css `.is-renaming`) and the input is laid OVER the row, so the input's border never changes the header height.
   // ! old: title.hidden = true / false (the row shrank to the input's own height)
   const stopRename = () => { renaming = false; renameInput.hidden = true; titleRow.classList.remove('is-renaming'); editBtn.hidden = isFav; };
-  const startRename = () => { const f = folder(); if (!f || isFav || renaming) return; renaming = true; renameInput.value = f.name; titleRow.classList.add('is-renaming'); editBtn.hidden = true; renameInput.hidden = false; renameInput.focus(); renameInput.select(); };
+  // v2.6.11 (owner): the rename field copies the title's CURRENT size and weight (the title shrinks for long names and grows on wide screens), so the text does not jump when it turns into a field.
+  const startRename = () => { const f = folder(); if (!f || isFav || renaming) return; renaming = true; renameInput.value = f.name;
+    try { const cs = getComputedStyle(title); if (cs.fontSize) renameInput.style.fontSize = cs.fontSize; if (cs.fontWeight) renameInput.style.fontWeight = cs.fontWeight; } catch { /* the css sizes are enough */ }
+    titleRow.classList.add('is-renaming'); editBtn.hidden = true; renameInput.hidden = false; renameInput.focus(); renameInput.select(); };
   const saveRename = async () => { if (!renaming) return; const f = folder(); const v = renameInput.value; renaming = false; if (f) await renameFolderTo(engine, f, v); stopRename(); paintHead(); };
   editBtn.addEventListener('click', startRename);
   renameInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); saveRename(); } else if (e.key === 'Escape') { e.preventDefault(); stopRename(); } });
@@ -231,7 +234,9 @@ export async function mount(container, ctx) {
     const gone = (promise) => promise.then((c) => { if (c) setSelecting(false); });
     // v2.6.5 (owner item 10): after Move or Copy the selection closes and the TARGET folder opens (the links are there now)
     // v2.6.7: link-actions opens the target folder itself (setting "Open the folder after Move or Copy"); the selection must be dropped BEFORE that (it would ask to leave). Move always ends the selection, Copy only when the page is left.
-    const toTarget = (call, { move = false } = {}) => call({ onTarget: (f) => { if (move || willOpenTarget(f)) setSelecting(false); } }).then((c) => { if (c) { paintBar(); patchSel(); } });
+    // v2.6.11 (owner): after a Copy or Move the multi-select ALWAYS ends (before, it stayed when the target was this same folder or "open the target folder" was off).
+    // ! old (v2.6.10): onTarget: (f) => { if (move || willOpenTarget(f)) setSelecting(false); }
+    const toTarget = (call) => call({ onTarget: () => setSelecting(false) }).then((c) => { if (c) { paintBar(); patchSel(); } });
     // v2.6.5 (owner item 9): the actions say what they will do NOW: Unpin when every picked link is pinned, and so on (the same rule the bulk actions already used for the toast)
     const every = (k) => n > 0 && ids().every((i) => engine.getLink(i)?.[k]);
     const allFv = every('fv'), allRl = every('rl'), allPn = every('pn'), allBl = every('bl');
@@ -241,7 +246,7 @@ export async function mount(container, ctx) {
       count: n, hidden, allOn, closeLabel: 'Done selecting', onClose: () => setSelecting(false),
       onAll: () => { if (allOn) st.selected.clear(); else for (const l of st.rows) st.selected.add(l.id); paintBar(); patchSel(); },   // v2.6.1: select all ADDS the visible links (hidden selected ones stay)
       actions: [
-        { icon: 'folder', label: 'Move', onClick: () => toTarget((o) => bulk.move(engine, ids(), o), { move: true }) },
+        { icon: 'folder', label: 'Move', onClick: () => toTarget((o) => bulk.move(engine, ids(), o)) },
         { icon: allFv ? 'heart-off' : 'heart', label: allFv ? 'Unfavourite' : 'Favourite', onClick: () => done(bulk.favourite(engine, ids())) },
         { icon: 'trash', label: 'Delete', danger: true, onClick: () => gone(bulk.remove(engine, ids())) }],
       more: () => [
@@ -249,7 +254,7 @@ export async function mount(container, ctx) {
         { label: 'Export selection', icon: 'download', onSelect: () => exportSelection(ids()) },
         { label: 'Fetch details', icon: 'cloud-down', onSelect: () => { runFetchDetails({ engine, queue, ids: ids() }); } },   // v2.6.4 (owner): one action replaces Check links, Fetch missing details and Refresh details
         { label: 'Add tags', icon: 'tag', onSelect: () => done(bulk.addTags(engine, ids())) },
-        { label: 'Copy to folder', icon: 'copy', onSelect: () => toTarget((o) => bulk.copy(engine, ids(), o)) },
+        { label: 'Copy to folder', icon: 'copy-folder', onSelect: () => toTarget((o) => bulk.copy(engine, ids(), o)) },
         { label: allRl ? 'Remove from read later' : 'Read later', icon: allRl ? 'clock-x' : 'clock', onSelect: () => done(bulk.readLater(engine, ids())) },
         { label: allPn ? 'Unpin' : 'Pin', icon: allPn ? 'pin-off' : 'pin', onSelect: () => done(bulk.pin(engine, ids())) },
         { label: allBl ? 'Unblock from Random' : 'Block from Random', icon: allBl ? 'unblock' : 'block', onSelect: () => done(bulk.block(engine, ids())) }]
@@ -336,7 +341,9 @@ export async function mount(container, ctx) {
     const id = row.dataset.id; if (!id || !engine.getLink(id)) return;
     if (!st.selecting) setSelecting(true);
     if (st.selected.has(id)) st.selected.delete(id); else st.selected.add(id);
-    st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel();
+    st.last = st.rows.findIndex((x) => x.id === id);
+    if (!st.selected.size) { setSelecting(false); return; }   // v2.6.11 (owner): a multi-select with nothing picked ends by itself
+    paintBar(); patchSel();
   } });
   body.addEventListener('click', (e) => {
     const row = e.target.closest('.lrow'); if (!row) return;
@@ -355,7 +362,7 @@ export async function mount(container, ctx) {
       const idx = st.rows.findIndex((x) => x.id === id);
       if (e.shiftKey && st.last >= 0) { const [a, b] = [Math.min(st.last, idx), Math.max(st.last, idx)]; for (let i = a; i <= b; i++) st.selected.add(st.rows[i].id); }
       else st.selected.has(id) ? st.selected.delete(id) : st.selected.add(id);
-      st.last = idx; if (st.byBox && !st.selected.size) { setSelecting(false); return; }   // v2.6.5 (owner item 6): the last tick removed = selection off (only when the hover box started it)
+      st.last = idx; if (!st.selected.size) { setSelecting(false); return; }   // v2.6.11 (owner): the multi-select needs at least ONE pick, so removing the last one ends it (always). ! old (v2.6.5): only when the hover box had started it (st.byBox)
       paintBar(); patchSel();
     }
   });
@@ -371,12 +378,11 @@ export async function mount(container, ctx) {
   const pasteHere = async () => {
     const c = liveClip(engine); if (!c || isFav) return;
     try {
-      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); if (!ids.length) { st.cut = new Set(); vl?.refresh(); return; } await moveLinksTo(engine, ids, fid); st.cut = new Set(); vl?.refresh(); }   // v2.6.8 (owner): pasting cut links back into the SAME folder changes nothing: they are just no longer muted
+      if (c.mode === 'cut') { const ids = c.ids.filter((i) => engine.getLink(i)?.fid !== fid); clearClip(); if (!ids.length) { st.cut = new Set(); vl?.refresh(); setSelecting(false); return; } await moveLinksTo(engine, ids, fid); st.cut = new Set(); vl?.refresh(); setSelecting(false); }   // v2.6.8 (owner): pasting cut links back into the SAME folder changes nothing: they are just no longer muted. v2.6.11 (owner): a finished paste always ends the multi-select
       else {
-        const here = c.ids.filter((i) => engine.getLink(i)?.fid === fid);
-        // v2.6.8 (owner): copied links pasted into the folder they came from: ask before making duplicates
-        if (here.length && !(await confirmDialog({ title: 'Already in this folder', message: `${plural(here.length, 'link')} ${here.length === 1 ? 'is' : 'are'} already here. Make ${here.length === 1 ? 'a duplicate' : 'duplicates'}?`, confirmLabel: 'Make duplicates', cancelLabel: 'Cancel' }))) return;
-        await copyLinksTo(engine, c.ids, fid);
+        // v2.6.11: the "Already in this folder" question moved INTO copyLinksTo (link-actions.js), so every copy path asks it, not only Ctrl+V. ! old (v2.6.8): the confirmDialog lived here.
+        const n = await copyLinksTo(engine, c.ids, fid);
+        if (n) setSelecting(false);   // v2.6.11 (owner): after copy/move the multi-select must not stay active (declined question = nothing happened, so the picks stay)
       }
     } catch (e) { log.warn('folder', 'paste failed', String(e && e.message || e)); toast('The links could not be pasted. Try again.', { type: 'error' }); }
   };

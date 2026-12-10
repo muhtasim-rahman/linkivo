@@ -85,7 +85,7 @@ async function copyImage(url) {
 const ACTIONS = {
   copyimg: { label: 'Copy image', icon: 'copy', run: copyImage },
   open: { label: 'Open image in new tab', icon: 'external', run: (url) => { window.open(url, '_blank', 'noopener,noreferrer'); } },
-  copy: { label: 'Copy image link', icon: 'copy', run: async (url) => { try { await navigator.clipboard.writeText(url); toast('Image link copied.'); } catch { toast('Could not copy the link.', { type: 'error' }); } } },
+  copy: { label: 'Copy image link', icon: 'link', run: async (url) => { try { await navigator.clipboard.writeText(url); toast('Image link copied.'); } catch { toast('Could not copy the link.', { type: 'error' }); } } },
   download: { label: 'Download image', icon: 'install', run: download }
 };
 

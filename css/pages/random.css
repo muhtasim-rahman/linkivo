@@ -185,7 +185,10 @@ html[data-rnd] .rnd-head { display: none; }
 .rnd-minihost { display: none; }
 @media (max-width: 899px) {
   .rnd-minihost { display: block; position: sticky; top: 0; z-index: 6; height: 0; margin-inline: calc(var(--pad) * -1); pointer-events: none; }
-  .rnd-mini { position: absolute; left: 0; right: 0; top: calc((var(--safe-t) + var(--s3)) * -1);   /* v2.5.7 (owner): a little more room above the bar (padding-top 10px, was 4px) */ display: flex; align-items: center; gap: var(--s3); padding: calc(var(--safe-t) + 8px) var(--pad) 3px; border-bottom: 1px solid var(--line);   /* v2.6.10 (owner): 8px above and 3px below the button, inside the sticky row (! old: 10px / 6px) */
+  /* v2.6.11 (owner, screenshot: the Surprise button touched the top edge): the bar used to be pulled UP by var(--s3) (12px) while its top padding was only 8px, so the button started 4px ABOVE the visible
+     area and was clipped. ! old: top: calc((var(--safe-t) + var(--s3)) * -1); padding: calc(var(--safe-t) + 8px) var(--pad) 3px. Now the bar starts exactly at the top of the scroller (covering only the
+     status-bar inset) and keeps the SAME 8px gap above and below the button. */
+  .rnd-mini { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) * -1); display: flex; align-items: center; gap: var(--s3); padding: calc(var(--safe-t) + 8px) var(--pad) 8px; border-bottom: 1px solid var(--line);
     background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 6px 18px -12px rgba(0, 0, 0, 0.35);
     transform: translateY(-110%); opacity: 0; visibility: hidden; transition: transform var(--t-std) var(--ease), opacity var(--t-std) var(--ease), visibility 0s linear var(--t-std); }
   .rnd-minihost.is-on .rnd-mini { transform: translateY(0); opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
@@ -207,3 +210,22 @@ html[data-rnd] .rnd-head { display: none; }
 /* ================= v2.6.9 (owner round) ================= */
 /* Phone Random page: a small gap (6px) between the bottom strip and the bottom bar, also while the page scrolls */
 @media (max-width: 899px) { html[data-rnd] .rnd { padding-bottom: 6px; } }
+
+/* ---- v2.6.11 (owner): filter chips with a cross; the Options card is collapsed on phones (open state is not saved, a reload collapses it again); wide screens unchanged ---- */
+.rnd-chip { display: inline-flex; align-items: center; gap: 4px; }
+.rnd-chip:has(.rnd-chip-x) { padding-right: 3px; }
+.rnd-chip-x { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -3px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; transition: background var(--t-micro) var(--ease); }
+@media (hover: hover) { .rnd-chip-x:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+.rnd-qtoggle { display: none; }
+@media (max-width: 899px) {
+  .rnd-quick { gap: 0; }
+  .rnd-quick .rnd-qh { display: none; }
+  .rnd-qtoggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--sub); font: 650 var(--fs-sm) / 1.2 var(--font-brand); text-transform: uppercase; letter-spacing: 0.02em; cursor: pointer; }
+  .rnd-qtoggle svg { transition: rotate var(--t-std, 200ms) var(--ease); }
+  .rnd-quick.is-open .rnd-qtoggle svg { rotate: 180deg; }
+  .rnd-qbody { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-large, 320ms) var(--ease), visibility 0s linear var(--t-large, 320ms); }
+  .rnd-quick.is-open .rnd-qbody { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-large, 320ms) var(--ease), visibility 0s; }
+  .rnd-qbody-in { min-height: 0; overflow: hidden; }
+  .rnd-qbody-in > .rnd-opts { padding-top: var(--s2); }
+}
+@media (prefers-reduced-motion: reduce) { .rnd-qbody, .rnd-qtoggle svg { transition: none; } }

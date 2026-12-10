@@ -7,8 +7,7 @@
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
-import { getSession } from '../../core/session.js';
-import { maskEmail } from '../../core/mask.js';
+
 import { relativeTime, dateTime, plural } from '../../core/format.js';
 import { prefs } from '../../core/local-prefs.js';
 import { installState, installStatus, promptInstall } from '../../core/install.js';
@@ -16,21 +15,19 @@ import { checkForUpdates, updateState } from '../../core/update.js';
 import { health, healthCheck, EXPECTED_WORKER, isWorkerOutdated } from '../../core/worker-client.js';
 import { statusNodes } from './worker-status.js';   // v2.6.1
 import { getEngine } from '../../core/app-data.js';
-import { resendVerification, sendReset } from '../auth/auth-service.js';
-import { sendAllowed, friendlyWait } from '../../core/send-limit.js';
-import { confirmDialog } from '../../ui/confirm.js';
-import { requireSensitive } from '../../core/sensitive.js';
+
 import { aboutCard, developerCard, appDetails as appDetailsNodes } from './about-card.js';
 import { accountRows } from './account-card.js';
-import { logOut } from '../shell/shell-parts.js';
+
 import app from '../../core/app-info.js';
 import { syncRow } from './sync-picker.js';
 import { quota as mlQuota, mlEnabled, subscribeQuota } from '../../core/microlink.js';
 import { adminChip } from '../../ui/admin-badge.js';
-import { isAdminAccount, isAdminView, subscribeAdmin, getAdminViewMode, setAdminView, hideAdmin } from '../../core/admin.js';
+import { isAdminAccount, isAdminView, subscribeAdmin, getAdminViewMode, hideAdmin } from '../../core/admin.js';
 import { KEEP_OPTIONS } from '../../core/history.js';
 import { createSelect } from '../../ui/select.js';
 import { securityRows } from '../lock/security-popups.js';
+import { CHIP_POS_KEY, readChipPos, resetChipPos } from '../../ui/task-chip.js';   // v2.6.11
 
 const row = (label, desc, end, opts = {}) => h('div', { class: ['row', opts.stack && 'is-stack'] }, h('span', { class: 'row-main' }, h('span', { class: 'row-label' }, label, opts.admin ? adminChip() : null), desc && h('span', { class: 'row-desc', text: desc })), end && h('span', { class: 'row-end' }, end));
 
@@ -61,42 +58,7 @@ function update() {
 function about() { return aboutCard(); }
 function developer() { return developerCard(); }
 
-// ! Unused since v2.2.2: the Account section is built by account-card.js. This older version (and passwordRow below) is kept for reference only.
-function accountOld({ router }) {
-  const s = getSession();
-  if (s.mode === 'guest') {
-    return [
-      row('Guest mode', 'Your links are stored only on this device. If browser data is cleared they can not be recovered.', h('span', { class: 'tag', text: 'This device' })),
-      row('Back up your links', 'Log in to keep them in your account; your guest links move over when you do. You can also export a backup in Import, export and backup.', null),
-      h('button', { type: 'button', class: 'row', on: { click: () => logOut(router, { guest: true }) } }, h('span', { class: 'row-ic' }, icon('login')), h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: 'Log in' }), h('span', { class: 'row-desc', text: 'Log in or sign up to keep your links in an account. Your guest links on this device move over when you do.' })))
-    ];
-  }
-  const u = s.user;
-  const verify = u.emailVerified ? h('span', { class: 'tag', text: 'Verified' }) : h('button', { type: 'button', class: 'btn btn-sm', text: 'Resend email', on: { click: async () => { try { await resendVerification(); toast('Verification email sent. Check your inbox and spam folder.'); } catch (e) { toast(e && e.code === 'lk/cooldown' ? `An email was sent a moment ago. Try again in ${friendlyWait(e.waitMs)}.` : 'Could not send the email. Try again later.', { type: e && e.code === 'lk/cooldown' ? 'info' : 'error' }); } } } });
-  return [
-    row(u.name, maskEmail(u.email), null),
-    row('Email verification', u.emailVerified ? 'Your email address is verified.' : 'Verify your email so you can recover your account.', verify),
-    row('Sign-in method', u.providers.map((p) => (p === 'google.com' ? 'Google' : p === 'password' ? 'Email and password' : p)).join(', ') || 'Unknown', null),
-    // Password accounts only (Google accounts manage their password with Google). One deliberate path: confirm first, then the email, and a
-    // cooldown so the row can not be used to send many emails (they land in spam).
-    ...(u.providers.includes('password') ? [passwordRow(u)] : []),
-    h('button', { type: 'button', class: 'row is-danger', on: { click: () => logOut(router) } }, h('span', { class: 'row-ic' }, icon('logout')), h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: 'Log out' })))
-  ];
-}
-
-function passwordRow(u) {
-  const desc = () => { const g = sendAllowed('reset', u.email); return g.ok ? `We email a link to ${maskEmail(u.email)}. Only one email every few minutes.` : `A link was sent recently. You can ask again in ${friendlyWait(g.waitMs)}. Check your spam folder too.`; };
-  const sub = h('span', { class: 'row-desc', text: desc() });
-  return h('button', { type: 'button', class: 'row', on: { click: async () => {
-    const g = sendAllowed('reset', u.email);
-    if (!g.ok) { toast(`A reset link was sent recently. Check your inbox and spam folder, or try again in ${friendlyWait(g.waitMs)}.`); return; }
-    const ok = await confirmDialog({ title: 'Send a password reset email?', message: `A link to choose a new password will be sent to ${maskEmail(u.email)}. Your current password keeps working until you use the link.`, confirmLabel: 'Send email' });
-    if (!ok || !(await requireSensitive('password-reset'))) return;
-    try { await sendReset(u.email); toast('Reset link sent. Check your inbox and spam folder.'); }
-    catch (e) { toast(e && e.code === 'lk/cooldown' ? `A link was sent a moment ago. Try again in ${friendlyWait(e.waitMs)}.` : 'Could not send the email. Try again later.', { type: e && e.code === 'lk/cooldown' ? 'info' : 'error' }); }
-    sub.textContent = desc();
-  } } }, h('span', { class: 'row-ic' }, icon('lock')), h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: 'Reset password' }), sub));
-}
+// ! removed in v2.6.11 (owner: delete unused code after checking): accountOld() and passwordRow(), the old Account section; account-card.js has built it since v2.2.2. Nothing called them (checked: js, css, tests, docs).
 
 function account(ctx) { return accountRows({ router: ctx.router, rerender: ctx.rerender }); }
 function appDetails() { return appDetailsNodes(); }
@@ -196,6 +158,19 @@ function adminViewRow() {
   subscribeAdmin(render); render(); return box;
 }
 
+/** v2.6.11 (owner): the floating progress chip can be dragged and keeps its place; this row puts it back at its usual place. */
+function chipPos() {
+  const box = h('div');
+  const btn = h('button', { type: 'button', class: 'btn btn-sm', text: 'Reset position' });
+  const render = () => {
+    const moved = !!readChipPos(); btn.disabled = !moved;
+    box.replaceChildren(row('Progress chip position', moved ? 'You moved the floating progress chip. It stays exactly where you put it. Drag it again to move it.' : 'The floating progress chip sits at its usual place. While a background job runs, drag it anywhere and it stays there.', btn));
+  };
+  btn.addEventListener('click', () => { resetChipPos(); toast('The progress chip is back at its usual place.'); });
+  prefs.onChange(CHIP_POS_KEY, render); render();
+  return box;
+}
+
 export function renderCustom(name, ctx) {
-  return ({ install, update, about, developer, appDetails, account, sync, worker, importData, exportData, recycleBin, syncPick, mlQuota: mlQuotaRow, adminView: adminViewRow, security: () => securityRows({ row }), historyKeep: historyKeepRow })[name]?.(ctx) ?? h('div');
+  return ({ chipPos, install, update, about, developer, appDetails, account, sync, worker, importData, exportData, recycleBin, syncPick, mlQuota: mlQuotaRow, adminView: adminViewRow, security: () => securityRows({ row }), historyKeep: historyKeepRow })[name]?.(ctx) ?? h('div');
 }

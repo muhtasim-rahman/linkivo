@@ -156,3 +156,9 @@ html[data-pv] .task-chip { display: none; }
 .sk-ftext { position: absolute; inset: 40px var(--s3) auto; display: grid; gap: 8px; }
 @media (max-width: 479px) { .sk-grid { grid-template-columns: 1fr; } .sk-grid.is-folder { grid-template-columns: repeat(2, 1fr); } }
 /* v2.6.9 (owner): a fixed header gets a soft fade below it, only while it is stuck (the page is scrolled): js/ui/sticky-fade.js toggles .is-stuck */
+
+/* ---- v2.6.11 (owner): the progress chip can be dragged. Once moved (.is-moved) it is placed by left/top only: no bottom/right, so the bottom bar, the dock and the keyboard never move it. ---- */
+.task-chip .chip-main { touch-action: none; user-select: none; -webkit-user-select: none; }
+.task-chip.is-moved { right: auto; bottom: auto; transition: opacity var(--t-std, 200ms) var(--ease), transform var(--t-std, 200ms) var(--ease); }
+.task-chip.is-dragging { transition: none; cursor: grabbing; box-shadow: var(--shadow-lg, 0 10px 28px rgba(0, 0, 0, .35)); }
+.task-chip.is-dragging .chip-main { cursor: grabbing; }

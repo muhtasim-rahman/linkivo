@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.10';
+const VERSION = '2.6.11';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -240,6 +240,7 @@ const PRECACHE = [
   '/js/features/library/link-actions.js',
   '/js/features/library/link-clip.js',
   '/js/features/library/link-row.js',
+  '/js/features/library/merge-plan.js',
   '/js/features/library/pickers.js',
   '/js/features/library/recycle-bin-page.js',
   '/js/features/lock/forgot-pin.js',

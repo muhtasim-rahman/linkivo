@@ -53,7 +53,7 @@ export function buildRequest(f, counts, id, now) {
     'If you need to confirm it is me, please reply to this email.'].join('\n');
   return { subject, body };
 }
-const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+// ! removed in v2.6.11 (owner: delete unused code after checking): a local newId() helper that nothing called.
 
 const STEP_NAMES = ['Verify', 'Review', 'Confirm', 'Delete'];
 

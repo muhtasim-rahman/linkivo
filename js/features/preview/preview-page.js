@@ -150,7 +150,7 @@ export async function mount(container, ctx) {
         h('p', { class: 'pv-parked-s', text: l ? linkTitle(l) : '' }),
         h('div', { class: 'pv-parked-acts' },
           h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => { try { popWin && popWin.focus(); } catch { /* ignore */ } } } }, icon('popout', { size: 18 }), 'Focus window'),
-          h('button', { type: 'button', class: 'btn', on: { click: () => bringBack() } }, icon('arrow-left', { size: 18 }), 'Bring back'),
+          // ! removed (v2.6.11, owner): the "Bring back" button did the same as "Close window" (closing the window brings the preview back), so only Focus and Close are left
           h('button', { type: 'button', class: 'btn', on: { click: () => { try { popWin && popWin.close(); } catch { /* ignore */ } bringBack(); } } }, icon('close', { size: 18 }), 'Close window'))));
     root.replaceChildren(card);
   }

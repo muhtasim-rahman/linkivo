@@ -47,6 +47,7 @@ html[data-kb='open'] #app { top: var(--vvt, 0px); bottom: auto; height: var(--vv
 html[data-kb='open'] .bar, html[data-kb='open'] .task-chip { opacity: 0; pointer-events: none; transform: translate(-50%, 140%); }
 html[data-kb='open'] #page-root { padding-bottom: var(--s6) !important; }
 html[data-kb='open'] .task-chip { transform: translateY(140%); }
+html[data-kb='open'] .task-chip.is-moved { opacity: 1; pointer-events: auto; transform: none; }   /* v2.6.11 (owner): a chip the person placed stays where it is, the keyboard does not hide it */
 
 /* ---- bottom sheets: drag handle, never full height ---- */
 .sheet-grab.is-draggable, .sheet-head.is-draggable { touch-action: none; }
@@ -130,11 +131,11 @@ html[data-kb='open'] .task-chip { transform: translateY(140%); }
 .pk-fav { position: relative; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
 .pk-letter { font: 700 13px var(--font-brand); color: var(--sub); }
 .pk-fav img { position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; border-radius: 4px; background: var(--surface); }
-.pk-box { position: absolute; inset: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; border: 2px solid var(--line-strong); background: var(--surface); color: transparent; opacity: 0; transition: opacity var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.pk-box { position: absolute; inset: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; border: 2px solid var(--line-strong); background: var(--surface); color: transparent; opacity: 0; transform: scale(.78); transition: opacity var(--t-std) var(--ease), transform var(--t-std) var(--ease), background var(--t-micro) var(--ease); }   /* v2.6.11 (owner): the hover box fades AND grows in (a small transition) instead of popping in. ! old: opacity var(--t-micro) only */
 .pk-box::after { content: ''; position: absolute; inset: -6px; }   /* 44px touch target */
-.pk.is-on .pk-box, .pk-box:focus-visible { opacity: 1; }   /* v2.6.2 (owner): a site icon only turns into a box on hover or when ticked; ticking one row no longer swaps every icon for a box */
+.pk.is-on .pk-box, .pk-box:focus-visible { opacity: 1; transform: scale(1); }   /* v2.6.2 (owner): a site icon only turns into a box on hover or when ticked; ticking one row no longer swaps every icon for a box */
 .pk.is-on .pk-box { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-@media (hover: hover) and (pointer: fine) { .pk-row:hover .pk-box { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .pk-row:hover .pk-box { opacity: 1; transform: scale(1); } }
 @media (hover: none) { .pk:not(.is-selecting):not(.is-on) .pk-box { pointer-events: none; } }
 
 /* v2.4.4: list thumbnails (js/ui/thumb.js). The site icon is underneath; a saved picture fades in over it. */

@@ -3,6 +3,7 @@
  * Purpose: pull down at the top of a page to refresh it (phones). The browser's own pull-to-refresh is disabled app-wide (it reloads the whole app and
  *          replays the splash), so the app provides its own. It only runs on pages that ask for it (`enabled()`), has no setting except the optional reload stage.
  * Design: the PAGE STAYS STILL. Only a small round indicator slides down from above the screen, following the finger with resistance (a thin ring that fills while pulling).
+ * v2.6.11 (owner): refresh 225, reload 400, the outer reload ring starts at 270 (finger px). ! old (v2.6.10): refresh 275, reload 400, ring from 300.
  * v2.6.10 (owner): the numbers are now REFRESH_AT 275 and RELOAD_AT 400 (finger travel in px), and the outer reload ring starts 25 px AFTER the refresh height (RELOAD_START 300) and
  *          fills up to 400. Before 300 only the refresh ring shows. pullDistance is 1:1 with the finger up to RELOAD_AT (so the owner's numbers are real pull heights), then it stiffens.
  * v2.6.9 (owner: fresh code, ONE standard height for refresh and ONE for reload): two heights, no timer.
@@ -14,7 +15,7 @@
  * API: initPullRefresh({ scroller, onRefresh, onReload, enabled, reloadEnabled }) -> destroy()
  *      pullDistance(dy, max) -> number (pure)    indicatorY(d, inset) -> px offset of the indicator (pure)    pullStage(d, reloadOn) -> 'pull' | 'refresh' | 'reload' (pure)
  *      stageHint(stage, reloadOn) -> string (pure)    stageFill(d, reloadOn) -> 0..1 fill of the outer ring (pure)    reloadRingOn(d, reloadOn) -> boolean (pure, v2.6.10)
- *      THRESHOLD (= REFRESH_AT 275), RELOAD_AT 400, RELOAD_START 300, REST, MAX
+ *      THRESHOLD (= REFRESH_AT 225), RELOAD_AT 400, RELOAD_START 270, REST, MAX
  */
 import { h } from '../core/dom.js';
 import { hardLayerCount } from '../core/nav-stack.js';   // v2.6.5
@@ -22,14 +23,15 @@ import { log } from '../core/logger.js';
 
 // v2.6.4: a LONGER pull is needed so a small drag no longer refreshes by accident; v2.6.7: 140 -> 180. v2.6.9: the reload height is ONE fixed number above it (95), the hold timer is gone.
 // ! old (v2.6.9): THRESHOLD 180, RELOAD_AT 275, MAX 310 and a damped exp curve. v2.6.10 (owner): refresh 275, reload 400, a 25 px gap before the reload ring starts.
-export const THRESHOLD = 275, REST = 72, MAX = 460, RELOAD_GAP = 25;
-export const REFRESH_AT = THRESHOLD, RELOAD_AT = 400, RELOAD_START = REFRESH_AT + RELOAD_GAP;
+// ! old (v2.6.10): THRESHOLD 275, RELOAD_GAP 25 (ring from 300). v2.6.11 (owner): refresh 225, reload 400, the reload ring starts at 270 (so the gap is now 45 px).
+export const THRESHOLD = 225, REST = 72, MAX = 460, RELOAD_START = 270;
+export const REFRESH_AT = THRESHOLD, RELOAD_AT = 400, RELOAD_GAP = RELOAD_START - REFRESH_AT;
 const CHIP = 30, HIDDEN = -(CHIP + 12);
 
-/** v2.6.10: 1:1 with the finger up to the reload height (so 275 and 400 are real pull heights), then it stiffens and never passes `max`. */
+/** v2.6.10: 1:1 with the finger up to the reload height (so 225 and 400 are real pull heights), then it stiffens and never passes `max`. */
 export const pullDistance = (dy, max = MAX) => (dy <= 0 ? 0 : dy <= RELOAD_AT ? Math.min(dy, max) : Math.min(max, RELOAD_AT + (dy - RELOAD_AT) * 0.3));
 /** Vertical position of the indicator for a pull of `d` pixels: hidden above the screen at 0, below the status bar at the threshold. */
-export const indicatorY = (d, inset = 0) => HIDDEN + inset + d * 0.255;   // v2.6.10: 0.39 -> 0.255, so with THRESHOLD 275 the indicator still ends at the same place as with 180 before (about 70 px)
+export const indicatorY = (d, inset = 0) => HIDDEN + inset + d * 0.31;   // v2.6.11: 0.255 -> 0.31, so with THRESHOLD 225 the indicator still ends at the same place (about 70 px) as with 275 and 180 before
 /** What a release does at pull distance `d`: nothing yet ('pull'), refresh the page ('refresh') or reload the app ('reload', only when the reload stage is on). */
 export const pullStage = (d, reloadOn = true) => (reloadOn && d >= RELOAD_AT ? 'reload' : d >= REFRESH_AT ? 'refresh' : 'pull');
 /** The one muted line under the indicator: it only appears once a release would refresh, and only when a further stage exists. */
@@ -37,9 +39,9 @@ export function stageHint(stage, reloadOn = true) {
   if (!reloadOn || stage === 'pull') return '';
   return stage === 'reload' ? 'Release to reload the app' : 'Release to refresh, or keep pulling to reload';
 }
-/** How full the outer (reload) ring is: 0 until RELOAD_START (25 px above the refresh height), 1 at the reload height. */
+/** How full the outer (reload) ring is: 0 until RELOAD_START (270, a little above the refresh height), 1 at the reload height. */
 export const stageFill = (d, reloadOn = true) => (!reloadOn || d <= RELOAD_START ? 0 : Math.min(1, (d - RELOAD_START) / (RELOAD_AT - RELOAD_START)));
-/** v2.6.10: does the outer ring show yet? It starts RELOAD_GAP px after the refresh height, not together with it. */
+/** v2.6.10: does the outer ring show yet? It starts at RELOAD_START (v2.6.11: 270), a little after the refresh height, not together with it. */
 export const reloadRingOn = (d, reloadOn = true) => reloadOn && d >= RELOAD_START;
 
 export function initPullRefresh({ scroller, onRefresh, onReload = () => location.reload(), enabled = () => true, reloadEnabled = () => true }) {

@@ -118,7 +118,7 @@ export async function mount(container, ctx) {
   function item(e) {
     const l = engine.getLink(e.lid), live = l && !l.del, s = SRC[e.src] || SRC.preview;
     const on = st.selected.has(e.id);
-    const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); guard.start(); } patchSelection(); paintBar(); };   // v2.6.3: patched in place, no rebuild
+    const toggle = () => { st.selected.has(e.id) ? st.selected.delete(e.id) : st.selected.add(e.id); if (st.selecting && !st.selected.size) { setSelecting(false); return; }   /* v2.6.11 (owner): nothing picked = the multi-select ends by itself */ if (!st.selecting) { st.selecting = true; selBtn.setAttribute('aria-pressed', 'true'); guard.start(); } patchSelection(); paintBar(); };   // v2.6.3: patched in place, no rebuild
     const tile = pickTile({ face: createThumb({ engine, id: e.lid, host: e.host, url: e.url, favicon: faviconUrl(e.host), fl: flagsOf({ ...(l || {}), url: e.url, host: e.host, title: e.title || (l && l.title) || '' }) }), corner: true, on, selecting: st.selecting, label: `Select ${e.title || e.host || 'entry'}`, onToggle: toggle });
     const more = h('button', { type: 'button', class: 'btn-icon hs-more', 'aria-label': `Options for ${e.title || e.host || 'entry'}`, 'aria-haspopup': 'menu' }, icon('more', { size: 18 }));
     more.addEventListener('click', (ev) => { ev.stopPropagation(); more._m = menuFor(e, more); });

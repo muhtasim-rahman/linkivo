@@ -57,22 +57,34 @@ export async function mount(container, ctx = {}) {
   // v2.6.10 (owner): Sort and Keep. Keep applies to EVERY group (a click on one copy still overrides that group); changing the rule forgets those single choices.
   const sortSel = createSelect({ options: SORTS.map(([value, label]) => ({ value, label })), value: st.sort, label: 'Sort the groups', onChange: (v) => { st.sort = v; paint(); } });
   const keepOpts = () => [...KEEP_RULES, ['folder', st.ruleFid && engine.getFolder(st.ruleFid) ? `In ${engine.getFolder(st.ruleFid).name}` : 'In a folder...']].map(([value, label]) => ({ value, label }));
-  const keepSel = createSelect({ options: keepOpts(), value: st.rule, label: 'Which copy to keep', onChange: (v) => { if (v === 'folder') pickFolderRule(); else applyRule(v, null); } });
+  // v2.6.11 (owner): "In a folder..." no longer opens a small menu that floats over the list. It opens an INLINE row of folder chips right under Sort / Keep (it grows open smoothly, pushes the list down
+  // a little, covers nothing). The row stays open while the rule is "In <folder>" so the folder can be switched with one tap; any other rule closes it.
+  // ! old (v2.6.10): pickFolderRule() opened a popover menu (openMenu) anchored on the Keep select.
+  const keepSel = createSelect({ options: keepOpts(), value: st.rule, label: 'Which copy to keep', onChange: (v) => { if (v === 'folder') openFolderRow(); else applyRule(v, null); } });
   const tools = h('section', { class: 'dup-tools', 'aria-label': 'Sort and keep' }, h('span', { class: 'dup-scope-l', text: 'Sort' }), sortSel, h('span', { class: 'dup-scope-l', text: 'Keep' }), keepSel);
-  function applyRule(rule, fid) { st.rule = rule; st.ruleFid = fid; st.keep.clear(); keepSel.setOptions(keepOpts()); keepSel.setValue(rule); paint(); }
-  /** "In a folder...": a small list of the folders that really hold a duplicate; a group without a copy there keeps its best copy. */
-  function pickFolderRule() {
-    const used = new Set(); for (const g of st.groups) for (const l of g.links) used.add(l.fid);
-    const fs = folders().filter((f) => used.has(f.id)); let chosen = false;
-    if (!fs.length) { toast('No folder has duplicates right now.'); keepSel.setValue(st.rule); return; }
-    openMenu(keepSel, fs.map((f) => ({ label: f.name, icon: 'folder', onSelect: () => { chosen = true; applyRule('folder', f.id); } })), { align: 'start', onClose: () => { if (!chosen) keepSel.setValue(st.rule); } });
+  const fpickIn = h('div', { class: 'dup-fpick-in' });
+  const fpick = h('div', { class: 'dup-fpick', 'aria-hidden': 'true' }, fpickIn);
+  fpick.toggleAttribute('inert', true);
+  /** The folders that really hold a copy of a duplicate, with how many copies each holds. */
+  function dupFolders() { const n = new Map(); for (const g of st.groups) for (const l of g.links) n.set(l.fid, (n.get(l.fid) || 0) + 1); return folders().filter((f) => n.has(f.id)).map((f) => ({ f, n: n.get(f.id) })); }
+  function paintFolderRow() {
+    const list2 = dupFolders();
+    fpickIn.replaceChildren(h('p', { class: 'help dup-fpick-h', text: list2.length ? 'In every group, keep the copy that sits in:' : 'No folder has duplicates right now.' }),
+      h('div', { class: 'dup-fchips', role: 'group', 'aria-label': 'Folder whose copy stays' }, list2.map(({ f, n }) => {
+        const on = st.rule === 'folder' && st.ruleFid === f.id;
+        return h('button', { type: 'button', class: ['dup-fchip', on && 'is-on'], 'aria-pressed': String(on), on: { click: () => applyRule('folder', f.id) } },
+          h('span', { class: 'dup-fdot', 'aria-hidden': 'true', style: { background: f.color || 'var(--accent)' } }), h('span', { class: 'dup-fname', text: f.name }), h('span', { class: 'dup-fn', text: String(n) }));
+      })));
   }
+  function showFolderRow(on) { fpick.classList.toggle('is-open', on); fpick.setAttribute('aria-hidden', String(!on)); fpick.toggleAttribute('inert', !on); if (on) paintFolderRow(); }
+  function openFolderRow() { showFolderRow(true); }
+  function applyRule(rule, fid) { st.rule = rule; st.ruleFid = fid; st.keep.clear(); keepSel.setOptions(keepOpts()); keepSel.setValue(rule); showFolderRow(rule === 'folder'); paint(); }
   const page = h('div', { class: 'page dup page-enter' },
     h('header', { class: 'page-head is-stack dup-head' }, h('div', { class: 'lib-headrow' },
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back', on: { click: () => ctx.router.navigate(isWide() ? '/library' : '/menu') } }, icon('arrow-left', { size: 20 })),
       h('div', { class: 'dup-titles' }, h('h1', { class: 'page-title', text: 'Duplicates' }), sub), h('div', { class: 'page-actions' }, refreshBtn))),
     h('section', { class: 'dup-scope', 'aria-label': 'Scan' }, h('span', { class: 'dup-scope-l', text: 'Scan' }), chips),
-    tools, sum, list, foot);
+    tools, fpick, sum, list, foot);
   container.appendChild(page);
   const scroller = document.getElementById('page-root') || container;
   const stopSticky = watchSticky(page.querySelector('.dup-head'), scroller);
@@ -114,6 +126,7 @@ export async function mount(container, ctx = {}) {
   }
 
   function paint() {
+    if (fpick.classList.contains('is-open')) paintFolderRow();   // v2.6.11: the folder chips follow the groups (counts, folders that no longer hold a duplicate)
     if (disposed) return;
     paintChips();
     const sorted = sortGroups(st.groups, st.sort), s = summarize(sorted, keepOf);
@@ -121,7 +134,7 @@ export async function mount(container, ctx = {}) {
     sum.replaceChildren(...(s.groups ? [
       h('span', { class: 'dup-sum-t' }, h('strong', { text: plural(s.groups, 'group') }), `  \u00b7  ${plural(s.extra, 'extra copy', 'extra copies')}`),
       h('button', { type: 'button', class: 'btn btn-primary btn-sm', disabled: st.busy ? '' : null, on: { click: () => cleanUp(sorted) } }, icon('trash', { size: 16 }), `Remove ${s.extra} extra`)] : []));
-    sum.hidden = !s.groups; tools.hidden = !s.groups;
+    sum.hidden = !s.groups; tools.hidden = !s.groups; if (!s.groups) showFolderRow(false);
     if (!sorted.length) {
       // v2.6.10: the cards that are still on the page fade out first, then "No duplicates" eases in (it used to replace them at once)
       const nodes = list.__keyed ? [...list.__keyed.values()].map((r) => r.node) : [];

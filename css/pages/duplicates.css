@@ -58,3 +58,17 @@
 .dup-tools > .select, .dup-tools > button { min-height: 44px; }
 @media (max-width: 599px) { .dup-tools { display: grid; grid-template-columns: auto minmax(0, 1fr); } }
 .dup-sum .btn[disabled] { opacity: .5; }
+
+/* ---- v2.6.11 (owner): Keep > "In a folder" is an INLINE row of folder chips under Sort / Keep (it opens smoothly and covers nothing). It scrolls sideways on one line, so it stays low. ---- */
+.dup-fpick { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--t-large, 320ms) var(--ease), opacity var(--t-std, 200ms) var(--ease); }
+.dup-fpick.is-open { grid-template-rows: 1fr; opacity: 1; }
+.dup-fpick-in { min-height: 0; overflow: hidden; display: grid; gap: 6px; }
+.dup-fpick-h { margin: 6px 0 0; }
+.dup-fchips { display: flex; flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.dup-fchip { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 240px; padding: 0 14px 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: background var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease); }
+.dup-fchip.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+@media (hover: hover) { .dup-fchip:hover:not(.is-on) { background: var(--surface-2); } }
+.dup-fdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dup-fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dup-fn { flex: none; color: var(--sub); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .dup-fpick { transition: none; } }

@@ -26,7 +26,7 @@ import { openSheet } from '../../ui/sheet.js';
 import { pushLayer } from '../../core/nav-stack.js';
 import { toast } from '../../ui/toast.js';
 import { emptyState } from '../../ui/empty-state.js';
-import { pickNext, PICKER, describeFilters } from '../../engine/picker.js';
+import { pickNext, PICKER, describeFilterChips, clearFilter } from '../../engine/picker.js';   // v2.6.11: chips with a cross (describeFilters stays exported for tests)
 import { onRandomOpen } from '../../engine/points.js';
 import { buildFilterPanel, loadFilters, saveFilters, poolCount } from './random-filters.js';
 import { createSelect } from '../../ui/select.js';
@@ -59,6 +59,8 @@ export async function mount(container, ctx) {
   const opts = () => ({ mode: prefs.get('random.mode', 'balanced'), gamma: PICKER.GAMMA[prefs.get('random.gamma', 'normal')] || 1, avoid: prefs.get('random.avoid', '24h'), drift: prefs.get('random.drift', false) === true });
   const pool = () => poolCount(engine.listLinks(), filters, skipDead());
   const nameOf = (fid) => (engine.getFolder(fid) ? engine.getFolder(fid).name : 'Folder');
+  // v2.6.11 (owner: one folder selected but "3 folders" shown): a saved filter can still hold ids of folders that were deleted, merged away or are hidden in the locked vault. Only folders that are really there count.
+  const folderAlive = (fid) => { const f = engine.getFolder(fid); return !!f && !f.del; };
 
   // ---- hub ----------------------------------------------------------------------------------------------------------------------------------
   const hubCard = h('section', { class: 'rnd-card', 'aria-labelledby': 'rnd-h' });
@@ -108,7 +110,13 @@ export async function mount(container, ctx) {
       sel('Point influence', 'random.gamma', [['soft', 'Soft'], ['normal', 'Normal'], ['sharp', 'Sharp']].map(([value, label]) => ({ value, label })), 'normal', null, 'How strongly points matter. Soft is close to an equal chance; sharp strongly favours high points.'),
       flip('Skip dead links', 'random.skipDead', true, 'Leaves out links the dead-link checker found to be gone.'), flip('Let points drift to 100', 'random.drift', false, 'A link you have not touched for a long time slowly counts as 100 points again (1 point per 14 days). Stored points never change.'));
   }
-  function paintQuick() { quick.replaceChildren(h('h2', { class: 'rnd-panel-h', text: 'Options' }), optionsEl()); }
+  // v2.6.11 (owner): on a PHONE the Options card is collapsed (a header row with a chevron; it opens smoothly and is collapsed again after a reload: the open state is NOT saved).
+  // Wide screens are unchanged: the plain heading and the options. ! old (v2.6.10): replaceChildren(h2 'Options', optionsEl()) on every screen.
+  function paintQuick() {
+    const open = quick.classList.contains('is-open');   // the class lives on `quick` itself, so a live settings repaint does not collapse an open card
+    const toggle = h('button', { type: 'button', class: 'rnd-qtoggle', 'aria-expanded': String(open), 'aria-controls': 'rnd-qbody', on: { click: () => { const on = quick.classList.toggle('is-open'); toggle.setAttribute('aria-expanded', String(on)); } } }, h('span', { text: 'Options' }), icon('chevron-down', { size: 18 }));
+    quick.replaceChildren(h('h2', { class: 'rnd-panel-h rnd-qh', text: 'Options' }), toggle, h('div', { class: 'rnd-qbody', id: 'rnd-qbody' }, h('div', { class: 'rnd-qbody-in' }, optionsEl())));
+  }
   // v2.5.7 (owner): Random's options that arrive from another device (settings sync) show at once, no reload
   const liveKeys = ['random.mode', 'random.avoid', 'random.auto', 'random.gamma', 'random.skipDead', 'random.drift'];
   let liveT = 0; const offLive = liveKeys.map((k) => prefs.onChange(k, () => { clearTimeout(liveT); liveT = setTimeout(() => { paintQuick(); paintCard(); }, 60); }));
@@ -124,7 +132,7 @@ export async function mount(container, ctx) {
   // v2.6.8 (owner): a filter change updates ONLY what changed (the count, the chips, the button state). The card (rings, die, title) is built once and never rebuilt, so nothing flashes.
   let hubUi = null;
   function paintCard() {
-    const n = pool(), chips = describeFilters(filters, nameOf);
+    const n = pool(), chips = describeFilterChips(filters, nameOf, folderAlive);
     mini.paint(n, seen.size);
     if (!hubUi || !hubCard.contains(hubUi.go)) {
       const go = h('button', { type: 'button', class: 'btn btn-primary rnd-go', on: { click: () => next(true) } }, icon('random', { size: 22 }), h('span'));
@@ -141,8 +149,14 @@ export async function mount(container, ctx) {
     setText(u.title, n ? 'Open something you saved' : 'Nothing to pick from');
     setText(u.countN, n.toLocaleString()); setText(u.countT, n === 1 ? ' link in play' : ' links in play');
     setText(u.seenEl, seen.size ? ` \u00b7 ${seen.size} seen this time` : ''); u.seenEl.hidden = !seen.size;
-    const key = chips.join('\u0001');
-    if (key !== u.chipKey) { u.chipKey = key; u.chipBox.replaceChildren(...(chips.length ? chips : ['No filters']).map((c) => h('span', { class: ['rnd-chip', !chips.length && 'is-quiet'], role: 'listitem', text: c }))); }
+    const key = chips.map((c) => c.key + ':' + c.label).join('\u0001');
+    // v2.6.11 (owner): each filter chip has a small cross that switches THAT filter off (the panel on the right, or below on a phone, follows). ! old: plain text chips
+    if (key !== u.chipKey) {
+      u.chipKey = key;
+      u.chipBox.replaceChildren(...(chips.length ? chips.map((c) => h('span', { class: 'rnd-chip', role: 'listitem' }, h('span', { class: 'rnd-chip-t', text: c.label }),
+        h('button', { type: 'button', class: 'rnd-chip-x', 'aria-label': `Remove filter: ${c.label}`, 'data-tip': 'Remove this filter', on: { click: () => { clearFilter(filters, c.key); saveFilters(prefs, filters); panel.refresh(); paintCard(); } } }, icon('close', { size: 12 }))))
+        : [h('span', { class: 'rnd-chip is-quiet', role: 'listitem', text: 'No filters' })]));
+    }
     u.warn.hidden = n !== 0;
     setText(u.warn, n === 0 ? (engine.listLinks().length ? 'The filters leave no links. Loosen the filters (on the right, or below on a phone).' : 'Add links to a folder first. Random Discover picks from your own library.') : '');
   }

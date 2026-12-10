@@ -62,7 +62,11 @@ const I = {
   // v2.6.10 (owner: two different actions must never share an icon): new icons for Fetch details, Duplicate folder, Find duplicate links, Show in folder, page orientation, Security
   'cloud-down': 'M7 18a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 9.500a4.500 4.500 0 0 1-1 8.500|M12 11v8|M9 16.500l3 3 3-3',
   layers: 'M12 3.500l8.500 4.500-8.500 4.500L3.500 8z|M3.500 12.500L12 17l8.500-4.500|M3.500 16.500L12 21l8.500-4.500',
-  'dup-find': 'r:3,3,10,10,2|M16 8.500h1a2 2 0 0 1 2 2V12|o:15.500,15.500,3.500|M18 18l3 3',
+  // v2.6.11 (owner): Find duplicate links is a PAIR of equal cards (an "=" between them); Copy to folder is a folder with a copy square in front of it; Background jobs is a queue of two bars
+  // (it shared the clock with Read later, and Copy to folder shared `copy` with Copy URL). ! old dup-find: 'r:3,3,10,10,2|M16 8.500h1a2 2 0 0 1 2 2V12|o:15.500,15.500,3.500|M18 18l3 3'
+  'dup-find': 'r:3,5,7.500,14,2|r:13.500,5,7.500,14,2|M10.500 10.500h3|M10.500 13.500h3',
+  'copy-folder': 'M3 17V6a2 2 0 0 1 2-2h3l2 2h4a2 2 0 0 1 2 2v1.500|r:9,10,12,10,2|M15 12.500v5|M12.500 15h5',
+  jobs: 'r:3,4,18,6,2|r:3,14,18,6,2|f:7,7,1|M11 7h6|f:7,17,1|M11 17h4',
   'folder-open': 'M4 20h13a2 2 0 0 0 1.900-1.400L21 10H8L5.500 18.300|M4 20V6a2 2 0 0 1 2-2h3.500l2 2H17a2 2 0 0 1 2 2v2',
   'page-portrait': 'r:6,3,12,18,2',
   'page-landscape': 'r:3,6,18,12,2',

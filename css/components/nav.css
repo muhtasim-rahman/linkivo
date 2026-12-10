@@ -60,7 +60,10 @@
 @media (hover: hover) { .sb-brand:hover { text-decoration: none; } }
 .sb-slot { flex: none; width: 36px; height: 44px; display: grid; place-items: center; }
 .sb-word { font-size: 23px; padding-left: 2px; white-space: nowrap; }
-.sb-nav { display: grid; gap: 4px; }
+.sb-nav { display: grid; gap: 4px; align-content: start; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }   /* v2.6.11 (owner, photo): on a short PC window the nav items overlapped the bottom rows. Now ONLY the nav items scroll (hidden scrollbar), the head, lock row and profile badge never shrink. ! old: .sb-nav { display: grid; gap: 4px; } */
+.sb-nav::-webkit-scrollbar { display: none; }
+.sb-nav > .nav-item { flex: none; }
+.sb-head, .lock-row, .pf-badge { flex: none; }
 
 .nav-item { position: relative; display: flex; align-items: center; width: 100%; height: 44px; padding: 0; border-radius: 12px; color: var(--sub); font-size: var(--fs); font-weight: 560; text-align: left; overflow: hidden; white-space: nowrap;
   transition: background var(--t-std) var(--ease), color var(--t-std) var(--ease); }
@@ -72,8 +75,8 @@
 @media (hover: hover) { .nav-item.is-primary:hover { background: var(--accent-strong); filter: brightness(1.08); } }
 .nav-item.is-primary[aria-current='page'] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; transition: opacity 140ms var(--ease); }
-.sb-spacer { flex: 1; }
-.theme-row .switch { margin-right: 12px; flex: none; transition: opacity 140ms var(--ease); }
+.sb-spacer { flex: 1 1 0; min-height: 0; }   /* v2.6.11: may shrink to nothing on a short window */
+/* ! unused since v2.6.11 (theme row left the sidebar): .theme-row .switch { margin-right: 12px; flex: none; transition: opacity 140ms var(--ease); } */
 
 /* profile badge: avatar + name + masked email + three-dot menu in one outlined badge. The avatar is 36px with a 4px inset, so its centre
    is on the same vertical line (34px) as every icon above it, expanded or collapsed. */

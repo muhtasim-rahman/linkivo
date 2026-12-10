@@ -1,13 +1,12 @@
-# Owner's private folder (also holds the GitLogs): never pushed
+# private folder
+# ----------------------
 @ Extra files
 @ Test
-@ Creator
 @ Versions
+@ Creator
 
-# NOTE: "@ Creator" (AI workspace: plan, rules, docs, tools) IS pushed on purpose: nothing sensitive may be placed in it.
-# "@ Versions" (release zips) is NOT pushed any more (v2.4.2, owner decision).
-
-# secrets: never commit (keys live only in Cloudflare/Firebase consoles)
+# secrets
+# ----------------------
 serviceAccount*.json
 *firebase-adminsdk*.json
 *-service-account*.json
@@ -17,10 +16,12 @@ serviceAccount*.json
 .env.*
 .dev.vars
 
-# release zips left in the project root (extracted zips are often committed by mistake; the zips belong in @ Versions)
+# release zips 
+# ----------------------
 /*.zip
 
 # tooling / local output
+# ----------------------
 node_modules/
 .firebase/
 .wrangler/

@@ -107,10 +107,13 @@
    button and shows only for the hovered row; the row's flags slide left to make room for it, and slide back when the pointer leaves. */
 .lopen { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .lopen { display: inline-grid; position: absolute; right: 44px; top: 50%; translate: 8px -50%; opacity: 0; pointer-events: none; transition: opacity var(--t-micro) var(--ease), translate var(--t-std) var(--ease); }
+  .lopen { display: inline-grid; position: absolute; right: 34px; top: 50%;   /* v2.6.11 (owner, photo): the open button sat 10px too far from the three-dot (a wide empty gap on its right). ! old: right: 44px; flags slid 36px */ translate: 8px -50%; opacity: 0; pointer-events: none; transition: opacity var(--t-micro) var(--ease), translate var(--t-std) var(--ease); }
   .lrow:hover .lopen, .lopen:focus-visible { opacity: 1; translate: 0 -50%; pointer-events: auto; }
   .lrow:not(.is-card) .lflags { transition: transform var(--t-std) var(--ease); }
-  .lrow:not(.is-card):hover .lflags, .lrow:not(.is-card):focus-within .lflags { transform: translateX(-36px); }
+  .lrow:not(.is-card):hover .lflags, .lrow:not(.is-card):focus-within .lflags { transform: translateX(-34px); }
+  /* v2.6.11 (owner): the grid card gets the open-in-new-tab button: a round button left of the round three-dot, it fades in while the pointer is on the card */
+  .vlist.is-grid .lrow.is-card .lopen { top: 6px; right: 46px; width: 34px; height: 34px; border-radius: 50%; translate: 6px 0; background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .vlist.is-grid .lrow.is-card:hover .lopen, .vlist.is-grid .lrow.is-card .lopen:focus-visible { translate: 0 0; }
   .lrow.is-selecting .lopen { display: none; }   /* selecting: a click on the row ticks it, so no second way out of the page */
 }
 .lmore, .lopen { color: var(--sub); } @media (hover: hover) { .lmore:hover, .lopen:hover { color: var(--text); } }
@@ -298,6 +301,12 @@ html.is-dragsel, html.is-dragsel * { user-select: none !important; -webkit-user-
 .fp-trow > .fp-edit { align-self: center; }
 .fp-trow.is-renaming .fp-name { visibility: hidden; }
 .fp-trow .fp-rename { position: absolute; left: -9px; right: 0; top: 50%; translate: 0 -50%; margin: 0; width: calc(100% + 9px); height: 34px; box-sizing: border-box; z-index: 1; }
+/* ---- v2.6.11 (owner, screenshot: the rename box was a heavy blue-ringed box that crowded the title and touched the "103 links" line): the rename field is MINIMAL now. No box, no ring, no fill:
+   the text stays exactly where the title was and only a 2px accent line under it says "you are typing here" (that line is also the visible focus mark, so keyboard users still see it).
+   The field is as tall as ONE title line (not 34px), so it never reaches the line under the title. ! old: height 34px; padding 0 8px; left -9px; the global .input border, fill and focus ring. ---- */
+.fp-trow .fp-rename { left: 0; right: 0; width: 100%; height: calc(1.15em + 6px); padding: 0 0 2px; border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); caret-color: var(--accent); outline: none; transition: box-shadow var(--t-std, 200ms) var(--ease); }
+.fp-trow .fp-rename:focus, .fp-trow .fp-rename:focus-visible { outline: none; border: 0; box-shadow: inset 0 -2px 0 var(--accent); background: transparent; }
+.fp-trow .fp-rename::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 /* a title on two lines uses a smaller size on phones so the header stays compact (set by folder-page.js placeEdit) */
 @media (max-width: 899px) { .fp-trow .fp-name.is-wrap { font-size: calc(var(--fs-xl) * .76); line-height: 1.15; } .fp-trow .fp-name.is-wrap[data-len='xs'] { font-size: calc(var(--fs-xl) * .62); } }
 

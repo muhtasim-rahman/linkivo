@@ -72,9 +72,7 @@ export function mountShell({ router }) {
   const navLink = (it) => h('a', { class: ['nav-item', it.primary && 'is-primary'], href: it.href, 'data-tab': it.tab, 'data-tip-c': it.label },
     h('span', { class: 'nav-ic' }, icon(it.icon, { size: 20 })), h('span', { class: 'nav-label', text: it.label }));
 
-  const themeSwitch = h('span', { class: 'switch', 'aria-hidden': 'true' });
-  const themeIcon = h('span', { class: 'nav-ic' });
-  const themeRow = h('button', { type: 'button', class: 'nav-item theme-row', role: 'switch', 'data-tip-c': 'Dark mode', on: { click: toggleTheme } }, themeIcon, h('span', { class: 'nav-label', text: 'Dark mode' }), themeSwitch);
+  // ! old (v2.6.10): a "Dark mode" switch row (themeSwitch / themeIcon / themeRow) sat in the sidebar above the profile badge. v2.6.11 (owner): the theme switch moved into the profile hover / three-dot menu below.
 
   // v2.5.1 (owner): on a PC the lock button lives in the sidebar (phones have an icon at the top of Library, Random and Menu). Shown only while the app lock is on.
   const lockRow = h('button', { type: 'button', class: 'nav-item lock-row', 'data-tip-c': 'Lock now', hidden: true, on: { click: () => { lockNow().catch(() => {}); } } }, h('span', { class: 'nav-ic' }, icon('lock', { size: 20 })), h('span', { class: 'nav-label', text: 'Lock now' }));
@@ -92,6 +90,8 @@ export function mountShell({ router }) {
       { label: 'Profile', icon: 'user', onSelect: () => router.navigate('/profile') },
       { label: 'Settings', icon: 'settings', onSelect: () => router.navigate('/settings') },
       ...(getSession().mode === 'account' ? [{ label: 'Switch account', icon: 'users', onSelect: () => import('./switch-account.js').then((m) => m.openSwitchAccount(router)) }] : []),   // v2.3.1
+      // v2.6.11 (owner): the light / dark switch lives in this menu now (it was a row in the sidebar). The label and icon show what a click will switch TO.
+      { label: resolvedTheme() === 'dark' ? 'Light mode' : 'Dark mode', icon: resolvedTheme() === 'dark' ? 'sun' : 'moon', onSelect: toggleTheme },
       { separator: true },
       { label: 'Log out', icon: 'logout', danger: true, onSelect: () => logOut(router) }
     ], { align: 'start' });
@@ -117,7 +117,7 @@ export function mountShell({ router }) {
   sidebar.replaceChildren(
     h('div', { class: 'sb-head' }, slotBtn, sep, brand),
     h('nav', { class: 'sb-nav', 'aria-label': 'Main navigation' }, ...SIDE.map(navLink)),
-    h('div', { class: 'sb-spacer' }), lockRow, themeRow, badge);
+    h('div', { class: 'sb-spacer' }), lockRow, badge);
 
   // ---- bottom bar ----------------------------------------------------------------------------------------------------
   const ring = h('span', { class: 'bar-ring' });
@@ -154,9 +154,7 @@ export function mountShell({ router }) {
     last = y;
   }, { passive: true });
 
-  function renderTheme() { const dark = resolvedTheme() === 'dark'; themeIcon.replaceChildren(icon(dark ? 'moon' : 'sun', { size: 20 })); themeRow.setAttribute('aria-checked', String(dark)); themeSwitch.setAttribute('aria-checked', String(dark)); }
-  new MutationObserver(renderTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  renderTheme();
+  // ! old (v2.6.10): renderTheme() repainted the sidebar theme row on every data-theme change; the row is gone (v2.6.11), the account menu reads the theme when it opens.
 
   setCollapsed(prefs.get('ui.sidebarCollapsed', false));
   // the Appearance setting "Collapse the sidebar" writes the same pref: follow it live

@@ -5,6 +5,7 @@
  * API: folderMenuItems({ engine, router, folder }) -> menu items for openMenu()   renameFolder(engine, folder) (v2.6.5)      togglePin(engine, folder)
  *      editFolder(engine, folder)  deleteFolder(engine, folder)  duplicateFolder(engine, folder)  mergeFolder(engine, folder)
  */
+import { needsLockChoice, needsNameChoice, planMerge } from './merge-plan.js';   // v2.6.11
 import { pushUndo, undoEntry } from '../../core/undo-stack.js';
 import { openSheet } from '../../ui/sheet.js';
 import { h } from '../../core/dom.js';
@@ -107,21 +108,30 @@ export async function deleteFolder(engine, f) {
   return true;
 }
 
-/** v2.6.9 (owner): Merge asks whether the MERGED folder is locked or not. Returns true (locked), false (not locked) or null (cancelled). The choice sheet also carries the merge summary, so there is
- *  one step, not two. Which folder survives and how the lock is applied is decided in mergeFolder(). */
-function openMergeChoice({ source, target, locked }) {
+/** v2.6.11 (owner): the Merge sheet asks only what is really open. The lock choice appears ONLY when exactly one of the two folders is locked; the name choice appears ONLY when the names differ.
+ *  Which folder survives and which one moves is decided in merge-plan.js (the folder with fewer links moves). Returns { lock, name } or null (cancelled).
+ *  ! old (v2.6.9): the sheet always asked locked / not locked as soon as a vault or a locked folder existed, and never asked for a name. */
+function openMergeChoice({ source, target }) {
   return new Promise((resolve) => {
-    let pick = locked, done = false;
-    const opts = [[true, 'lock', 'Locked', 'Hidden behind your code, like the vault folders.'], [false, 'unlock', 'Not locked', 'Visible in the Library as a normal folder.']];
-    const row = (v, ic, label, desc) => h('button', { type: 'button', class: 'mg-opt', role: 'radio', 'aria-checked': String(pick === v), on: { click: () => { pick = v; for (const b of group.children) b.setAttribute('aria-checked', String(b.dataset.v === String(pick))); } }, 'data-v': String(v) },
-      h('span', { class: 'mg-ic', 'aria-hidden': 'true' }, icon(ic, { size: 18 })), h('span', { class: 'mg-t' }, h('strong', { text: label }), h('span', { class: 'help', text: desc })));
-    const group = h('div', { class: 'mg-group', role: 'radiogroup', 'aria-label': 'The merged folder' }, opts.map((o) => row(...o)));
-    const note = (source.lk && !target.lk) || (!source.lk && target.lk) ? 'One of the two folders is locked; the links of the locked one follow the choice below.' : '';
-    const sheet = openSheet({ title: 'Merge folders', body: h('div', { class: 'form' },
-      h('p', { text: `All links of "${source.name}" move into "${target.name}". Links that are already there are dropped, and "${source.name}" goes to the Recycle Bin.` }), note && h('p', { class: 'help', text: note }),
-      h('p', { class: 'label', text: 'The merged folder is' }), group),
+    const askLock = needsLockChoice(source, target), askName = needsNameChoice(source, target);
+    let lock = askLock ? true : null, name = 'target', done = false;
+    const say = h('p', { class: 'help mg-say' });
+    const paintSay = () => { const p = planMerge(source, target, { lock, name }); say.textContent = `${p.moves === 1 ? '1 link moves' : `${p.moves} links move`} from "${p.gone.name}" into "${p.keep.name}" (the smaller folder moves, so it is quicker). Links that are already there are dropped and "${p.gone.name}" goes to the Recycle Bin.`; };
+    const radio = (group, value, ic, label, desc, current, set) => h('button', { type: 'button', class: 'mg-opt', role: 'radio', 'aria-checked': String(current() === value), 'data-v': String(value),
+      on: { click: () => { set(value); for (const b of group.children) b.setAttribute('aria-checked', String(b.dataset.v === String(value))); paintSay(); } } },
+      h('span', { class: 'mg-ic', 'aria-hidden': 'true' }, icon(ic, { size: 18 })), h('span', { class: 'mg-t' }, h('strong', { text: label }), desc && h('span', { class: 'help', text: desc })));
+    const lockGroup = h('div', { class: 'mg-group', role: 'radiogroup', 'aria-label': 'The merged folder' });
+    lockGroup.append(radio(lockGroup, true, 'lock', 'Locked', 'Hidden behind your code, like the vault folders.', () => lock, (v) => { lock = v; }),
+      radio(lockGroup, false, 'unlock', 'Not locked', 'Visible in the Library as a normal folder.', () => lock, (v) => { lock = v; }));
+    const nameGroup = h('div', { class: 'mg-group', role: 'radiogroup', 'aria-label': 'Name of the merged folder' });
+    nameGroup.append(radio(nameGroup, 'target', 'folder', target.name, 'The folder you merge into', () => name, (v) => { name = v; }),
+      radio(nameGroup, 'source', 'folder', source.name, 'The folder you started from', () => name, (v) => { name = v; }));
+    paintSay();
+    const sheet = openSheet({ title: 'Merge folders', body: h('div', { class: 'form' }, say,
+      askName && h('p', { class: 'label', text: 'Name of the merged folder (its colour and icon come with it)' }), askName && nameGroup,
+      askLock && h('p', { class: 'help', text: 'One of the two folders is locked, so choose what the merged folder is.' }), askLock && h('p', { class: 'label', text: 'The merged folder is' }), askLock && lockGroup),
       actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }, { label: 'Merge', variant: 'danger', closes: false, onClick: () => { done = true; sheet.close(); } }],
-      onClose: () => resolve(done ? pick : null) });
+      onClose: () => resolve(done ? { lock, name } : null) });
   });
 }
 
@@ -129,25 +139,24 @@ export async function mergeFolder(engine, f) {
   const target = await openFolderPicker({ engine, title: `Merge "${f.name}" into`, exclude: [f.id], allowNew: false });
   if (!target) return;
   const t = engine.getFolder(target);
-  // v2.6.9 (owner): the person picks whether the merged folder is locked. Without a vault and without a locked folder involved there is nothing to choose: the old confirmation stays.
-  let wantLock = false;
-  if (vaultOn() || f.lk || t.lk) { const c = await openMergeChoice({ source: f, target: t, locked: !!(f.lk || t.lk) }); if (c === null) return; wantLock = c; }
+  // v2.6.11 (owner): ask only what is open. Nothing to choose (same lock state, same name) = the short confirmation, which still says which folder moves.
+  let choice = { lock: null, name: 'target' };
+  if (needsLockChoice(f, t) || needsNameChoice(f, t)) { const c = await openMergeChoice({ source: f, target: t }); if (!c) return; choice = c; }
   else {
-    const ok = await confirmDialog({ title: 'Merge folders?', message: `All links of "${f.name}" move into "${t.name}". Links that are already there are dropped, and "${f.name}" goes to the Recycle Bin.`, confirmLabel: 'Merge', danger: true });
+    const p0 = planMerge(f, t);
+    const ok = await confirmDialog({ title: 'Merge folders?', message: `${p0.moves === 1 ? '1 link moves' : `${p0.moves} links move`} from "${p0.gone.name}" into "${p0.keep.name}" (the smaller folder moves). Links that are already there are dropped, and "${p0.gone.name}" goes to the Recycle Bin.`, confirmLabel: 'Merge', danger: true });
     if (!ok) return;
   }
-  // Locking a plain result needs the vault open (the lock job runs after the merge). Asked FIRST, so a refusal leaves everything as it was.
-  if (wantLock && !t.lk && !f.lk) { const gate = await ensureVaultOpen({ title: 'Enter your code to lock the merged folder' }); if (!gate.ok) return; }
-  // A locked SOURCE merged into a plain target that must end up locked: merging the other way round (the plain target's links go into the locked folder, which then takes the target's look) means a
-  // locked link never passes through the normal tree. Everything else is a plain merge followed by the lock move the choice asks for.
-  const swap = wantLock && f.lk && !t.lk;
-  const keep = swap ? f : t, gone = swap ? t : f;
+  const plan = planMerge(f, t, choice);
+  const { keep, gone } = plan;
   const r = await engine.mergeFolders([gone.id], keep.id);
-  if (swap) await engine.updateFolder(keep.id, { name: t.name, color: t.color, icon: t.icon });
+  // The merged folder wears the chosen name, colour and icon (a different survivor than the named folder is just a matter of speed).
+  if (plan.rename) await engine.updateFolder(keep.id, { name: plan.nameFrom.name, color: plan.nameFrom.color, icon: plan.nameFrom.icon });
   const merged = engine.getFolder(keep.id);
   try {
-    if (wantLock && merged && !merged.lk) await startVaultMove({ queue: getQueue(), dir: 'lock', fids: [merged.id], closeAfter: false, title: 'Locking the merged folder' });
-    else if (!wantLock && merged && merged.lk) await startVaultMove({ queue: getQueue(), dir: 'unlock', fids: [merged.id], title: 'Removing the lock' });
+    // The survivor was chosen to already have the wanted lock state, so this is only a safety net (it should not run).
+    if (plan.wantLock && merged && !merged.lk) { const gate = await ensureVaultOpen({ title: 'Enter your code to lock the merged folder' }); if (gate.ok) await startVaultMove({ queue: getQueue(), dir: 'lock', fids: [merged.id], closeAfter: false, title: 'Locking the merged folder' }); }
+    else if (!plan.wantLock && merged && merged.lk) await startVaultMove({ queue: getQueue(), dir: 'unlock', fids: [merged.id], title: 'Removing the lock' });
   } catch { toast('Merged, but the lock could not be changed. Use the folder menu to lock or unlock it.', { type: 'error' }); }
   await logActivity(engine, 'merge', `${nameFor(f)} into ${nameFor(t)}`);
   toast(`Merged: ${plural(r.moved, 'link')} moved${r.dropped ? `, ${r.dropped} duplicate${r.dropped === 1 ? '' : 's'} dropped` : ''}.`);

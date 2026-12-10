@@ -66,6 +66,11 @@ export function embedFor(raw) {
  *  a size from the user's screen (phone / tablet / desktop / large) is removed. `width` x `height` is the picture asked from the service, `viewport` the browser width the page is laid out for. */
 export const SHOT_SPEC = Object.freeze({ id: 'desktop', ratio: '16:10', width: 1280, height: 800, viewport: 1366 });
 // ! removed (v2.6.10): export function shotSpec(vw, vh) { phone 9:16 / tablet 3:4 or 4:3 / desktop 16:10 / large 16:9 }
+/** v2.6.11: WordPress mShots answers the FIRST request for a page with a small "Generating Preview" picture (400 x 300) and the real screenshot only a few seconds later. A picture that small, when a much
+ *  bigger one was asked for, is that placeholder: wait and ask again. [verify in a browser: the placeholder size comes from public descriptions of mShots, it was not tested here] */
+export const isShotPlaceholder = (w, h, wantedW = SHOT_SPEC.width) => wantedW > 400 && w > 0 && w <= 400 && h <= 300;
+/** v2.6.11: how long to wait between asks while mShots makes the picture (ms): four more tries after the first, about 20 s in all. */
+export const SHOT_WAITS = Object.freeze([2500, 4000, 6000, 8000]);
 /** mShots: `w` and `h` are the picture. A plain number keeps the old call shape (width only). */
 export const mshotUrl = (url, spec = 1200) => (typeof spec === 'number' ? `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec}` : `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec.width}&h=${spec.height}`);
 /** thum.io: width, crop (the height) and viewportWidth. [verify in a browser: thum.io may ignore an option it does not offer without a key; the picture is then simply its default size] */

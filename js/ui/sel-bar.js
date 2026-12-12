@@ -24,6 +24,6 @@ export function selBarContent({ count, hidden = 0, allOn, onAll, onClose, closeL
     ...actions.map((a) => btn(a.icon, a.label, a.onClick, { danger: a.danger, disabled: none || a.disabled }))
   ];
   if (more) nodes.push(h('button', { type: 'button', class: 'selbtn', 'aria-label': 'More actions', 'aria-haspopup': 'menu', disabled: none, 'data-tip': 'More actions',
-    on: { click: (e) => openMenu(e.currentTarget, typeof more === 'function' ? more() : more) } }, icon('more-h', { size: 20 })));
+    on: { click: (e) => openMenu(e.currentTarget, (typeof more === 'function' ? more() : more).filter(Boolean))   /* v2.6.12: an item that is switched off (Save for later) is false, not shown */ } }, icon('more-h', { size: 20 })));
   return nodes;
 }

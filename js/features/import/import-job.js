@@ -55,7 +55,7 @@ export async function startImport({ queue, engine, items, fid, options = {}, upd
   const prepared = items.map((i) => ({ ...i, id: i.id || newId(t), url: clean ? cleanTracking(i.url) : i.url, tags: i.tags || options.tags || undefined }));
   const job = await queue.enqueue({
     type: 'import', title, chip: true, volatile: !!(engine.getFolder(fid) && engine.getFolder(fid).lk),   // v2.6.3: a locked target never leaves the address list on the device
-    params: { items: prepared, updates, fid, imp, dedupe: options.dedupe !== false, perItemFolder: !!options.perItemFolder, folderIds: [...new Set([fid, ...folderIds])], enrich: options.enrich !== false, speed: options.speed || 'normal', kind: options.kind || 'links' }
+    params: { items: prepared, updates, fid, imp, dedupe: options.dedupe !== false, perItemFolder: !!options.perItemFolder, folderIds: [...new Set([fid, ...folderIds])], enrich: options.enrich !== false, meta: Array.isArray(options.meta) ? options.meta : [], speed: options.speed || 'normal', kind: options.kind || 'links' }
   });
   return job;
 }
@@ -108,12 +108,14 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
       job.updatesDone = true; job.stats.saved += p.updates.length;
       ctx.progress({ done: total, total });
     }
+    // v2.6.12: the page data of a restored backup (thumbnail, screenshot, video, audio address, description...) is written once the links exist
+    if (p.meta && p.meta.length && !job.metaDone) { for (const group of chunk(p.meta, CHUNK)) await engine.saveLinkMeta(group).catch((e) => log.warn('import', 'page data of the backup not saved', e)); job.metaDone = true; }
     await engine.recount(p.folderIds);
     job.live = [];
     ctx.progress({ done: total, total, cursor: chunks.length });
     job.result = { saved: job.stats.saved, skipped: job.stats.skipped, invalid: job.stats.invalid, imp: p.imp, fid: p.fid };
     await logActivity(engine, 'import', `${job.stats.saved} links saved, ${job.stats.skipped} duplicates skipped`);
-    job.params = { ...p, items: [], updates: [] };       // the finished job keeps only what Undo and the summary need, not thousands of links
+    job.params = { ...p, items: [], updates: [], meta: [] };       // the finished job keeps only what Undo and the summary need, not thousands of links
 
     if (p.enrich && p.kind !== 'native') {
       const ids = engine.linksOfImport(p.imp).map((l) => l.id);

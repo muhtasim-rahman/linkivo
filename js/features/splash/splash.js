@@ -99,6 +99,22 @@ function runFull() {
 /** v2.6.10: true for the Preview opened in its own small window. Pure apart from `location`; exported for the tests. */
 export function isPopupStart(loc = typeof location !== 'undefined' ? location : null) { return !!loc && /(^|[?&])popup=1(&|$)/.test(loc.search || '') && /^\/link\//.test(loc.pathname || ''); }
 
+/**
+ * v2.6.12 (owner): the small preview window starts with the FIXED parts of its UI (header frame with its two buttons, tab row frame, bottom bar frame) and SKELETONS for everything that depends on the
+ * link (picture, title, address, tabs, the stage). No logo animation, no circle-drop ring. Plain DOM on purpose: this runs before any other module is there. The real page replaces it when it is mounted.
+ */
+function buildPopShell(box) {
+  const mk = (cls, ...kids) => { const n = document.createElement('div'); n.className = cls; kids.forEach((k) => n.appendChild(k)); return n; };
+  const sk = (cls) => mk(`sk ${cls}`);
+  const shell = mk('sp-shell',
+    mk('sps-head', sk('sps-ic'), mk('sps-id', sk('sps-l1'), sk('sps-l2')), mk('sps-btns', mk('sps-btn'), mk('sps-btn'))),
+    mk('sps-tabs', sk('sps-tab'), sk('sps-tab'), sk('sps-tab')),
+    mk('sps-stage', sk('sps-fill')),
+    mk('sps-bar', mk('sps-bi'), mk('sps-bi'), mk('sps-bi is-mid'), mk('sps-bi'), mk('sps-bi'), mk('sps-bi')));
+  shell.setAttribute('aria-hidden', 'true');
+  box.classList.add('is-popshell'); box.appendChild(shell);
+}
+
 export function startSplash() {
   if (started) return; // splash-start.js runs it first; main.js calls it again as a safety net
   el = $('splash');
@@ -113,6 +129,7 @@ export function startSplash() {
   // a browser that can not run the Web Animations API still gets the finished logo
   if (mode === 'full' && typeof el.animate !== 'function') mode = 'short';
   el.dataset.mode = mode === 'pop' ? 'pending' : mode;   // 'pending' = the CSS-only ring (splash.css)
+  if (mode === 'pop') buildPopShell(el);   // v2.6.12: skeleton layout instead of the ring
   const tag = $('sp-tag'); if (tag) tag.textContent = `${tag.textContent} \u00b7 v${app.version}`;   // v2.2.4 (owner): the version at the end of the caption (was a badge at the bottom)
   startedAt = performance.now();
   if (mode === 'full') timeline = runFull();

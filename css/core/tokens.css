@@ -78,6 +78,19 @@
   --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
+/* ---- v2.6.12 (owner): ONE minimal accent-based theme for EVERY accent colour. The root tokens above are the blue-tinted look; each other accent gets its own tinted surfaces, lines and text here, used when
+   "Use accent-based theme" is on (no data-neutral). Same lightness steps as the blue set, only the hue changes, so contrast stays the same. Keep --bg equal to TINT_BAR in js/core/accent-surfaces.js. ---- */
+:root[data-accent='emerald']:not([data-neutral]) { --bg: #eef6f2; --surface: #ffffff; --surface-2: #f3f9f6; --line: #d3e5dc; --line-strong: #b4cfc2; --text: #0b1a14; --sub: #4b6c5d; --scrim: rgba(4, 20, 14, 0.46); --bg-tint: #d7f0e4; }
+:root[data-theme='dark'][data-accent='emerald']:not([data-neutral]) { --bg: #05120d; --surface: #0a1f17; --surface-2: #0e2a20; --line: #153a2c; --line-strong: #24604a; --text: #d3f0e4; --sub: #86b5a1; --scrim: rgba(0, 10, 6, 0.66); --bg-tint: #0d281d; }
+:root[data-accent='violet']:not([data-neutral]) { --bg: #f2f0fa; --surface: #ffffff; --surface-2: #f7f5fd; --line: #dcd7ef; --line-strong: #c2bae0; --text: #140f26; --sub: #645a8a; --scrim: rgba(14, 8, 32, 0.46); --bg-tint: #e6e0fb; }
+:root[data-theme='dark'][data-accent='violet']:not([data-neutral]) { --bg: #0d0919; --surface: #17102b; --surface-2: #1f1639; --line: #2e2350; --line-strong: #463a78; --text: #e4dcf8; --sub: #a698cf; --scrim: rgba(6, 2, 16, 0.68); --bg-tint: #1d1537; }
+:root[data-accent='rose']:not([data-neutral]) { --bg: #faf0f2; --surface: #ffffff; --surface-2: #fdf5f7; --line: #eed8dd; --line-strong: #ddbcc4; --text: #260c13; --sub: #865560; --scrim: rgba(32, 6, 14, 0.46); --bg-tint: #fbe1e7; }
+:root[data-theme='dark'][data-accent='rose']:not([data-neutral]) { --bg: #170810; --surface: #240d19; --surface-2: #2f1221; --line: #4a1d33; --line-strong: #712f4f; --text: #f8dce6; --sub: #cf93a9; --scrim: rgba(14, 2, 8, 0.68); --bg-tint: #2e1220; }
+:root[data-accent='amber']:not([data-neutral]) { --bg: #faf5ea; --surface: #ffffff; --surface-2: #fdf9f0; --line: #eadfc6; --line-strong: #d6c69f; --text: #231806; --sub: #78612f; --scrim: rgba(28, 18, 4, 0.46); --bg-tint: #fbebc7; }
+:root[data-theme='dark'][data-accent='amber']:not([data-neutral]) { --bg: #130d03; --surface: #1f1606; --surface-2: #2a1d08; --line: #43310e; --line-strong: #6a5019; --text: #f6e7c6; --sub: #c3a76a; --scrim: rgba(12, 8, 0, 0.68); --bg-tint: #2b1f09; }
+:root[data-accent='slate']:not([data-neutral]) { --bg: #f0f3f6; --surface: #ffffff; --surface-2: #f6f8fa; --line: #dbe1e8; --line-strong: #c0c9d4; --text: #10161d; --sub: #5a6878; --scrim: rgba(8, 12, 18, 0.46); --bg-tint: #e1e7ee; }
+:root[data-theme='dark'][data-accent='slate']:not([data-neutral]) { --bg: #0a0e13; --surface: #111820; --surface-2: #18212b; --line: #243040; --line-strong: #3a4a5f; --text: #dde6ef; --sub: #92a1b3; --scrim: rgba(2, 4, 8, 0.68); --bg-tint: #17202b; }
+
 :root[data-font='small'] { --fs: 13px; }
 :root[data-font='large'] { --fs: 16px; }
 :root[data-density='comfortable'] { --row-h: 52px; --pad: var(--s5); }

@@ -9,15 +9,15 @@
  * ctx = { link, meta, engine, refetch(), fullscreen() }
  */
 import { toast } from '../../ui/toast.js';
+import { createVideoPlayer } from './video-player.js';
 import { h } from '../../core/dom.js';
 import { prefs } from '../../core/local-prefs.js';
 import { icon } from '../../ui/icons.js';
 import { safeHref } from '../library/folder-style.js';
 import { bulk } from '../library/link-actions.js';
-import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, isShotPlaceholder, photoSource } from './preview-model.js';
+import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, SHOT_ERROR_RETRIES, canonicalShot, isShotPlaceholder, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
-import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
 import { contributeMeta } from '../../core/worker-client.js';   // v2.6.1
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
 import { sensitiveSection } from './sens-section.js';   // v2.6.3
@@ -47,8 +47,9 @@ function pageTab({ link, meta }) {
 function videoTab({ link, meta }) {
   const v = videoSource(link, meta);
   if (v.kind === 'file') {
-    const video = h('video', { class: 'pv-video', controls: true, playsinline: true, preload: 'metadata', src: v.src, 'aria-label': link.title || 'Video' });
-    return { el: h('div', { class: 'pv-tabbody' }, video), dispose: () => { video.pause(); video.removeAttribute('src'); video.load(); } };
+    // v2.6.12 (owner): our own minimal player (features/preview/video-player.js) instead of the browser's bar; it keeps a 16:9 box while loading. ! old: <video controls> (130 px tall until the video loaded)
+    const player = createVideoPlayer({ src: v.src, title: link.title || 'Video', openHref: safeHref(link.url) });
+    return { el: h('div', { class: 'pv-tabbody' }, player.el), dispose: player.dispose };
   }
   const { wrap, frame: f } = frame(v.src, `Video: ${link.title || link.host}`, { allow: 'fullscreen; picture-in-picture; encrypted-media' });
   return { el: h('div', { class: 'pv-tabbody' }, wrap), dispose: () => { f.src = 'about:blank'; } };
@@ -74,11 +75,13 @@ const probeImage = (src) => new Promise((resolve) => {
 
 function shotTab({ link, meta, engine }) {
   const body = h('div', { class: 'pv-tabbody pv-shotbody' });   // v2.6.9: fills the tab like the others
-  // v2.6.11 (owner): opening this tab never takes a screenshot by itself. A screenshot that was SAVED with the link shows at once (it costs nothing); otherwise a start card offers the two sources and
-  // the person clicks one. The free source (WordPress mShots) first answers with a small "Generating Preview" picture, so it is asked again a few times (SHOT_WAITS) until the real one is ready.
-  // thum.io: its free allowance without an account is small and SHARED by every Linkivo user, so it may be used up; then it says so and the free source takes over. A thum.io picture is saved with the
-  // link (linkMeta.shot) only AFTER it really loaded. ! old (v2.6.10): the tab started the free screenshot on open, showed the first answer (often the placeholder) and saved the thum.io address before it had loaded.
-  const keep = (src) => { try { if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot: src }).catch(() => {}); contributeMeta([{ url: link.url, shot: src }], { vault: !!link.lk }); } catch { /* optional */ } };
+  // v2.6.11 (owner): opening this tab never takes a screenshot by itself; a start card offers the two sources and the person clicks one.
+  // v2.6.12 (owner, the whole workflow re-checked):
+  //   1. A screenshot that is SAVED with the link shows at once. Before the start card is shown the ACCOUNT is asked too (engine.getLinkMetaFresh): this device's record may lack the shot the account has.
+  //   2. EVERY screenshot that really loaded is saved with the link (linkMeta.shot): the free one (mShots) as well as thum.io, so it is never asked for twice. ! old: only thum.io pictures were saved.
+  //   3. The free service needs time (it answers with a small "Generating Preview" picture first). The tab waits patiently (about 28 s, SHOT_WAITS) and retries a failed ask twice BEFORE it says anything failed.
+  //   4. When the free one did fail, the picture area itself says so and offers Try again and Try with thum.io.
+  const keep = (src) => { try { const shot = canonicalShot(src); link.__shot = shot; if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot }).catch(() => {}); contributeMeta([{ url: link.url, shot }], { vault: !!link.lk }); } catch { /* optional */ } };
   const spec = SHOT_SPEC;   // v2.6.10 (owner): one layout for every device (the PC ratio); the size is no longer taken from this screen
   const hint = h('p', { class: 'pv-hint' }), box = h('div', { class: 'pv-shotbox' });
   let dead = false, run = 0, timer = 0;   // run: a newer click cancels the older wait loop
@@ -93,22 +96,26 @@ function shotTab({ link, meta, engine }) {
   /** A skeleton the size of the screenshot while it is made (the owner wants a skeleton, not a spinner). */
   const waiting = (text) => { hint.textContent = text; box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotwait', role: 'status', 'aria-label': text }, h('div', { class: 'skel pv-shotskel' }))); };
   const failed = (text, ...actions) => { hint.textContent = ''; box.replaceChildren(h('div', { class: 'pv-imgwrap' }, note(text, ...actions))); };
-  const btn = (label, ic, fn) => h('button', { type: 'button', class: 'btn btn-sm', on: { click: fn } }, icon(ic, { size: 16 }), label);
+  const btn = (label, ic, fn, disabled = false) => { const b = h('button', { type: 'button', class: 'btn btn-sm', on: { click: fn } }, icon(ic, { size: 16 }), label); b.disabled = disabled; return b; };
+  const wait = (ms) => new Promise((res) => { timer = setTimeout(res, ms); });
 
   /** The free screenshot: ask, and while the answer is the placeholder wait and ask again with the SAME address (a new address would start over). */
   async function free(bust) {
     const my = ++run; clearTimeout(timer);
     const src = mshotUrl(link.url, spec) + (bust ? `&v=${Date.now()}` : '');
+    let errs = 0;
     for (let i = 0; i <= SHOT_WAITS.length; i++) {
-      waiting(i === 0 ? 'Taking the free screenshot...' : `The free service is still preparing it (try ${i + 1} of ${SHOT_WAITS.length + 1})...`);
+      waiting(i === 0 ? 'Taking the free screenshot. It can take up to 30 seconds...' : `The free service is still preparing it (try ${i + 1} of ${SHOT_WAITS.length + 1})...`);
       const r = await probeImage(src);
       if (dead || my !== run) return;
-      if (r.ok && !isShotPlaceholder(r.w, r.h, spec.width)) { show(src, 'Free screenshot by WordPress mShots (no limit).'); return; }
-      if (!r.ok) { failed('The free screenshot service did not answer. Check your connection and try again.', btn('Try again', 'refresh', () => free(false))); return; }
-      if (i < SHOT_WAITS.length) { await new Promise((res) => { timer = setTimeout(res, SHOT_WAITS[i]); }); if (dead || my !== run) return; }
+      if (r.ok && !isShotPlaceholder(r.w, r.h, spec.width)) { keep(src); show(src, 'Free screenshot by WordPress mShots (no limit). Saved with this link.'); return; }
+      if (!r.ok && ++errs > SHOT_ERROR_RETRIES) { failShot('The free screenshot service did not answer. Check your connection, then try again or use thum.io.'); return; }
+      if (i < SHOT_WAITS.length) { await wait(r.ok ? SHOT_WAITS[i] : 2500); if (dead || my !== run) return; }
     }
-    failed('The free service is still preparing this screenshot. Try again in a moment.', btn('Try again', 'refresh', () => free(false)));
+    failShot('The free service could not finish this screenshot in time. Try again, or use thum.io.');
   }
+  /** v2.6.12: the picture area names the problem and offers both ways on. */
+  function failShot(text) { failed(text, btn('Try again', 'refresh', () => free(true)), btn(canUseThum() ? 'Try with thum.io' : 'thum.io limit reached today', 'monitor', thum, !canUseThum())); }
   async function thum() {
     if (!canUseThum()) return;
     const my = ++run; clearTimeout(timer); countThum(); paintBtn();
@@ -116,7 +123,7 @@ function shotTab({ link, meta, engine }) {
     waiting('Taking the screenshot with thum.io...');
     const r = await probeImage(src);
     if (dead || my !== run) return;
-    if (r.ok) { keep(src); show(src, 'Screenshot by thum.io.'); return; }
+    if (r.ok) { keep(src); show(src, 'Screenshot by thum.io. Saved with this link.'); return; }
     // thum.io answers an error picture (or nothing) when its free allowance, which every Linkivo user shares, is used up: say so and use the free source instead
     await free(false);
     if (!dead && box.querySelector('img.pv-img')) hint.textContent = 'thum.io did not answer (its free allowance is shared by everyone who uses Linkivo and may be used up for this month). This is the free screenshot instead.';
@@ -125,12 +132,27 @@ function shotTab({ link, meta, engine }) {
   const startCard = () => {
     hint.textContent = '';
     box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotstart' }, h('div', { class: 'pv-shotstart-in' }, icon('monitor', { size: 28 }), h('strong', { text: 'Take a screenshot of this page' }),
-      h('span', { class: 'help', text: 'A screenshot is made only when you ask, so opening this tab costs nothing.' }),
+      h('span', { class: 'help', text: 'A screenshot is made only when you ask, so opening this tab costs nothing. It is saved with the link.' }),
       h('button', { type: 'button', class: 'btn btn-primary', on: { click: () => free(false) } }, icon('monitor', { size: 18 }), 'Take a free screenshot'))));
   };
+  /** A saved address shows at once. A saved mShots address that has gone back to the placeholder is made again (free) instead of showing the small "Generating Preview" picture. */
+  async function showSaved(src) {
+    if (!/mshots/i.test(src)) { show(src, 'Saved screenshot.'); return; }
+    waiting('Opening the saved screenshot...');
+    const my = ++run, r = await probeImage(src);
+    if (dead || my !== run) return;
+    if (r.ok && !isShotPlaceholder(r.w, r.h, spec.width)) show(src, 'Saved screenshot.'); else free(false);
+  }
   body.replaceChildren(hint, box, h('div', { class: 'pv-shot-actions' }, thumBtn, h('button', { type: 'button', class: 'btn btn-sm pv-reshoot', on: { click: () => free(true) } }, icon('refresh', { size: 16 }), h('span', { text: 'New free one' }))));
   paintBtn();
-  if (meta && typeof meta.shot === 'string' && /^https:\/\//.test(meta.shot)) show(meta.shot, 'Saved screenshot.'); else startCard();
+  const saved = (m) => (m && typeof m.shot === 'string' && /^https:\/\//.test(m.shot) ? m.shot : '');
+  if (saved(meta)) showSaved(saved(meta));
+  else {
+    // this device's record may lack what the account has: ask the account too (at most 3.5 s), then decide between the saved picture and the start card
+    waiting('Looking for a saved screenshot...');
+    const fresh = engine && engine.getLinkMetaFresh && link.id ? Promise.race([engine.getLinkMetaFresh(link.id), new Promise((res) => setTimeout(() => res(null), 3500))]).catch(() => null) : Promise.resolve(null);
+    fresh.then((m) => { if (dead) return; const src = saved(m) || link.__shot || ''; if (src) showSaved(src); else startCard(); });
+  }
   return { el: body, dispose: () => { dead = true; clearTimeout(timer); } };
 }
 
@@ -154,10 +176,9 @@ function actionBtn(ic, label, fn, { disabled = false } = {}) {
   });
   return b;
 }
-/** v2.6.8 (owner): Microlink for THIS link only, on a button press, with the estimated allowance (25 a day on this device). */
+/** v2.6.8 (owner): Microlink for THIS link only, on a button press. v2.6.12 (owner): no counter and the button is never disabled by one; a failed lookup shows one clear note (core/microlink.js failureNote). */
 function microBtn(ctx) {
-  const q = mlQuota();
-  return h('span', { class: 'pv-ml' }, actionBtn('zap', `Extract with Microlink (${q.left}/${q.limit})`, () => ctx.refetch({ microlink: true }), { disabled: q.left <= 0 }), h('span', { class: 'help', text: 'An estimate, counted on this device. It runs only when you press the button.' }));
+  return h('span', { class: 'pv-ml' }, actionBtn('zap', 'Extract with Microlink', () => ctx.refetch({ microlink: true })), h('span', { class: 'help', text: 'Asks Microlink for this link only, when you press the button.' }));
 }
 function detailsTab(ctx) {
   const body = h('div', { class: 'pv-tabbody pv-details' });
@@ -170,7 +191,6 @@ function detailsTab(ctx) {
       h('dl', { class: 'kv pv-kv' }, rows.flatMap((r) => [h('dt', { text: r.label }), h('dd', { class: r.mono ? 'is-mono' : null }, r.link && r.link !== '#' ? h('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer', text: r.value }) : r.value)])),
       ...(isAdminView() ? [   // v2.5.3 (owner): how the details were found (services, timings, Microlink quota) is a testing tool: admins only
       h('h3', { class: 'pv-h3', text: 'How these details were found' }),
-      h('p', { class: 'pv-hint', text: `Microlink: ${mlQuota().left} of ${mlQuota().limit} lookups left today. It runs only when you press its button.` }),   // v2.6.9: no more "switched off" (the switch was removed in v2.6.8)
       log.length ? h('ul', { class: 'pv-log' }, log.map((x) => h('li', { class: x.ok ? 'is-ok' : 'is-bad' }, icon(x.ok ? 'check-circle' : 'x-circle', { size: 16 }), h('span', { class: 'pv-log-e', text: x.engine }), h('span', { class: 'pv-log-m', text: x.ok ? `${x.ms} ms` : (x.error || 'failed') })))) : h('p', { class: 'muted', text: meta && meta.checkedAt ? 'No log was kept for this link.' : 'The details have not been fetched yet.' })
       ] : []),
       // v2.6.9 (owner: the Details buttons were broken): row 1 = Fetch details + Edit link, row 2 = the Microlink button with its note under it. Nothing floats to the far right any more.

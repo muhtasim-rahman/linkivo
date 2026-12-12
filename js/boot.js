@@ -19,9 +19,11 @@ import { mountShell } from './features/shell/shell.js';
 import { endSplash } from './features/splash/splash.js';
 import { initTaskChip } from './ui/task-chip.js';
 import { prefs } from './core/local-prefs.js';
+import { listAccounts } from './core/known-accounts.js';
 import { loadProfile, cachedProfile, applyProfileLook } from './core/profile-data.js';
 import { ensureUnlocked, startLockWatch, installSensitiveGate } from './features/lock/lock-controller.js';   // v2.5.0 app lock
 import { setRefreshHandler, refreshApp } from './core/refresh.js';
+import { reloadLockSettings } from './core/lock.js';   // v2.6.12
 import { initPullRefresh } from './ui/pull-refresh.js';
 import { installGlobalDrop } from './ui/global-drop.js';   // v2.6.9: ONE full-page file drop for the whole app
 import { sleep } from './core/utils.js';
@@ -34,22 +36,41 @@ import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
 import { subscribeVault, closeStaleVaultSession } from './core/vault.js';   // v2.5.5
 
 /**
- * v2.4.2: safety net for the start screen. If the app is still not on screen after 15 s (a service that never answers, a blocked file), a small card with a
- * Reload button appears over the splash instead of leaving the person looking at it for ever.
+ * v2.4.2: safety net for the start screen. If the app is still not on screen after 15 s (a service that never answers, a blocked file), a small card appears over the splash instead of leaving the person looking at it for ever.
+ * v2.6.12 (owner, three fixes):
+ *   1. the card has a third button, "Use offline": start the app now with what is on this device instead of waiting for the network (see boot() / offlineSession);
+ *   2. the card never stays behind: it disappears by itself when the app has started (even late) and when the connection comes back (then the start is tried again once); a small close icon in its corner is the manual way;
+ *   3. it is a plain DOM card on purpose (it must work when nothing else loaded).
  */
+const offlineWish = (() => { let go = null; const promise = new Promise((res) => { go = res; }); return { promise, go: () => go && go() }; })();
 function startWatchdog() {
+  let card = null;
+  const dismiss = () => { clearInterval(poll); window.removeEventListener('online', onOnline); if (card) { card.remove(); card = null; } };
+  const onOnline = () => { const was = !!card; dismiss(); if (was && document.documentElement.dataset.boot !== 'ok') location.reload(); };   // the connection is back: the card goes and the start is tried once more
+  const poll = setInterval(() => { if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) dismiss(); }, 400);
   const t = setTimeout(() => {
-    if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) return;   // v2.5.0: waiting at the lock screen is not a slow start
+    if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) return dismiss();   // v2.5.0: waiting at the lock screen is not a slow start
     log.error('boot', 'start took more than 15 seconds');
-    const card = document.createElement('div');
+    card = document.createElement('div');
     card.setAttribute('role', 'alert');
-    card.style.cssText = 'position:fixed;inset:auto 16px 24px;z-index:99999;max-width:420px;margin:0 auto;padding:14px 16px;border-radius:16px;background:#fff;color:#111;box-shadow:0 8px 30px rgba(0,0,0,.25);font:500 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;justify-content:space-between';
-    const msg = document.createElement('span'); msg.textContent = 'Linkivo is taking longer than usual to start.';
-    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Reload'; btn.style.cssText = 'min-height:44px;padding:0 16px;border-radius:12px;border:0;background:#2563eb;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer';
-    btn.addEventListener('click', () => location.reload());
-    card.append(msg, btn); document.body.appendChild(card);
+    card.style.cssText = 'position:fixed;inset:auto 16px 24px;z-index:99999;max-width:440px;margin:0 auto;padding:14px 44px 14px 16px;border-radius:16px;background:#fff;color:#111;box-shadow:0 8px 30px rgba(0,0,0,.25);font:500 14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;gap:10px';
+    const msg = document.createElement('span'); msg.textContent = navigator.onLine === false ? 'You seem to be offline, so Linkivo cannot finish starting.' : 'Linkivo is taking longer than usual to start.';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+    const mk = (label, primary, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = `min-height:44px;padding:0 16px;border-radius:12px;border:${primary ? '0' : '1px solid #c9d1de'};background:${primary ? '#2563eb' : '#fff'};color:${primary ? '#fff' : '#111'};font:600 14px system-ui,sans-serif;cursor:pointer`; b.addEventListener('click', fn); return b; };
+    const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Close this message'); x.textContent = '\u00d7'; x.style.cssText = 'position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;background:none;color:#555;font:400 26px/1 system-ui,sans-serif;cursor:pointer';
+    x.addEventListener('click', dismiss);
+    row.append(mk('Reload', true, () => location.reload()), mk('Use offline', false, () => { dismiss(); offlineWish.go(); }));
+    card.append(msg, row, x); document.body.appendChild(card);
+    window.addEventListener('online', onOnline);
   }, 15000);
-  return () => clearTimeout(t);
+  return () => { clearTimeout(t); };   // the card (if shown) stays until the app has started, the connection returns or it is closed
+}
+
+/** v2.6.12: what "Use offline" starts when the sign-in service never answered: this device's last account (its copy of the data is on the device) or, with none, the login page in its offline state. A guest never waits for the service. */
+function offlineSession() {
+  const last = listAccounts(prefs)[0];
+  if (last) setSession({ mode: 'account', user: { uid: last.uid, email: last.email, name: last.name || last.email.split('@')[0], emailVerified: true, providers: last.providers || [], googleEmail: '', photo: last.photo || '' }, status: 'active', ready: true, offline: true });
+  else setSession({ mode: 'none', user: null, ready: true, error: 'offline' });
 }
 
 /** v2.6.10 (owner): the Preview in its own small window (?popup=1) starts light: no update prompt, no drop overlay, no welcome / guest offers, no backup reminder, no clipboard suggestion, no share prompt. */
@@ -58,7 +79,7 @@ const POPUP = typeof location !== 'undefined' && /(^|[?&])popup=1(&|$)/.test(loc
 export async function boot() {
   const stopWatchdog = startWatchdog();
   if (!POPUP) initUpdates({ isBusy: () => !!(getQueue() && getQueue().isBusy()), onAvailable: (v) => import('./features/shell/update-prompt.js').then((m) => m.showUpdatePrompt(v)) });
-  await initAuth();
+  await Promise.race([initAuth(), offlineWish.promise.then(offlineSession)]);   // v2.6.12: "Use offline" on the slow-start card does not wait for the sign-in service any more
 
   let router = null, shell = null, checkedUid = null, destroyChip = null, lastKey = '';
   const keyOf = (s) => `${s.mode}:${s.user ? s.user.uid : ''}:${s.status}`;
@@ -113,14 +134,17 @@ export async function boot() {
   // Pull down at the top of a page that can change (library, folder, history, profile: route flag `refresh`) = in-app refresh of that page's
   // data. No setting, no app reload, no splash, no update check (updates have their own checks). Pages without the flag ignore the gesture.
   if (!POPUP) installGlobalDrop({ router });   // v2.6.9 (owner): drag files over any page = one overlay; supported files open the Import page (Files tab)
-  initPullRefresh({ scroller: container, enabled: () => getSession().mode !== 'none' && router.canRefresh(),
+  initPullRefresh({ scroller: container, enabled: () => router.canRefresh() && (getSession().mode !== 'none' || router.current()?.route?.guard === 'open'),   // v2.6.12 (owner): the open pages (Docs, Terms, Privacy, 404) pull-refresh without a login too
     onRefresh: () => refreshApp(), reloadEnabled: () => prefs.get('ui.pullReload', true) !== false });   // v2.5.7: the reload stage has a setting (v2.6.9: no more hold)
   // v2.5.3 (owner): ONE refresh for the gesture, the header icon and the menus: sync the account, then rebuild the page from the current data (like a reload of that page)
   setRefreshHandler(async () => {
     forgetThumbs();   // v2.5.7 (owner): a refresh makes every row ask for its saved picture and page data again (a picture that did not load, or an old one, comes back right)
-    await Promise.all([(async () => { const e = getEngine(); if (e && e.syncNow) await e.syncNow().catch(() => {}); })(), (async () => { try { await getSettingsSync()?.pull(); } catch { /* ignore */ } })(), sleep(450)]);   // v2.5.7: a refresh also reads the account's settings
+    await Promise.all([(async () => { const e = getEngine(); if (e && e.syncNow) await e.syncNow().catch(() => {}); })(), (async () => { try { const e = getEngine(); if (e && e.adapter) await reloadLockSettings(e.adapter); } catch { /* ignore */ } })(), /* v2.6.12: the auto-lock time and the vault choices, saved with the account, are read again */ (async () => { try { await getSettingsSync()?.pull(); } catch { /* ignore */ } })(), sleep(450)]);   // v2.5.7: a refresh also reads the account's settings
     if (router.canRefresh()) await router.refreshCurrent();
   });
+
+  // v2.6.12 (owner: "some settings do not sync"): when the tab or the installed app comes back to the front, the account's lock settings (auto-lock time, vault code symbol) are read again, so a change made on another device is used here
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { const e = getEngine(); if (e && e.adapter) reloadLockSettings(e.adapter).catch(() => {}); } });
 
   let stopClip = null, stopRemind = null;
   // v2.5.5 (owner): the vault has no timer setting; say once when the 15 minute rule (app lock off) closed it, and end a server session that a reload left open

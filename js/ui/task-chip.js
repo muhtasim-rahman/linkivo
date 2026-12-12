@@ -95,13 +95,19 @@ export function initTaskChip({ queue, onOpen = () => {} }) {
       // the chip is a wrapper (a button inside a button is not allowed): the main button opens the details, the small close button hides the chip
       const main = h('button', { type: 'button', class: 'chip-main', on: { click: () => { if (dragged) return; if (current) onOpen(current); } } }, h('span', { class: 'ring' }), h('span', { class: 'chip-label' }));
       const close = h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Hide this progress', 'data-tip': 'Hide (the job keeps running)', on: { click: (e) => { e.stopPropagation(); hiddenFor = ids; chip?.remove(); chip = null; } } }, icon('close', { size: 14 }));
-      chip = h('div', { class: 'task-chip', role: 'group' }, main, close); document.body.appendChild(chip); attachDrag(chip, main); place();
+      // v2.6.12 (owner): the middle of the ring is a pause / resume button for THIS job. It is a sibling of .chip-main (a button inside a button is not allowed) laid over the ring's centre.
+      const ctl = h('button', { type: 'button', class: 'chip-ctl', on: { click: (e) => { e.stopPropagation(); if (!current) return; if (current.status === 'paused') queue.resume(current.id); else queue.pause(current.id); } } });
+      chip = h('div', { class: 'task-chip', role: 'group' }, main, ctl, close); document.body.appendChild(chip); attachDrag(chip, main); place();
     }
     const ring = chip.querySelector('.ring');
     ring.classList.toggle('is-spin', !current.total || (current.status === 'running' && pct >= 100));
     ring.style.setProperty('--p', String(pct));
     chip.querySelector('.chip-label').textContent = label;
     chip.querySelector('.chip-main').setAttribute('aria-label', `${label}. Open details`);
+    // the centre button: pause while it runs or waits, resume while it is paused; changed in place only when the state changed (RULES.md section 11)
+    const ctl = chip.querySelector('.chip-ctl'), state = current.status === 'paused' ? 'paused' : 'running';
+    if (ctl.dataset.state !== state) { ctl.dataset.state = state; ctl.replaceChildren(icon(state === 'paused' ? 'play' : 'pause', { size: 12 })); const t = state === 'paused' ? 'Resume' : 'Pause'; ctl.setAttribute('aria-label', t); ctl.setAttribute('data-tip', t); }
+    ctl.disabled = !!current.stopping;
   }
   const off = queue.subscribe(render);
   const off2 = queue.onRemoved(render);

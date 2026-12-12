@@ -315,6 +315,10 @@ export class Engine {
   }
   /** v2.3.0: the extra page data of ONE link (Preview reads it). Local cache first; the cloud engine also asks the database when this device never saw it. */
   async getLinkMeta(id) { try { return (await this.db.get('linkMeta', id)) || null; } catch { return null; } }
+  /** v2.6.12: every saved page-data record of the given link ids (for the backup): this device's copy. CloudEngine adds what only the account holds. */
+  async exportLinkMeta(ids) { const want = new Set(ids); try { return (await this.db.getAll('linkMeta')).filter((m) => m && want.has(m.id)).map(({ checkedAt: _c, ...rest }) => rest); } catch { return []; } }
+  /** v2.6.12: the page data of a link, with whatever the account has and this device lacks filled in (CloudEngine overrides it; here, on this device only, it is the same as getLinkMeta). */
+  async getLinkMetaFresh(id) { return this.getLinkMeta(id); }
   /** v2.4.2: this device's saved extra data only. Never asks the account (CloudEngine overrides getLinkMeta to do that); the Profile slider uses it so it makes no network call. */
   async peekLinkMeta(id) { try { return (await this.db.get('linkMeta', id)) || null; } catch { return null; } }
   /** v2.3.0: merge fields into a link's extra data. saveLinkMeta writes the whole record, so this reads, merges, then writes. */

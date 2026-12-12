@@ -16,7 +16,7 @@ export const FIELDS = [
   { id: 'added', label: 'Added', get: (i) => i.added },
   { id: 'points', label: 'Points', get: (i) => i.points },
   { id: 'favourite', label: 'Favourite', get: (i) => (i.fv ? 'yes' : '') },
-  { id: 'readLater', label: 'Read later', get: (i) => (i.rl ? 'yes' : '') }
+  { id: 'readLater', label: 'Saved for later', get: (i) => (i.rl ? 'yes' : '') }
 ];
 export const fieldOptions = (defaults = ['title', 'url']) => ({ id: 'fields', type: 'multi', label: 'Fields', choices: FIELDS.map((f) => ({ value: f.id, label: f.label })), default: defaults });
 

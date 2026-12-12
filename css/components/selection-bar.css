@@ -1,0 +1,8 @@
+/* v2.6.12 (owner): the app's own bar for selected text (ui/selection-bar.js). Small, quiet, above the page, never over the toast layer. */
+.selbar { position: fixed; z-index: calc(var(--z-toast) - 1); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--r-md, 12px); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.22)); opacity: 0; transform: translateY(4px) scale(0.98); transition: opacity var(--t-std, 160ms) var(--ease, ease), transform var(--t-std, 160ms) var(--ease, ease); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.selbar.is-on { opacity: 1; transform: none; }
+.selbar-b { display: inline-flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--text); font: 600 13px / 1 var(--font-ui, inherit); cursor: pointer; justify-content: center; transition: background-color var(--t-std, 160ms) var(--ease, ease); }
+@media (hover: hover) { .selbar-b:hover { background: var(--hover, color-mix(in srgb, var(--text) 8%, transparent)); } }
+.selbar-b:active { background: var(--press, color-mix(in srgb, var(--text) 14%, transparent)); }
+.selbar-b + .selbar-b { border-left: 1px solid transparent; }
+@media (prefers-reduced-motion: reduce) { .selbar { transition: opacity 1ms; transform: none; } }

@@ -8,18 +8,16 @@
  * API: applyAppearance() -> void   resolvedTheme() -> 'light'|'dark'   ACCENTS   KEYS
  */
 import { prefs } from './local-prefs.js';
+import { barColor } from './accent-surfaces.js';   // v2.6.12: a minimal accent-based theme for EVERY accent (bar colours live there)
 
 // v2.1.3: the keys blockMenu (ui.blockContextMenu) and pullRefresh (ui.pullRefresh) are gone: both behaviors are fixed now, no setting.
 export const KEYS = Object.freeze({ theme: 'ui.theme', accent: 'ui.accent', accentTheme: 'ui.accentTheme', fontSize: 'ui.fontSize', density: 'ui.density', motion: 'ui.reduceMotion', splash: 'ui.splash', transitions: 'ui.pageTransitions' });
 export const ACCENTS = Object.freeze({ blue: '#3b82f6', emerald: '#10b981', violet: '#8b5cf6', rose: '#f43f5e', amber: '#f59e0b', slate: '#64748b' });
-const BAR = { light: '#eef2f8', dark: '#060d1a' };
-// v2.6.3 (owner): every accent except the primary one (blue) sits on neutral surfaces (css/core/tokens.css), so the browser bar color follows. Keep this
-// pair equal to --bg of the neutral tone there. (To make the primary accent neutral too, change PRIMARY_ACCENT to '' here and drop :not([data-accent='blue']) in tokens.css.)
-const PRIMARY_ACCENT = 'blue';
-const BAR_NEUTRAL = { light: '#f5f5f6', dark: '#09090b' };
-// v2.6.4 (owner): the neutral surfaces apply to every accent except the primary one, and ALSO to the primary one when the checkbox "Use accent-based theme" (ui.accentTheme) is OFF, and since v2.6.5 it is OFF until the person turns it on (default off, also on the very first paint).
-export const isNeutral = () => prefs.get(KEYS.accent, 'blue') !== PRIMARY_ACCENT || prefs.get(KEYS.accentTheme, false) !== true;
-const barFor = (theme) => (isNeutral() ? BAR_NEUTRAL : BAR)[theme];
+// v2.6.12 (owner): EVERY accent has its own minimal accent-based theme now (css/core/tokens.css `:root[data-accent=...]:not([data-neutral])`). The default is still the neutral black-gray look; the checkbox
+// Settings > Appearance > Accent color > "Use accent-based theme" (ui.accentTheme) tints the surfaces with the chosen accent, whichever accent it is.
+// ! old (v2.6.4 to v2.6.11): only the primary accent (blue) had a tinted look (PRIMARY_ACCENT, BAR, BAR_NEUTRAL); every other accent was always neutral.
+export const isNeutral = () => prefs.get(KEYS.accentTheme, false) !== true;
+const barFor = (theme) => barColor(prefs.get(KEYS.accent, 'blue'), theme, !isNeutral());
 const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 
 export function resolvedTheme() {

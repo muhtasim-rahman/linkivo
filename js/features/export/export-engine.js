@@ -3,7 +3,7 @@
  * Purpose: turns a scope ("whole library", selected folders, selected links, Favourites) into export items from the engine's in-memory
  *          index (so it works offline and for guests), then builds the chosen format. The Recycle Bin is never exported; vault data is
  *          not part of v2.2.0 (the vault arrives in v2.5.0).
- * Scope: { type: 'all' | 'folders' | 'links' | 'favourites', fids?: string[], lids?: string[] }
+ * Scope: { type: 'all' | 'folders' | 'links' | 'favourites' | 'saved', fids?: string[], lids?: string[] }
  * v2.6.9 (owner: an EXACT preview with "..." limits): previewText() takes the links the way the export will (filtered, sorted), makes the real text of the first few, cuts it at a line and
  *          character limit and ends it with "..." when something is cut; the note says how much of the file the preview is. previewFrameSize() gives the sheet size of the page formats.
  * API: previewHtml({ engine, scope, formatId, options }) -> Promise<string|null>  (v2.2.1: the designed page formats show a live miniature)
@@ -28,6 +28,7 @@ export function collect(engine, scope = { type: 'all' }) {
   if (scope.type === 'folders') { const set = new Set(scope.fids || []); links = links.filter((l) => set.has(l.fid)); label = set.size === 1 ? slug(engine.getFolder([...set][0])?.name) || 'folder' : 'folders'; }
   else if (scope.type === 'links') { const set = new Set(scope.lids || []); links = links.filter((l) => set.has(l.id)); label = 'selected'; }
   else if (scope.type === 'favourites') { links = links.filter((l) => l.fv); label = 'favourites'; }
+  else if (scope.type === 'saved') { links = links.filter((l) => l.rl); label = 'saved for later'; }   // v2.6.12
   links = [...links].sort((a, b) => (order.get(a.fid) ?? 1e9) - (order.get(b.fid) ?? 1e9) || a.ts - b.ts);
   const used = new Set(links.map((l) => l.fid));
   const outFolders = scope.type === 'all' ? folders : folders.filter((f) => used.has(f.id) || (scope.type === 'folders' && (scope.fids || []).includes(f.id)));
@@ -36,10 +37,20 @@ export function collect(engine, scope = { type: 'all' }) {
   return { folders: outFolders, links, items, label };
 }
 
-export async function runExport({ engine, scope, formatId, options = {}, app = '', now = Date.now() }) {
+/** v2.6.12: everything a backup needs besides folders and links: the page data of the exported links, their History entries and the synced preferences. Each part may fail alone (then it is left out, never the whole backup). */
+export async function collectExtras({ engine, links, history = null, settings = null }) {
+  const ids = links.map((l) => l.id), set = new Set(ids), out = { linkMeta: [], history: [], settings: {} };
+  try { out.linkMeta = engine.exportLinkMeta ? await engine.exportLinkMeta(ids) : []; } catch { /* left out */ }
+  try { const list = history && history.list ? history.list() : []; out.history = list.filter((e) => e && (!e.lid || set.has(e.lid) || !engine.getLink(e.lid))).map(({ lid, url, title, host, fid, src, ts }) => ({ lid, url, title, host, fid, src, ts })); } catch { /* left out */ }
+  try { out.settings = settings && typeof settings === 'function' ? settings() : (settings || {}); } catch { /* left out */ }
+  return out;
+}
+
+export async function runExport({ engine, scope, formatId, options = {}, app = '', now = Date.now(), history = null, settings = null }) {
   const { folders, links, items, label } = collect(engine, scope);
   if (formatId === NATIVE_ID) {
-    const backup = buildBackup({ folders, links, source: engine.kind === 'guest' ? 'guest' : 'account', app, now });
+  const extras = await collectExtras({ engine, links, history, settings });
+    const backup = buildBackup({ folders, links, source: engine.kind === 'guest' ? 'guest' : 'account', app, now, ...extras });
     // v2.5.3: with a passphrase the whole backup text is encrypted in the browser (backup-crypto.js); the file then ends in .linkivo.enc.json
     if (options.passphrase) {
       const blob = new Blob([JSON.stringify(await encryptBackup(JSON.stringify(backup), options.passphrase, { now }))], { type: 'application/json' });
@@ -58,7 +69,7 @@ export async function runExport({ engine, scope, formatId, options = {}, app = '
 
 export async function previewExport({ engine, scope, formatId, options = {} }) {
   const { items, folders, links } = collect(engine, scope);
-  if (formatId === NATIVE_ID) return `Linkivo backup\n${folders.length} folders, ${links.length} links\nFolders, points, flags and tags are kept. Import it again from the Import page.`;
+  if (formatId === NATIVE_ID) return `Linkivo backup\n${folders.length} folders, ${links.length} links\nFolders, links, points, flags, tags, page data (pictures, screenshots, videos, descriptions), History and settings are kept. Import it again from the Import page.`;
   const fmt = getFormat(formatId);
   return fmt ? fmt.preview(items, options, { label: collect(engine, scope).label }) : '';
 }

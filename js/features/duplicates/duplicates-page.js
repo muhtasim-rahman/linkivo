@@ -10,6 +10,8 @@
  *          the per-card button is neutral (only the confirmation is red); (3) Sort (most copies, newest, oldest, title, site) and Keep (best copy = default, first saved, last saved, the copy in a
  *          folder) for ALL groups; a click on a copy still overrides one group; (4) results never pop: new cards fade in, removed ones fade out and the rest glide (ui/motion.js, ui/keyed.js);
  *          (5) removing: the cards of every chosen group fade out TOGETHER first, then the copies are deleted in the background in batches of 50 with a running count under the title.
+ * v2.6.12 (owner: "when one thing changes, update only that thing, with a short transition"): a group card that changes (another copy kept, one copy gone, a mark added) is PATCHED in place: its picture, title and
+ *          copy rows stay, only the radio, the Keep / Remove tag, the count and the button text change, each with a short fade (ui/live.js). The folder chips and the summary line follow the same rule.
  * Page module: mount(container, ctx) / refresh()
  */
 import { h } from '../../core/dom.js';
@@ -19,10 +21,10 @@ import { emptyState } from '../../ui/empty-state.js';
 import { confirmDialog } from '../../ui/confirm.js';
 import { openMenu } from '../../ui/popover.js';
 import { skeletonRows } from '../../ui/skeleton.js';
-import { softIn, flip, fadeRemove } from '../../ui/motion.js';
+import { softIn, fadeRemove } from '../../ui/motion.js';
+import { liveList, fadeText, fadeSwap, toggleClass } from '../../ui/live.js';   // v2.6.12: ONE in-place update rule (RULES.md section 11)
 import { createSelect } from '../../ui/select.js';   // v2.6.10: Sort and Keep
 import { chunk } from '../../engine/chunker.js';   // v2.6.10: the background delete runs in batches
-import { reconcileList } from '../../ui/keyed.js';
 import { watchSticky } from '../../ui/sticky-fade.js';
 import { createThumb } from '../../ui/thumb.js';
 import { loadCss } from '../../core/css-loader.js';
@@ -92,10 +94,23 @@ export async function mount(container, ctx = {}) {
   // ---- scope chips
   const folders = () => engine.listFolders().filter((f) => (f.lc || 0) > 0 && (!f.lk || getVault().open));
   function paintChips() {
-    const all = st.fids === null, fs = folders();
-    chips.replaceChildren(
-      h('button', { type: 'button', class: ['chip', all && 'is-on'], 'aria-pressed': String(all), on: { click: () => { st.fids = null; scan(); } } }, 'All folders'),
-      ...fs.map((f) => { const on = !all && st.fids.has(f.id); return h('button', { type: 'button', class: ['chip', 'dup-chip', on && 'is-on'], 'aria-pressed': String(on), style: { '--dc': colorOf(f) }, on: { click: () => toggleFolder(f.id) } }, h('i', { class: 'dup-dot', 'aria-hidden': 'true' }), f.name, h('span', { class: 'chip-n', text: String(f.lc || 0) })); }));
+    // v2.6.12 (owner): the chips are kept and patched (a count or a selection changes in place), never thrown away on every scan. ! old: chips.replaceChildren(...) on every paint
+    const all = st.fids === null, items = [{ id: '__all', name: 'All folders', lc: 0 }, ...folders()];
+    liveList(chips, items, {
+      key: (f) => f.id, sig: (f) => `${f.name}|${f.lc || 0}|${f.id === '__all' ? all : (!all && st.fids.has(f.id))}|${f.color || ''}`,
+      build: (f) => {
+        if (f.id === '__all') return h('button', { type: 'button', class: ['chip', all && 'is-on'], 'aria-pressed': String(all), on: { click: () => { st.fids = null; scan(); } } }, h('span', { class: 'chip-t', text: 'All folders' }));
+        const on = !all && st.fids.has(f.id);
+        return h('button', { type: 'button', class: ['chip', 'dup-chip', on && 'is-on'], 'aria-pressed': String(on), style: { '--dc': colorOf(f) }, on: { click: () => toggleFolder(f.id) } }, h('i', { class: 'dup-dot', 'aria-hidden': 'true' }), h('span', { class: 'chip-t', text: f.name }), h('span', { class: 'chip-n', text: String(f.lc || 0) }));
+      },
+      patch: (node, f) => {
+        const on = f.id === '__all' ? all : (!all && st.fids.has(f.id));
+        toggleClass(node, 'is-on', on); node.setAttribute('aria-pressed', String(on));
+        if (f.id !== '__all') { node.style.setProperty('--dc', colorOf(f)); fadeText(node.querySelector('.chip-t'), f.name); fadeText(node.querySelector('.chip-n'), String(f.lc || 0)); }
+        return true;
+      },
+      enter: st.painted
+    });
   }
   function toggleFolder(id) {
     const next = new Set(st.fids || []); if (next.has(id)) next.delete(id); else next.add(id);
@@ -125,15 +140,28 @@ export async function mount(container, ctx = {}) {
     softIn(list, { from: 0, ms: 260 });
   }
 
+  /** v2.6.12: the summary line (groups, extra copies, the Remove button) is built once and its numbers change in place. */
+  let sumBtn = null, sumT = null, sumN = null;
+  function paintSummary(s, sorted) {
+    if (!s.groups) { sum.replaceChildren(); sumBtn = null; return; }
+    if (!sumBtn || !sum.contains(sumBtn)) {
+      sumT = h('strong', { text: plural(s.groups, 'group') }); sumN = h('span', { class: 'dup-sum-n', text: `  \u00b7  ${plural(s.extra, 'extra copy', 'extra copies')}` });
+      sumBtn = h('button', { type: 'button', class: 'btn btn-primary btn-sm' }, icon('trash', { size: 16 }), h('span', { class: 'dup-sum-b', text: `Remove ${s.extra} extra` }));
+      sumBtn.addEventListener('click', () => cleanUp(st.sumSorted || []));
+      sum.replaceChildren(h('span', { class: 'dup-sum-t' }, sumT, sumN), sumBtn);
+    }
+    st.sumSorted = sorted;
+    fadeText(sumT, plural(s.groups, 'group')); fadeText(sumN, `  \u00b7  ${plural(s.extra, 'extra copy', 'extra copies')}`); fadeText(sumBtn.querySelector('.dup-sum-b'), `Remove ${s.extra} extra`);
+    sumBtn.disabled = !!st.busy;
+  }
+
   function paint() {
     if (fpick.classList.contains('is-open')) paintFolderRow();   // v2.6.11: the folder chips follow the groups (counts, folders that no longer hold a duplicate)
     if (disposed) return;
     paintChips();
     const sorted = sortGroups(st.groups, st.sort), s = summarize(sorted, keepOf);
     paintSub(s);
-    sum.replaceChildren(...(s.groups ? [
-      h('span', { class: 'dup-sum-t' }, h('strong', { text: plural(s.groups, 'group') }), `  \u00b7  ${plural(s.extra, 'extra copy', 'extra copies')}`),
-      h('button', { type: 'button', class: 'btn btn-primary btn-sm', disabled: st.busy ? '' : null, on: { click: () => cleanUp(sorted) } }, icon('trash', { size: 16 }), `Remove ${s.extra} extra`)] : []));
+    paintSummary(s, sorted);
     sum.hidden = !s.groups; tools.hidden = !s.groups; if (!s.groups) showFolderRow(false);
     if (!sorted.length) {
       // v2.6.10: the cards that are still on the page fade out first, then "No duplicates" eases in (it used to replace them at once)
@@ -142,9 +170,8 @@ export async function mount(container, ctx = {}) {
       else if (!emptying) showEmpty();
     } else {
       if (!list.classList.contains('is-keyed')) { list.replaceChildren(); list.classList.add('is-keyed'); }
-      // v2.6.10: a sort, a scan or a removal glides (flip), new cards fade in, removed ones fade out together
-      flip(list, () => reconcileList(list, sorted, { key: (g) => g.key, sig: (g) => `${keepOf(g)}|${g.links.map((l) => `${l.id}:${l.fid}:${l.fv ? 1 : 0}${l.pn ? 1 : 0}${l.rl ? 1 : 0}:${l.pt ?? 100}`).join(',')}`, build: card,
-        enter: st.painted ? (n) => softIn(n, { from: 0, ms: 240 }) : null, leave: (nodes) => { fadeRemove(nodes); } }));
+      // v2.6.10: a sort, a scan or a removal glides, new cards fade in, removed ones fade out together. v2.6.12: a card whose group changed is patched IN PLACE (patchCard), never rebuilt.
+      liveList(list, sorted, { key: (g) => g.key, sig: (g) => `${keepOf(g)}|${g.links.map((l) => `${l.id}:${l.fid}:${l.fv ? 1 : 0}${l.pn ? 1 : 0}${l.rl ? 1 : 0}:${l.pt ?? 100}`).join(',')}`, build: card, patch: patchCard, enter: st.painted });
     }
     const n = ignoredCount();
     foot.replaceChildren(...(n ? [`${plural(n, 'group')} ignored. `, h('button', { type: 'button', class: 'link-btn is-sm', on: { click: () => { clearIgnored(); scan(); softIn(list, { from: 0.4, ms: 220 }); } } }, 'Show them again')] : []));
@@ -153,27 +180,62 @@ export async function mount(container, ctx = {}) {
   }
   const resetList = () => { list.classList.remove('is-keyed'); list.__keyed = null; };
 
-  // ---- one group = one card
+  // ---- one group = one card (v2.6.12: built once, then PATCHED in place; see ui/live.js)
+  const rowSig = (g, l) => `${l.id === keepOf(g) ? 1 : 0}${l.id === g.keep ? 1 : 0}|${l.fid}|${l.lk ? 1 : 0}${l.fv ? 1 : 0}${l.pn ? 1 : 0}${l.rl ? 1 : 0}|${l.ts}`;
+  const metaNodes = (l) => [relativeTime(l.ts), l.fv && icon('heart', { size: 13, label: 'Favourite' }), l.pn && icon('pin', { size: 13, label: 'Pinned' }), l.rl && icon('clock', { size: 13, label: 'Saved for later' })].filter(Boolean);
+  const tagText = (g, l) => (l.id === keepOf(g) ? (l.id === g.keep ? 'Keep \u00b7 best' : 'Keep') : 'Remove');   // \"best\" marks the automatic best copy, whichever copy stays
+  /** One copy line (a radio). `art.__g` always holds the CURRENT group, so a click and every patch read fresh data. */
+  function copyRow(art, l) {
+    const g = art.__g, on = l.id === keepOf(g), f = engine.getFolder(l.fid);
+    const li = h('li', { 'data-lid': l.id }, h('button', { type: 'button', class: ['dup-copy', on && 'is-keep'], role: 'radio', 'aria-checked': String(on), on: { click: () => { st.keep.set(art.__g.key, l.id); paint(); } } },
+      h('span', { class: 'dup-radio', 'aria-hidden': 'true' }, on && icon('check', { size: 14 })),
+      h('span', { class: 'dup-where' }, h('i', { class: 'dup-dot', style: { '--dc': f ? colorOf(f) : 'var(--sub)' }, 'aria-hidden': 'true' }), h('span', { class: 'dup-fname', text: f ? f.name : 'Folder' }), l.lk && icon('lock', { size: 13, label: 'In a locked folder' })),
+      h('span', { class: 'dup-meta' }, ...metaNodes(l)),
+      h('span', { class: ['dup-tag', on ? 'is-keep' : 'is-drop'], text: tagText(g, l) })));
+    return li;
+  }
+  function patchRow(art, li, l) {
+    const g = art.__g, on = l.id === keepOf(g), f = engine.getFolder(l.fid), btn = li.firstElementChild;
+    toggleClass(btn, 'is-keep', on); btn.setAttribute('aria-checked', String(on));
+    const radio = btn.querySelector('.dup-radio'); if (!!radio.firstChild !== on) fadeSwap(radio, on ? icon('check', { size: 14 }) : [], { ms: 140 });
+    const tag = btn.querySelector('.dup-tag'); toggleClass(tag, 'is-keep', on); toggleClass(tag, 'is-drop', !on); fadeText(tag, tagText(g, l));
+    fadeText(btn.querySelector('.dup-fname'), f ? f.name : 'Folder'); btn.querySelector('.dup-dot')?.style.setProperty('--dc', f ? colorOf(f) : 'var(--sub)');
+    const meta = btn.querySelector('.dup-meta'), msig = `${l.ts}${l.fv ? 1 : 0}${l.pn ? 1 : 0}${l.rl ? 1 : 0}`; if (meta.dataset.sig !== msig) { meta.dataset.sig = msig; fadeSwap(meta, metaNodes(l), { ms: 160 }); }
+    return true;
+  }
+  function paintCopies(art, ul, { enter }) {
+    liveList(ul, art.__g.links, { key: (l) => l.id, sig: (l) => rowSig(art.__g, l), build: (l) => copyRow(art, l), patch: (li, l) => patchRow(art, li, l), enter });
+  }
+  function thumbOf(best) { return createThumb({ engine, id: best.id, host: best.host, url: best.url, favicon: faviconUrl(best.host), variant: 'row', fl: best.fl }); }
+
   function card(g) {
     const keep = keepOf(g), best = g.links.find((l) => l.id === keep) || g.links[0], extras = extrasOf(g, keep);
-    const menuBtn = h('button', { type: 'button', class: 'icon-btn is-sm', 'aria-label': 'More for this group', 'aria-haspopup': 'menu', 'data-tip': 'More', on: { click: (e) => openMenu(e.currentTarget, [
-      { label: 'Open the link', icon: 'external', onSelect: () => window.open(best.url, '_blank', 'noopener,noreferrer') },
+    const art = h('article', { class: 'dup-card', 'data-key': g.key, 'data-best': best.id }); art.__g = g;
+    const menuBtn = h('button', { type: 'button', class: 'icon-btn is-sm', 'aria-label': 'More for this group', 'aria-haspopup': 'menu', 'data-tip': 'More', on: { click: (e) => { const cur = art.__g, b = cur.links.find((l) => l.id === keepOf(cur)) || cur.links[0]; openMenu(e.currentTarget, [
+      { label: 'Open the link', icon: 'external', onSelect: () => window.open(b.url, '_blank', 'noopener,noreferrer') },
       { separator: true },
-      { label: 'Ignore this group', icon: 'eye-off', onSelect: () => { ignoreGroup(g); toast('Ignored. It will not be suggested again.', { action: { label: 'Show again', onClick: () => { clearIgnored(); scan(); } } }); scan(); } },
-      g.host && { label: `Ignore all from ${g.host}`, icon: 'eye-off', onSelect: () => { ignoreHost(g); toast(`Duplicates from ${g.host} will not be suggested again.`); scan(); } }].filter(Boolean)) } }, icon('more', { size: 18 }));
-    const copies = g.links.map((l) => {
-      const on = l.id === keep, f = engine.getFolder(l.fid);
-      return h('li', {}, h('button', { type: 'button', class: ['dup-copy', on && 'is-keep'], role: 'radio', 'aria-checked': String(on), on: { click: () => { st.keep.set(g.key, l.id); paint(); } } },
-        h('span', { class: 'dup-radio', 'aria-hidden': 'true' }, on && icon('check', { size: 14 })),
-        h('span', { class: 'dup-where' }, h('i', { class: 'dup-dot', style: { '--dc': f ? colorOf(f) : 'var(--sub)' }, 'aria-hidden': 'true' }), h('span', { class: 'dup-fname', text: f ? f.name : 'Folder' }), l.lk && icon('lock', { size: 13, label: 'In a locked folder' })),
-        h('span', { class: 'dup-meta' }, relativeTime(l.ts), l.fv && icon('heart', { size: 13, label: 'Favourite' }), l.pn && icon('pin', { size: 13, label: 'Pinned' }), l.rl && icon('clock', { size: 13, label: 'Read later' })),
-        h('span', { class: ['dup-tag', on ? 'is-keep' : 'is-drop'] }, on ? (l.id === g.keep ? 'Keep \u00b7 best' : 'Keep') : 'Remove')));   // v2.6.10: "best" marks the automatic best copy, whichever copy stays
-    });
-    return h('article', { class: 'dup-card', 'data-key': g.key },
-      h('header', { class: 'dup-top' }, h('span', { class: 'dup-thumb' }, createThumb({ engine, id: best.id, host: best.host, url: best.url, favicon: faviconUrl(best.host), variant: 'row', fl: best.fl })),
+      { label: 'Ignore this group', icon: 'eye-off', onSelect: () => { ignoreGroup(cur); toast('Ignored. It will not be suggested again.', { action: { label: 'Show again', onClick: () => { clearIgnored(); scan(); } } }); scan(); } },
+      cur.host && { label: `Ignore all from ${cur.host}`, icon: 'eye-off', onSelect: () => { ignoreHost(cur); toast(`Duplicates from ${cur.host} will not be suggested again.`); scan(); } }].filter(Boolean)); } } }, icon('more', { size: 18 }));
+    const ul = h('ul', { class: 'dup-copies', role: 'radiogroup', 'aria-label': 'Which copy to keep' });
+    art.append(
+      h('header', { class: 'dup-top' }, h('span', { class: 'dup-thumb' }, thumbOf(best)),
         h('span', { class: 'dup-id' }, h('strong', { class: 'dup-title', text: linkTitle(best) }), h('span', { class: 'dup-host', text: `${best.host || ''}  \u00b7  ${g.links.length} copies` })), menuBtn),
-      h('ul', { class: 'dup-copies', role: 'radiogroup', 'aria-label': 'Which copy to keep' }, copies),
-      h('footer', { class: 'dup-actions' }, h('button', { type: 'button', class: 'btn btn-sm dup-go', disabled: st.busy ? '' : null, on: { click: () => cleanUp([g]) } }, icon('trash', { size: 15 }), `Remove ${extras.length} extra`)));
+      ul,
+      h('footer', { class: 'dup-actions' }, h('button', { type: 'button', class: 'btn btn-sm dup-go', disabled: st.busy ? '' : null, on: { click: () => cleanUp([art.__g]) } }, icon('trash', { size: 15 }), h('span', { class: 'dup-go-t', text: `Remove ${extras.length} extra` }))));
+    paintCopies(art, ul, { enter: false });
+    return art;
+  }
+  /** v2.6.12: the group of this card changed (another copy kept, a copy gone, a mark added): only the pieces that differ are touched. */
+  function patchCard(art, g) {
+    art.__g = g;
+    const keep = keepOf(g), best = g.links.find((l) => l.id === keep) || g.links[0], extras = extrasOf(g, keep);
+    if (art.dataset.best !== best.id) { art.dataset.best = best.id; fadeSwap(art.querySelector('.dup-thumb'), thumbOf(best), { ms: 200 }); }
+    fadeText(art.querySelector('.dup-title'), linkTitle(best));
+    fadeText(art.querySelector('.dup-host'), `${best.host || ''}  \u00b7  ${g.links.length} copies`);
+    paintCopies(art, art.querySelector('.dup-copies'), { enter: true });
+    fadeText(art.querySelector('.dup-go-t'), `Remove ${extras.length} extra`);
+    const go = art.querySelector('.dup-go'); if (go) go.disabled = !!st.busy;
+    return true;
   }
 
   // ---- clean up (v2.6.10): confirm, then the cards of every chosen group fade out TOGETHER, then the copies are deleted in the background in batches. The kept copy takes over the marks first.

@@ -25,7 +25,7 @@ import { logActivity } from '../../core/activity.js';
 import { folderTile, linkTitle, faviconUrl } from './folder-style.js';
 import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / header back / Esc / reload ask before a selection is dropped
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
-import { skeletonRows, createSkelGate } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: minimum skeleton time, then a fade
+import { skeletonRows, createSkelGate, dataWaiting } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: minimum skeleton time, then a fade
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade under the fixed header while stuck
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7)
 import { softIn } from '../../ui/motion.js';   // v2.6.9
@@ -135,7 +135,7 @@ export async function mount(container, ctx) {
     pager.setTotal(rows.length);
     st.rows = rows; for (const id of [...st.sel]) if (!shown.some((r) => r.id === id)) st.sel.delete(id);
     paintBar();
-    if (!all.length && engine.status && engine.status().state === 'syncing') { gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(skeletonRows('bin', 5)); return; }   // v2.6.9: the account is still loading
+    if (!all.length && dataWaiting(engine)) { gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(skeletonRows('bin', 5)); return; }   // v2.6.9: the account is still loading
     { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: keep the skeleton a moment
     if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the content eases in
     if (!shown.length) { vl?.destroy(); vl = null; body.replaceChildren(emptyState({ art: 'library', title: all.length ? 'Nothing matches' : 'The Recycle Bin is empty', text: all.length ? 'Try another word.' : 'Deleted folders and links wait here, so a mistake is never final.' })); return; }

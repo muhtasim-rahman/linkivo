@@ -72,6 +72,9 @@ export function openFolderForm({ engine, folder = null }) {
 /** v2.6.8 (owner): the id of a folder that the LAST picker created (typed name or New folder), or null. The Import form uses it to remove a folder that stayed empty. */
 let justCreated = null;
 export function takeCreatedFolder() { const v = justCreated; justCreated = null; return v; }
+/** v2.6.12 (owner: "Copy to a folder into the SAME folder gave no question"): a closing sheet removes its history entry one tick later, and that removal closes whatever popup was opened in the meantime. The picked
+ *  folder is therefore handed back only after the sheet has really gone (the same wait pin-flow.js uses), so the "Already in this folder" question and every other popup that follows stays open. */
+export const SETTLE_MS = 120;
 export function openFolderPicker({ engine, title = 'Choose a folder', exclude = [], allowNew = true, confirmLabel = '', noLocked = false }) {   // v2.5.3: noLocked = import, quick-add and share never target a locked folder (their data would be kept on this device while it is saved)
   justCreated = null;
   return new Promise((resolve) => {
@@ -99,7 +102,7 @@ export function openFolderPicker({ engine, title = 'Choose a folder', exclude = 
     search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.picker-create')?.click(); } });   // v2.6.2: Enter creates the typed folder when nothing has that name
     const body = h('div', { class: 'form' }, search, list,
       allowNew && h('button', { type: 'button', class: 'btn btn-ghost picker-new', on: { click: async () => { const f = await openFolderForm({ engine }); if (f) { picked = f.id; justCreated = f.id; sheet.close(); } } } }, icon('plus', { size: 18 }), 'New folder'));
-    const sheet = openSheet({ title, body, wide: false, actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }], onClose: () => resolve(picked) });
+    const sheet = openSheet({ title, body, wide: false, actions: [{ label: 'Cancel', variant: 'quiet', closes: false, onClick: () => sheet.close() }], onClose: () => setTimeout(() => resolve(picked), SETTLE_MS) });   // v2.6.12: see SETTLE_MS
     void confirmLabel; render(); setTimeout(() => search.focus(), 60);
   });
 }

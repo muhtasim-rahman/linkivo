@@ -69,8 +69,12 @@ export const SHOT_SPEC = Object.freeze({ id: 'desktop', ratio: '16:10', width: 1
 /** v2.6.11: WordPress mShots answers the FIRST request for a page with a small "Generating Preview" picture (400 x 300) and the real screenshot only a few seconds later. A picture that small, when a much
  *  bigger one was asked for, is that placeholder: wait and ask again. [verify in a browser: the placeholder size comes from public descriptions of mShots, it was not tested here] */
 export const isShotPlaceholder = (w, h, wantedW = SHOT_SPEC.width) => wantedW > 400 && w > 0 && w <= 400 && h <= 300;
-/** v2.6.11: how long to wait between asks while mShots makes the picture (ms): four more tries after the first, about 20 s in all. */
-export const SHOT_WAITS = Object.freeze([2500, 4000, 6000, 8000]);
+/** v2.6.11: how long to wait between asks while mShots makes the picture (ms). v2.6.12 (owner: "the free service needs time, but the app said not found before it arrived"): six more tries after the first, about 28 s in all.
+ *  ! old (v2.6.11): [2500, 4000, 6000, 8000] = 20 s. A failed ask (network blip) is retried SHOT_ERROR_RETRIES times before the page says it failed. */
+export const SHOT_WAITS = Object.freeze([2000, 3000, 4000, 5000, 6000, 8000]);
+export const SHOT_ERROR_RETRIES = 2;
+/** The address worth saving: the mShots address without the cache-busting `v` value of a manual "New free one" (the saved address must be the stable one). */
+export const canonicalShot = (src) => String(src || '').replace(/([?&])v=\d+&?/, '$1').replace(/[?&]$/, '');
 /** mShots: `w` and `h` are the picture. A plain number keeps the old call shape (width only). */
 export const mshotUrl = (url, spec = 1200) => (typeof spec === 'number' ? `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec}` : `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=${spec.width}&h=${spec.height}`);
 /** thum.io: width, crop (the height) and viewportWidth. [verify in a browser: thum.io may ignore an option it does not offer without a key; the picture is then simply its default size] */
@@ -147,6 +151,20 @@ const STOP = new Set('the and for with from that this you your are was were has 
 const words = (t) => new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w)));
 const tagSet = (t) => new Set(String(t || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean));
 const overlap = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
+/** v2.6.12 (owner): links opened during ONE visit of the preview (a chain of suggestions) should not come straight back in Suggested. By how recently it was opened (0 = the last one), the chance that a link is
+ *  left out of the list: 90%, 70%, 50%, 30%, then 10% for a few more; any older link is not considered at all and shows normally. A left-out link is not gone: it goes to the END of the list and fills it up
+ *  when the list needs more links ("show it only when needed"). */
+export const SUPPRESS = Object.freeze([0.9, 0.7, 0.5, 0.3, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]);
+export const suppressChance = (rank) => (rank >= 0 && rank < SUPPRESS.length ? SUPPRESS[rank] : 0);
+/** `trail` = the opened ids, oldest first; `roll(id)` = a steady number in [0, 1) for that id (so the list does not change on every paint). Pure. */
+export function reorderForTrail(list, trail, roll) {
+  const rank = new Map(); [...trail].reverse().forEach((id, i) => { if (!rank.has(id)) rank.set(id, i); });
+  const keep = [], later = [];
+  for (const x of list) { const r = rank.get(x.id); if (r != null && roll(x.id) < suppressChance(r)) later.push(x); else keep.push(x); }
+  later.sort((a, b) => rank.get(b.id) - rank.get(a.id));   // the most recently opened one is the very last
+  return [...keep, ...later];
+}
+
 export function relatedLinks(all, link, limit = 20) {
   if (!link) return [];
   const tg = tagSet(link.tags), tw = words(link.title), dw = words(link.desc);

@@ -49,7 +49,10 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
    Text that people copy (details, code, inputs) stays selectable. */
 * { -webkit-tap-highlight-color: transparent; }
 @media (hover: none) and (pointer: coarse) {
-  a, button, [role='button'], [role='link'], [role='menuitem'], [tabindex], label, summary, .row, .fcard, .lrow, .card, .nav-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  /* v2.6.12 (owner): normal text must be selectable. Only things that ACT stay unselectable. ! old: [tabindex] (also tabindex=-1 on whole pages), label, .row and .card were in this list, which made most text unselectable on phones. */
+  a, button, [role='button'], [role='link'], [role='menuitem'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [tabindex]:not([tabindex='-1']), summary, .fcard, .lrow, .nav-item, .row[tabindex], .row[role], .card[role], .card[tabindex] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  body { -webkit-touch-callout: none; }   /* the phone's own long-press menu stays off; the app shows its own bar for selected text (ui/selection-bar.js) */
+  :is(p, h1, h2, h3, h4, h5, h6, li, dd, dt, td, th, blockquote, small, label, .row-title, .row-desc, .help, .muted, .about-lead, .ltitle, .lsub, .sub, .caption, .pv-title, .pv-url):not(:is(a, button, [role='button'], summary, .fcard, .lrow, .nav-item, .bar, .sidebar) *) { -webkit-user-select: text; user-select: text; }
   input, textarea, select, [contenteditable='true'], pre, code, .selectable, .pv-details, .pv-details * { -webkit-user-select: text; user-select: text; }
   /* v2.6.4 (owner): ordinary text (paragraphs, headings, list items, descriptions) can be held and copied on a phone again; only controls (links, buttons, rows that act) stay unselectable */
   :is(p, h1, h2, h3, h4, h5, li, dd, dt, td, blockquote, .help, .row-desc, .muted, .about-lead):not(:is(a, button, [role='button'], summary, .fcard, .lrow) *) { -webkit-user-select: text; user-select: text; }
@@ -68,6 +71,8 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 html[data-blur='on'] .thb[data-sx] { overflow: hidden; }
 html[data-blur='on'] .thb[data-sx] .thb-img, html[data-blur='on'] .pf2-pic[data-sx] .pf2-thumb { filter: blur(14px) saturate(.85); }
 html[data-blur='on'] .pf2-pic[data-sx] { overflow: hidden; }
+/* v2.6.12 (owner: "some sensitive thumbnails are not blurred"): the small site icons that stand in for a thumbnail (Suggested list without thumbnails, the Remove viewed popup) blur too */
+html[data-blur='on'] .pv-side-fav[data-sx] img, html[data-blur='on'] .sv-face.is-icon[data-sx] img { filter: blur(5px); }
 
 /* ---- v2.6.3 (owner): floating scrollbar. js/ui/float-scroll.js hides the native bar on mouse screens (class `fscroll`, set only while the script runs) and draws a thin thumb over the
    scrolling area. Touch screens keep their default bar: the class is never set there. ---- */

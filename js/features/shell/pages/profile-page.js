@@ -8,6 +8,8 @@
  *          Wide screens: profile card and highlights stay on the left, everything else scrolls on the right. Phones: one calm column.
  * Page module: mount(container, ctx) -> unmount        refresh() (pull to refresh)        Route flag: refresh
  */
+import { softIn } from '../../../ui/motion.js';
+import { savedOnProfile } from '../../library/saved-prefs.js';
 import { flagsOf } from '../../../core/sensitive-lists.js';   // v2.6.2
 import { h } from '../../../core/dom.js';
 import { icon } from '../../../ui/icons.js';
@@ -151,13 +153,22 @@ export async function mount(container, ctx) {
     Promise.all(items.map((it) => card(it.entry, it.sub, my))).then((cards) => { if (my !== token) return; track.replaceChildren(...cards.filter(Boolean)); requestAnimationFrame(() => { edges(); fade.update(); }); });
     return sec;
   }
-  const favBox = h('div'), recentBox = h('div');
+  const favBox = h('div'), savedBox = h('div'), recentBox = h('div');
+  // v2.6.12 (owner): the sliders are repainted only when what they show really changed (a signature per box), and a repaint eases in. ! old: every engine/history event rebuilt all sliders (the pictures blinked).
+  const sliderSig = { fav: null, saved: null, recent: null };
+  const paintBox = (box, key, sig, make) => { if (sliderSig[key] === sig) return; const first = sliderSig[key] === null; sliderSig[key] = sig; box.replaceChildren(make()); if (!first) softIn(box, { from: 0.3, ms: 260 }); };
+  /** Links saved for later: the ones not viewed yet first, then the newest saved. */
+  const topSaved = (links) => links.filter((l) => l.rl && !l.del).sort((a, b) => (a.rlv ? 1 : 0) - (b.rlv ? 1 : 0) || (b.ts || 0) - (a.ts || 0)).slice(0, 20);
   function paintSliders() {
     token++;
     const favs = engine ? topFavourites(engine.listLinks()) : [], recent = distinctRecent((hist ? hist.list() : []).filter((e) => { const l = engine && e.lid ? engine.getLink(e.lid) : null; return !engine || (l && !l.del); }));   // v2.6.4 (owner): a link that was deleted stays in the History page but is not shown under Recently opened
-    favBox.replaceChildren(sliderSection({ id: 'pf2-fav-h', title: 'Top favourites', href: '/folder/favourites', empty: 'Favourite a link and it appears here, highest points first.',
+    const saved = engine && savedOnProfile() ? topSaved(engine.listLinks()) : [];
+    paintBox(favBox, 'fav', favs.map((l) => `${l.id}:${pointsOf(l)}:${l.title || ''}`).join('|'), () => sliderSection({ id: 'pf2-fav-h', title: 'Top favourites', href: '/folder/favourites', empty: 'Favourite a link and it appears here, highest points first.',
       items: favs.map((l) => ({ entry: { lid: l.id, title: l.title, host: l.host, url: l.url }, sub: `${pointsOf(l)} points \u00b7 ${l.host || ''}` })) }));
-    recentBox.replaceChildren(sliderSection({ id: 'pf2-recent-h', title: 'Recently opened', href: '/profile/history', empty: 'Links you open will show up here.',
+    // v2.6.12 (owner): "Saved for later" under Top favourites, the same slider look; its heading links to the fixed folder
+    paintBox(savedBox, 'saved', savedOnProfile() ? saved.map((l) => `${l.id}:${l.rlv ? 1 : 0}:${l.title || ''}`).join('|') || 'none' : 'off', () => (savedOnProfile() ? sliderSection({ id: 'pf2-saved-h', title: 'Saved for later', href: '/folder/saved-for-later', empty: 'Choose Save for later in a link menu and it waits for you here.',
+      items: saved.map((l) => ({ entry: { lid: l.id, title: l.title, host: l.host, url: l.url }, sub: `${l.rlv ? 'Viewed' : 'Not viewed yet'} \u00b7 ${l.host || ''}` })) }) : h('span')));
+    paintBox(recentBox, 'recent', recent.map((e) => `${e.lid}:${e.ts}`).join('|'), () => sliderSection({ id: 'pf2-recent-h', title: 'Recently opened', href: '/profile/history', empty: 'Links you open will show up here.',
       items: recent.map((e) => ({ entry: e, sub: `${e.host || ''} \u00b7 ${relativeTime(e.ts)}` })) }));
   }
 
@@ -192,7 +203,7 @@ export async function mount(container, ctx) {
   if (!guest) import('../switch-account.js').then((m) => switchSlot.appendChild(m.switchButton(ctx.router))).catch(() => {});
   const page = h('div', { class: 'page pf2 page-enter' }, h('header', { class: 'pf2-bar' }, h('span', { class: 'pf2-bar-t', text: 'Profile' }), h('span', { class: 'pf2-bar-act' }, switchSlot, settingsShortcut('account', 'Account settings'))),
     h('div', { class: 'pf2-grid' }, h('div', { class: 'pf2-left' }, hero, highlights),
-      h('div', { class: 'pf2-main' }, favBox, recentBox, h('section', { class: 'pf2-sec', 'aria-labelledby': 'pf2-explore-h' }, h('h2', { class: 'pf2-h', id: 'pf2-explore-h', text: 'Explore' }), h('div', { class: 'pf2-tiles' }, tiles)), dataBox, shareCard, logout)));
+      h('div', { class: 'pf2-main' }, favBox, savedBox, recentBox, h('section', { class: 'pf2-sec', 'aria-labelledby': 'pf2-explore-h' }, h('h2', { class: 'pf2-h', id: 'pf2-explore-h', text: 'Explore' }), h('div', { class: 'pf2-tiles' }, tiles)), dataBox, shareCard, logout)));
   container.appendChild(page);
   paintHero(); paintHighlights(); paintData(); paintSliders();
   reload = async () => { if (!guest && engine && engine.adapter) { profile = await loadProfile(engine.adapter, uid); if (isAdminAccount()) applyProfileLook(profile); paintHero(); } paintHighlights(); paintSliders(); paintData(); };

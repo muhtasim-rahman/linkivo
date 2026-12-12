@@ -9,6 +9,8 @@ import { applyCachedDefaults } from './core/app-defaults.js';   // v2.5.6: the o
 import { startSplash } from './features/splash/splash.js';
 import { initInstall } from './core/install.js';
 import { installInputGuards } from './core/input-guards.js';
+import { installSelectionBar } from './ui/selection-bar.js';   // v2.6.12 (owner): the app's own Copy / Search bar for selected text
+import { goTo } from './core/nav-bridge.js';
 import { installLeaveGuard, addLeaveGuard } from './core/leave-guard.js';   // v2.6.4: ask before a reload or tab close that would stop running work
 import { getQueue } from './core/app-data.js';
 import { installInputMode } from './core/input-mode.js';   // v2.6.4: the keyboard focus ring only while the keyboard is in use
@@ -28,6 +30,7 @@ startSplash();
 // inside boot() and the event was missed (the install banner and button never appeared on PC). Listen from the first line instead.
 initInstall();
 installInputGuards();
+installSelectionBar({ navigate: goTo });   // v2.6.12: text can be selected everywhere (right-click and long-press stay blocked); a selection gets the app's own small bar
 installEnterNext();
 installInputMode();
 installLeaveGuard();

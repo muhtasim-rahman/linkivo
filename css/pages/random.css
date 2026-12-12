@@ -229,3 +229,8 @@ html[data-rnd] .rnd-head { display: none; }
   .rnd-qbody-in > .rnd-opts { padding-top: var(--s2); }
 }
 @media (prefers-reduced-motion: reduce) { .rnd-qbody, .rnd-qtoggle svg { transition: none; } }
+
+/* v2.6.12 (owner: "the folder icons on the Random page lost their background colour"): .ftile is defined in library.css, which this page does not load, so the icons had no tile. Same flat tile here. */
+.rf-f .ftile, .rf-fall .ftile, .rnd .ftile { display: inline-grid; place-items: center; width: var(--sz, 24px); height: var(--sz, 24px); flex: none; border-radius: 8px; color: #fff; background: var(--fc); }
+.rf-f .ftile.is-accent, .rf-fall .ftile.is-accent, .rnd .ftile.is-accent { background: var(--accent-strong); color: var(--accent-fg); }
+.rnd-warn-clear { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent-text, var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

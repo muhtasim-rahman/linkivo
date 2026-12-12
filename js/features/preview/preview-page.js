@@ -20,6 +20,7 @@
  *          the related-links column is left out, Back calls onClose, `bar()` adds the Random page's own buttons (new random link, filters) to the action bar,
  *          and the open is recorded in History with the given src (the normal page records src "preview").      Pure logic: preview-model.js     Tabs: preview-tabs.js
  */
+import { savedOn } from '../library/saved-prefs.js';
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { loadCss } from '../../core/css-loader.js';
@@ -30,8 +31,10 @@ import { emptyState } from '../../ui/empty-state.js';
 import { attachScrollRow } from '../../ui/scroll-row.js';
 import { toast } from '../../ui/toast.js';
 import { faviconUrl, linkTitle, safeHref } from '../library/folder-style.js';
-import { bulk, linkMenuItems, copyText, pointsStepper } from '../library/link-actions.js';
-import { relatedBlock } from './preview-related.js';   // v2.6.2
+import { clipTitle } from '../../core/page-meta.js';
+import { bulk, linkMenuItems, copyText, pointsStepper, SAVE_ON, SAVE_OFF } from '../library/link-actions.js';
+import { markViewed } from '../library/saved-later.js';
+import { relatedBlock, noteOpened, noteClosed } from './preview-related.js';   // v2.6.2; v2.6.12: noteOpened / noteClosed keep the links of this visit out of Suggested (mostly)
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
 import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks, tabLabel } from './preview-model.js';
 import { buildPanel } from './preview-tabs.js';
@@ -40,8 +43,9 @@ import { setInRandom } from './preview-ctx.js';
 import { fullscreenPlan, canFullscreen, requestFull, exitFull } from './preview-fullscreen.js';   // v2.6.3
 import { installState } from '../../core/install.js';
 import { neighbours } from './preview-queue.js';   // v2.6.0
-import { quota as mlQuota, mlEnabled } from '../../core/microlink.js';
+import { lastAttempt, failureNote } from '../../core/microlink.js';
 import { shotQuota, isAdminView } from '../../core/admin.js';
+
 
 const K_LAST = 'preview.tab', K_USE = 'preview.tabUse', K_DEF = 'preview.defaultTab', K_SIDE = 'preview.sideOpen';
 const revealedUrls = new Set();   // v2.6.2: links the person chose "See anyway" for. v2.6.5: cleared when the preview closes, so "See anyway" is for ONE visit; one choice opens every tab of that link
@@ -83,14 +87,28 @@ export async function mount(container, ctx) {
   // v2.6.9 (owner item 22): this page is either the normal Preview, the Preview shown in the small popup window (?popup=1: only the preview, no app bars, no back / steps / fullscreen),
   // or the normal Preview whose content is parked while its popup window is open (a placeholder with Focus, Close and Bring back).
   const asPopup = !emb && new URLSearchParams(location.search).get('popup') === '1';
-  if (asPopup) { document.documentElement.dataset.popupWin = '1'; document.documentElement.setAttribute('data-pv-full', ''); root.classList.add('is-full'); }
+  // v2.6.12 (owner): the popup window used to get the class `is-full`, and `.pv.is-full .pv-side { display: none }` beat the popup rules, so the suggested column never worked there. It now has its own class `is-popup` (same full-window box, the column stays).
+  if (asPopup) { document.documentElement.dataset.popupWin = '1'; document.documentElement.setAttribute('data-pv-full', ''); root.classList.add('is-popup'); }   // ! old: root.classList.add('is-full')
   const canPop = !emb && !asPopup && mq('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches && typeof window.open === 'function';
   let popWin = null, popTimer = 0, parked = null;
   document.documentElement.dataset.pv = emb && emb.src === 'random' ? 'random' : '1';   // toast.css: on a phone toasts sit just above the action bar (above Random's floating group in Random)
   // v2.6.2 (owner): the toast sits at the bottom edge of the preview body: just above the action bar, and above the floating Random buttons in Random. The heights are measured.
   const measure = () => { const s = document.documentElement.style, fl = stage.querySelector('.rnd-fab'); s.setProperty('--pv-bar-h', `${bar.offsetHeight || 60}px`); s.setProperty('--pv-float-h', `${fl ? fl.offsetHeight : 0}px`); };
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null; ro && ro.observe(bar);
-  addEventListener('resize', measure);
+  // v2.6.12 (owner: "on PC the Random preview still scrolls a little although its height follows the browser height"): the CSS height (100dvh minus a fixed amount) did not know what really sits above the card
+  // (page padding, the app header, a banner), so a few pixels always overflowed. On wide screens the card now takes EXACTLY the room left in the scroller: its height = scroller height - the card's top - the page's
+  // bottom padding. Narrow screens and very short windows (under 420 px) keep the CSS rules. ! old: only the CSS clamp()/max() in css/pages/preview.css.
+  const wrapEl = root.querySelector('.pv-wrap');
+  const fit = () => {
+    if (!wrapEl || !container || typeof getComputedStyle !== 'function') return;
+    if (typeof matchMedia !== 'function' || !matchMedia('(min-width: 900px)').matches) { wrapEl.style.removeProperty('height'); return; }   // the same width where css/pages/preview.css turns the card into a fixed-height box
+    const cb = container.getBoundingClientRect(), wb = wrapEl.getBoundingClientRect();
+    const top = wb.top - cb.top + container.scrollTop, padB = parseFloat(getComputedStyle(root).paddingBottom) || 0, cpad = parseFloat(getComputedStyle(container).paddingBottom) || 0;
+    const room = Math.floor(container.clientHeight - top - padB - cpad - 1);
+    if (room >= 420) wrapEl.style.height = `${room}px`; else wrapEl.style.removeProperty('height');
+  };
+  const measureAll = () => { measure(); fit(); };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measureAll) : null; ro && ro.observe(bar); ro && ro.observe(container);
+  addEventListener('resize', measureAll); requestAnimationFrame(fit);
   const paintFetch = () => { const st = fetchStatus.get(), on = st.lid === lid && !!st.engine; fetching.hidden = !on; fetching.replaceChildren(...(on ? [h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: isAdminView() ? `Data Fetching (${st.engine})` : 'Loading details' })] : [])); };
   const offFetch = fetchStatus.subscribe(paintFetch);
   stage.append(tabsEl, panel);
@@ -171,21 +189,24 @@ export async function mount(container, ctx) {
       fav,
       h('div', { class: 'pv-id' }, h('h1', { class: 'pv-title', text: linkTitle(l) }), h('p', { class: 'pv-url', text: l.url })),
       h('div', { class: 'pv-head-actions' }, ...stepButtons(), sideBtn, canPop && popBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
-    document.title = `${linkTitle(l)} | Linkivo`;
+    document.title = `${clipTitle(linkTitle(l))} - Preview | Linkivo`;   // v2.6.12 (owner): the same pattern as folders ("<title>... - Preview | Linkivo"); a long title is cut
   }
 
   // ---- action bar ----------------------------------------------------------------------------------------------------
   function paintBar() {
     const l = link(); if (!l) return;
-    // icons only on every screen (owner); the label stays as aria-label and tooltip
+    // v2.6.12 (owner): the bar is THREE zones so the points stepper is always exactly in the middle, in every format: [left group] [points] [right group], both groups with the same number of buttons.
+    //   phone:        open in new tab, favourite       | points |  copy, three-dot
+    //   wide (600px+): open in new tab, save for later, favourite | points |  copy, edit link, three-dot
+    // What the bar shows directly is NOT repeated in the three-dot menu (the menu below drops exactly these). ! old: one 6 / 8 column grid with the stepper spanning columns 3-4 (not centred) and Fetch details in the bar.
     const b = (ic, label, fn, on = false, wide = false) => h('button', { type: 'button', class: ['pv-act', on && 'is-on', wide && 'pv-act-wide'], 'aria-label': label, 'aria-pressed': on ? 'true' : null, 'data-tip': label, on: { click: fn } }, icon(ic, { size: 22 }));
     const more = h('button', { type: 'button', class: 'pv-act', 'aria-label': 'More actions', 'aria-haspopup': 'menu', 'data-tip': 'More' }, icon('more-h', { size: 22 }));
     more.addEventListener('click', () => {
-      const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 600px)').matches;   // Read later and Refresh are in the bar from this width
-      const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', ...(wide ? ['Read later', 'Remove from read later'] : [])]);
+      const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 600px)').matches;   // save for later and edit link are in the bar from this width
+      const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', 'Fetch details', ...(wide ? [...(savedOn() ? [SAVE_ON, SAVE_OFF] : []), 'Edit link'] : [])]);   // 'Fetch details' of the shared menu is replaced by this page's own (below)
       // ! Removed in v2.6.8 (owner): the Microlink and thum.io lines left this menu. thum.io is a button in the Screenshot tab, Microlink a button in the Details tab.
       let items = linkMenuItems({ engine, link: link() }).filter((it) => !SHOWN.has(it.label));
-      // v2.5.0 (owner review): the Random preview keeps what helps while you browse (block from Random, tags, read later, check, delete, and a way to the folder) and drops the
+      // v2.5.0 (owner review): the Random preview keeps what helps while you browse (block from Random, tags, save for later, check, delete, and a way to the folder) and drops the
       // organising actions (pin, move, copy to a folder), which belong to the Library. The normal Preview keeps the full list.
       if (emb && emb.src === 'random') {
         const DROP = new Set(['Pin to top', 'Unpin', 'Move to folder', 'Copy to folder']), block = items.find((it) => /Random$/.test(it.label));
@@ -201,14 +222,16 @@ export async function mount(container, ctx) {
           items.splice(at < 0 ? items.length : at, 0, { label: 'Show in its folder', icon: 'folder-open', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`) });
         }
       }
-      if (!wide) items.unshift({ label: 'Fetch details', icon: 'cloud-down', onSelect: () => load(true) }, { separator: true });   // v2.6.8 (owner): ONE name for this action everywhere
+      items.unshift({ label: 'Fetch details', icon: 'cloud-down', onSelect: () => load(true) }, { separator: true });   // v2.6.8 (owner): ONE name for this action everywhere; v2.6.12: always here (it left the wide bar), exactly once
       more._m = openMenu(more, tidy([...items]));
     });
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
-    // v2.6.0 (owner): Open in new tab is the FIRST button of the bar
-    bar.replaceChildren(open, b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv), stepper,
-      b('copy', 'Copy link', (e) => copyText(l.url, e.currentTarget)),   // v2.6.3: the icon turns into a tick, no toast
-      b('clock', l.rl ? 'Remove from read later' : 'Read later', () => bulk.readLater(engine, [lid]), !!l.rl, true), b('cloud-down', 'Fetch details', () => load(true), false, true), more, ...(emb && emb.bar ? emb.bar() : []));
+    const save = savedOn() ? b('clock', l.rl ? SAVE_OFF : SAVE_ON, () => bulk.readLater(engine, [lid]), !!l.rl, true) : null;   // v2.6.12: gone while Save for later is off
+    const edit = b('edit', 'Edit link', () => bulk.editLink(engine, [lid]), false, true);
+    bar.replaceChildren(
+      h('div', { class: 'pv-bar-g is-left' }, open, ...(save ? [save] : []), b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv)),
+      h('div', { class: 'pv-bar-c' }, stepper),
+      h('div', { class: 'pv-bar-g is-right' }, b('copy', 'Copy link', (e) => copyText(l.url, e.currentTarget)), edit, more, ...(emb && emb.bar ? emb.bar() : [])));   // v2.6.3: the copy icon turns into a tick, no toast
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
   const tidy = (items) => items.filter((it, i, a) => !(it.separator && (i === 0 || i === a.length - 1 || a[i - 1].separator)));
@@ -264,12 +287,11 @@ export async function mount(container, ctx) {
    *  fullscreen shows a system notice that stays on screen and covers the action bar. */
   function toggleFull() {
     full = !full;
-    root.classList.toggle('is-full', full);
-    document.documentElement.toggleAttribute('data-pv-full', full);
+    if (!asPopup) { root.classList.toggle('is-full', full); document.documentElement.toggleAttribute('data-pv-full', full); }   // v2.6.12: in the popup window the app bars are always away and the layout never changes; only the browser's real fullscreen toggles
     // v2.6.3: always the browser's real fullscreen where it exists (a phone's browser too); the CSS `is-full` above only steps the app's own bars aside
     if (full && fsPlan.real) requestFull(); else if (!full) exitFull();
     fsBtn.replaceChildren(icon(full ? 'close' : 'expand', { size: 20 })); fsBtn.setAttribute('aria-label', full ? 'Exit fullscreen' : 'Fullscreen'); fsBtn.setAttribute('data-tip', full ? 'Exit fullscreen' : 'Fullscreen');
-    fsBtn.classList.toggle('pv-fs-close', full);
+    if (!asPopup) fsBtn.classList.toggle('pv-fs-close', full);
   }
   const onFsChange = () => { if (!document.fullscreenElement && full) toggleFull(); };
   document.addEventListener('fullscreenchange', onFsChange);
@@ -292,6 +314,8 @@ export async function mount(container, ctx) {
     const res = await ensureMeta(engine, lid, { force, microlink });
     if (disposed) return;
     if (res.error) { toast(res.error, { type: 'error' }); panelNode?.update?.({ link: link(), meta, error: res.error }); return; }
+    // v2.6.12 (owner): a Microlink lookup that gave nothing says so in ONE clear note (Details tab); no counter, no disabled button
+    if (microlink && !lastAttempt().ok) panelNode?.update?.({ link: link(), meta, error: failureNote(lastAttempt()) });
     if (res.cached && !force && !microlink) return;               // nothing new arrived
     meta = await engine.getLinkMeta(lid);
     /* v2.6.1: the refreshed details show on the page, no toast */
@@ -305,10 +329,12 @@ export async function mount(container, ctx) {
   paintHead(); paintBar(); paintSide(); paintFab();
   choose(firstTab(avail()), false);
   (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(measure);
-  recordOpen(link(), emb ? emb.src : 'preview');   // v2.4.1: every preview is one History entry (repeats within seconds count once)
+  noteOpened(lid);
+  recordOpen(link(), emb ? emb.src : 'preview');
+  markViewed(engine, link());   // v2.6.12 (owner): a saved-for-later link that is shown (Random) or opened gets the "viewed after saving" mark; it is NOT removed from Saved for later   // v2.4.1: every preview is one History entry (repeats within seconds count once)
   const off = engine.subscribe((e) => { if (e.type === 'change' && (e.links || []).includes(lid)) { if (!link() || link().del) { if (emb && emb.onGone) emb.onGone(); else back(); return; } paintHead(); paintBar(); if (tab === 'details') panelNode?.update?.({ link: link(), meta }); } });   // v2.3.2: points and flags update live in Details
   load();
 
-  return () => { disposed = true; clearInterval(popTimer); delete document.documentElement.dataset.popupWin; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
-    setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measure); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+  return () => { noteClosed(); disposed = true; clearInterval(popTimer); delete document.documentElement.dataset.popupWin; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
+    setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measureAll); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

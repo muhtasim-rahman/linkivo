@@ -41,5 +41,5 @@ export async function runRestore({ engine, queue, backup, state }) {
   if (!plan.items.length && !plan.updates.length) { toast(plan.skipped ? 'Everything in this backup is already saved.' : 'The backup has no links to restore.'); return null; }
   let fid = plan.folderIds[0];
   if (!fid) { const f = await engine.createFolder({ name: 'Imported links', color: '#2563eb', icon: 'import', order: engine.listFolders().length }); fid = f.id; }
-  return startImport({ queue, engine, items: plan.items, fid, updates: plan.updates, folderIds: plan.folderIds, title: `Restoring ${plural(plan.items.length + plan.updates.length, 'link')}`, options: { perItemFolder: true, kind: 'native', enrich: false, dedupe: state.duplicates !== 'both' } });
+  return startImport({ queue, engine, items: plan.items, fid, updates: plan.updates, folderIds: plan.folderIds, title: `Restoring ${plural(plan.items.length + plan.updates.length, 'link')}`, options: { perItemFolder: true, kind: 'native', enrich: false, meta: plan.meta, dedupe: state.duplicates !== 'both' } });
 }

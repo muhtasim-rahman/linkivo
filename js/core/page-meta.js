@@ -5,7 +5,7 @@
  *          URL. v2.5.3: a route may give `fullTitle` (used as it is), `image` (a path under /assets/social) and `imageAlt`; the default share image is the Linkivo thumbnail. The same data is written
  *          into static HTML files by @ Creator/tools/gen-seo.mjs (js/core/seo-pages.js), so a crawler that does not run JavaScript sees the same title and description as a browser.
  *          Pure builder + one DOM applier, so it is unit-tested.
- * API: SITE   pageMeta(route, params?, origin?) -> { title, description, robots, canonical, image, imageAlt, type }      applyPageMeta(meta, doc?) -> void
+ * API: SITE   TITLE_MAX   clipTitle(text, max?) -> string   pageMeta(route, params?, origin?) -> { title, description, robots, canonical, image, imageAlt, type }      applyPageMeta(meta, doc?) -> void
  */
 export const SITE = Object.freeze({
   name: 'Linkivo',
@@ -14,6 +14,15 @@ export const SITE = Object.freeze({
   image: '/assets/social/og-default.jpg',
   imageAlt: 'Linkivo: save, organise, rediscover your links. Folders, smart import, search and a private vault.'
 });
+
+/** v2.6.12 (owner): a very long folder or link name must not fill the browser tab. The part before the site name is cut at TITLE_MAX characters (at a word end when one is near) and gets "..." ("sgfsd dsrgd setg... - Folder | Linkivo"). */
+export const TITLE_MAX = 40;
+export function clipTitle(text, max = TITLE_MAX) {
+  const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max), sp = cut.lastIndexOf(' ');
+  return `${(sp >= Math.floor(max * 0.6) ? cut.slice(0, sp) : cut).replace(/[\s,.;:-]+$/, '')}...`;
+}
 
 export function pageMeta(route, params = {}, origin = SITE.origin) {
   const t = typeof route.title === 'function' ? route.title(params) : route.title;

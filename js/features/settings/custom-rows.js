@@ -21,7 +21,6 @@ import { accountRows } from './account-card.js';
 
 import app from '../../core/app-info.js';
 import { syncRow } from './sync-picker.js';
-import { quota as mlQuota, mlEnabled, subscribeQuota } from '../../core/microlink.js';
 import { adminChip } from '../../ui/admin-badge.js';
 import { isAdminAccount, isAdminView, subscribeAdmin, getAdminViewMode, hideAdmin } from '../../core/admin.js';
 import { KEEP_OPTIONS } from '../../core/history.js';
@@ -122,16 +121,7 @@ function recycleBin(ctx) {
 
 // ---- v2.3.1: sync choice, Microlink allowance, admin view --------------------------------------------------------------------
 function syncPick() { return syncRow(); }
-function mlQuotaRow() {
-  const box = h('div');
-  const render = () => {
-    const q = mlQuota(), on = mlEnabled();
-    const info = null;
-    box.replaceChildren(row('Microlink allowance today', `${q.left} of ${q.limit} lookups left on this device (a reminder, Microlink may still answer). It only runs when you press Extract with Microlink in a link's Details.`));   // v2.6.9: the on/off switch is long gone, so there is no "switched off" any more
-  };
-  subscribeQuota(() => { if (box.isConnected) render(); });
-  render(); return box;
-}
+// v2.6.12 (owner): the Microlink allowance row is gone with the counter (core/microlink.js).
 /** v2.4.1: "Keep history for" is a dropdown. Admins get one extra entry, "No limit"; everyone else sees seven plain choices. */
 function historyKeepRow() {
   const box = h('div');
@@ -163,14 +153,14 @@ function chipPos() {
   const box = h('div');
   const btn = h('button', { type: 'button', class: 'btn btn-sm', text: 'Reset position' });
   const render = () => {
-    const moved = !!readChipPos(); btn.disabled = !moved;
+    const moved = !!readChipPos();   // v2.6.12: the button is never disabled any more (it looked broken when the chip had not been moved); it just says where the chip is
     box.replaceChildren(row('Progress chip position', moved ? 'You moved the floating progress chip. It stays exactly where you put it. Drag it again to move it.' : 'The floating progress chip sits at its usual place. While a background job runs, drag it anywhere and it stays there.', btn));
   };
-  btn.addEventListener('click', () => { resetChipPos(); toast('The progress chip is back at its usual place.'); });
+  btn.addEventListener('click', () => { const moved = !!readChipPos(); resetChipPos(); toast(moved ? 'The progress chip is back at its usual place.' : 'The progress chip is already at its usual place.', { duration: 1800 }); });
   prefs.onChange(CHIP_POS_KEY, render); render();
   return box;
 }
 
 export function renderCustom(name, ctx) {
-  return ({ chipPos, install, update, about, developer, appDetails, account, sync, worker, importData, exportData, recycleBin, syncPick, mlQuota: mlQuotaRow, adminView: adminViewRow, security: () => securityRows({ row }), historyKeep: historyKeepRow })[name]?.(ctx) ?? h('div');
+  return ({ chipPos, install, update, about, developer, appDetails, account, sync, worker, importData, exportData, recycleBin, syncPick, adminView: adminViewRow, security: () => securityRows({ row }), historyKeep: historyKeepRow })[name]?.(ctx) ?? h('div');
 }

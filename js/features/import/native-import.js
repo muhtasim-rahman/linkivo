@@ -26,7 +26,8 @@ export function describeBackup(b) {
   return { exportedAt: b.exportedAt, app: b.app || 'unknown', source: b.source || 'account', folders: b.folders.length, links: b.links.length, tags: tags.size, history: (b.history || []).length, dropped: b.dropped };
 }
 
-const RESTORE_FIELDS = ['url', 'host', 'title', 'desc', 'kw', 'pt', 'oc', 'lo', 'pn', 'fv', 'bl', 'rl', 'dd', 'tags', 'ts'];
+// v2.6.12: + pb (best points), rlv (viewed after saving), fl (content flags) so a restored library is the same library
+const RESTORE_FIELDS = ['url', 'host', 'title', 'desc', 'kw', 'pt', 'pb', 'oc', 'lo', 'pn', 'fv', 'bl', 'rl', 'rlv', 'dd', 'tags', 'fl', 'ts'];
 
 export async function planRestore(engine, backup, { folderMode = 'merge', duplicates = 'skip' } = {}) {
   const t = engine.now();
@@ -40,7 +41,7 @@ export async function planRestore(engine, backup, { folderMode = 'merge', duplic
     if (folderMode === 'merge') byName.set(key, rec.id);
   }
   const items = [], updates = []; let skipped = 0;
-  const seen = new Set();
+  const seen = new Set(), idMap = new Map();   // v2.6.12: the backup's link id -> the id the link has now (new, or the existing one when updated), so the page data can follow it
   for (const l of backup.links) {
     const fid = folderMap.get(l.fid);
     if (!fid) continue;
@@ -48,11 +49,15 @@ export async function planRestore(engine, backup, { folderMode = 'merge', duplic
     const fields = {}; for (const k of RESTORE_FIELDS) if (l[k] !== undefined && l[k] !== null) fields[k] = l[k];
     if (key && duplicates !== 'both') {
       const existing = engine.findByUrl(l.url);
-      if (existing) { if (duplicates === 'update') { const { url, ts, ...patch } = fields; updates.push({ id: existing.id, patch }); } else skipped++; continue; }
+      if (existing) { if (duplicates === 'update') { const { url, ts, ...patch } = fields; updates.push({ id: existing.id, patch }); idMap.set(l.id, existing.id); } else skipped++; continue; }
       if (seen.has(key)) { skipped++; continue; }
       seen.add(key);
     }
-    items.push({ id: newId(t), fid, ...fields });
+    const nid = newId(t); idMap.set(l.id, nid);
+    items.push({ id: nid, fid, ...fields });
   }
-  return { items, updates, folderIds: [...new Set(folderMap.values())], createdFolders, skipped };
+  // v2.6.12 (owner: the backup must hold the thumbnail, screenshot, video and other page data too): the page data of the backup follows its links to their new ids. Applied by the import job after the links exist.
+  const meta = [];
+  for (const m of Array.isArray(backup.linkMeta) ? backup.linkMeta : []) { const to = m && idMap.get(m.id); if (!to) continue; const { id: _id, ...raw } = m; if (Object.keys(raw).length) meta.push([to, raw]); }
+  return { items, updates, meta, folderIds: [...new Set(folderMap.values())], createdFolders, skipped };
 }

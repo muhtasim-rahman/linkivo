@@ -21,15 +21,17 @@ import { jobsButton } from '../jobs/jobs-panel.js';   // v2.5.3: Background jobs
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { openShortcutHelp } from '../../ui/shortcut-help.js';
 import { emptyState } from '../../ui/empty-state.js';
-import { skeletonRows, createSkelGate } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList); v2.6.10: minimum skeleton time
-import { reconcileList } from '../../ui/keyed.js';   // v2.6.9: a change patches the cards that changed
+import { skeletonRows, createSkelGate, dataWaiting } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList); v2.6.10: minimum skeleton time
+import { liveList, fadeText, fadeSwap, toggleClass } from '../../ui/live.js';   // v2.6.12 (owner): ONE in-place update rule (RULES.md section 11); liveList sits on ui/keyed.js reconcileList
+// ! old (v2.6.11): import { reconcileList } from '../../ui/keyed.js'; the page called reconcileList + flip + fadeRemove itself, and a changed card was REBUILT (its whole face blinked).
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9
-import { softIn, flip, fadeRemove } from '../../ui/motion.js';   // v2.6.9; v2.6.10: flip + fadeRemove (cards that appear or go away after an unlock, a lock or a filter)
+import { softIn } from '../../ui/motion.js';   // v2.6.9; v2.6.10: flip + fadeRemove (cards that appear or go away after an unlock, a lock or a filter)
 import { toast } from '../../ui/toast.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getEngine, getQueue } from '../../core/app-data.js';
 import { plural, relativeTime } from '../../core/format.js';
-import { favouritesFolder, folderTile, colorOf, FAV_ID } from './folder-style.js';
+import { favouritesFolder, savedFolder, isVirtualFolder, folderTile, colorOf } from './folder-style.js';
+import { savedOn } from './saved-prefs.js';
 import { folderMenuItems } from './folder-actions.js';
 import { openFolderForm } from './pickers.js';
 
@@ -80,23 +82,44 @@ export async function mount(container, ctx) {
         h('button', { type: 'button', class: 'btn-icon lib-add is-phone', 'aria-label': 'New folder', 'data-tip': 'New folder', on: { click: () => createAndOpen(engine, router) } }, icon('folder-plus', { size: 22 })))), sub),
     h('div', { class: 'fp-tools' }, h('div', { class: 'fp-search' }, icon('search', { size: 18 }), search), sortSel), body);
 
+  // ---- v2.6.12 (owner: when something changes, update ONLY what changed, with a short transition; no card is rebuilt) ----
+  const flagSig = (f) => `${f.lk ? 1 : 0}${f.pinned ? 1 : 0}`;
+  const flagNodes = (f) => [
+    f.lk && h('span', { class: 'fcard-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 13 })),
+    f.pinned && h('span', { class: 'fcard-pin', 'aria-label': 'Pinned' }, icon('pin', { size: 14 }))].filter(Boolean);
+  const metaText = (f, virtual) => `${plural(f.lc || 0, 'link')}${!virtual && f.up ? '  \u00b7  ' + relativeTime(f.up) : ''}`;
+  /** A card whose folder changed (name, count, colour, icon, pin, lock) keeps its node: the text that changed eases in, the colour and the empty look follow by CSS transition, sheets and flags change by themselves. */
+  function patchCard(node, f) {
+    const virtual = isVirtualFolder(f.id), n = f.lc || 0;
+    node.style.setProperty('--fc', colorOf(f));
+    toggleClass(node, 'is-empty', n === 0);
+    fadeText(node.querySelector('.fcard-name'), f.name);
+    fadeText(node.querySelector('.fcard-meta'), metaText(f, virtual));
+    const flags = node.querySelector('.fd-flags');
+    if (flags && flags.dataset.sig !== flagSig(f)) { flags.dataset.sig = flagSig(f); fadeSwap(flags, flagNodes(f), { ms: 180 }); }
+    const ic = node.querySelector('.fd-ic, .fd-mini'), want = f.icon || 'folder';
+    if (ic && ic.dataset.icon !== want) { ic.dataset.icon = want; fadeSwap(ic, icon(want, { size: ic.classList.contains('fd-mini') ? 14 : 16 }), { ms: 180 }); }
+    const sheets = node.querySelector('.fd-sheets');   // paper sheets peek out from 1 link (one) and from 3 links (two)
+    if (sheets) for (const [cls, on] of [['s1', n > 0], ['s2', n > 2]]) { const el = sheets.querySelector(`.${cls}`); if (on && !el) fadeSwap(sheets, [...sheets.children, h('i', { class: `fd-sheet ${cls}` })].sort((a, b) => a.className.localeCompare(b.className)), { ms: 160 }); else if (!on && el) el.remove(); }
+    node.querySelector('.fcard-more')?.setAttribute('aria-label', `Actions for ${f.name}`);
+    return true;
+  }
+
   function card(f, wide) {
-    const virtual = f.id === FAV_ID;
+    const virtual = isVirtualFolder(f.id);
     const more = virtual ? null : h('button', { type: 'button', class: 'btn-icon fcard-more', 'aria-label': `Actions for ${f.name}`, 'aria-haspopup': 'menu', on: { click: (e) => { const b = e.currentTarget; /* v2.6.7 (owner): pressing the three-dot again CLOSES its open menu (openMenu does that); the old `if open return` blocked it */ b._m = openMenu(b, folderMenuItems({ engine, router, folder: engine.getFolder(f.id) || f })); } } }, icon('more', { size: 18 }));
     // v2.6.3 (owner: the flat tiles were boring): a folder that looks like a folder. A colored back panel with a tab, a neutral front panel with the name, and paper
     // sheets that peek out when the folder has links (one sheet from 1 link, two from 3) and rise a little on hover. The text sits on the neutral front panel, so
     // it is always readable, whatever the folder color. The list layout is one grouped list with a small folder glyph. Color = --fc (the accent when the folder has none).
     const n = f.lc || 0;
-    const flags = h('span', { class: 'fd-flags' },
-      f.lk && h('span', { class: 'fcard-lock', 'aria-label': 'Locked folder', 'data-tip': 'Locked folder' }, icon('lock', { size: 13 })),
-      f.pinned && h('span', { class: 'fcard-pin', 'aria-label': 'Pinned' }, icon('pin', { size: 14 })));
+    const flags = h('span', { class: 'fd-flags', 'data-sig': flagSig(f) }, ...flagNodes(f));
     const name = h('span', { class: 'fcard-name', text: f.name });
-    const meta = h('span', { class: 'fcard-meta', text: `${plural(n, 'link')}${!virtual && f.up ? '  \u00b7  ' + relativeTime(f.up) : ''}` });
+    const meta = h('span', { class: 'fcard-meta', text: metaText(f, virtual) });
     const face = wide
-      ? h('a', { class: 'fcard fd-row', href: `/folder/${f.id}` }, h('span', { class: 'fd-mini', 'aria-hidden': 'true' }, icon(f.icon || 'folder', { size: 14 })), h('span', { class: 'fcard-text' }, name, meta), flags)
+      ? h('a', { class: 'fcard fd-row', href: `/folder/${f.id}` }, h('span', { class: 'fd-mini', 'aria-hidden': 'true', 'data-icon': f.icon || 'folder' }, icon(f.icon || 'folder', { size: 14 })), h('span', { class: 'fcard-text' }, name, meta), flags)
       : h('a', { class: 'fcard fd', href: `/folder/${f.id}` }, h('span', { class: 'fd-back', 'aria-hidden': 'true' }),
         h('span', { class: 'fd-sheets', 'aria-hidden': 'true' }, n > 0 && h('i', { class: 'fd-sheet s1' }), n > 2 && h('i', { class: 'fd-sheet s2' })),
-        h('span', { class: 'fd-front' }, h('span', { class: 'fd-top' }, h('span', { class: 'fd-ic', 'aria-hidden': 'true' }, icon(f.icon || 'folder', { size: 16 })), flags), h('span', { class: 'fcard-text' }, name, meta)));
+        h('span', { class: 'fd-front' }, h('span', { class: 'fd-top' }, h('span', { class: 'fd-ic', 'aria-hidden': 'true', 'data-icon': f.icon || 'folder' }, icon(f.icon || 'folder', { size: 16 })), flags), h('span', { class: 'fcard-text' }, name, meta)));
     return h('div', { class: ['fcard-wrap', wide && 'is-row', virtual && 'is-virtual', n === 0 && 'is-empty'], style: { '--fc': colorOf(f) } }, face, more);
   }
 
@@ -105,30 +128,31 @@ export async function mount(container, ctx) {
 
   const gate = createSkelGate(); let gateT = 0;   // v2.6.10 (owner): no blink when the first data arrives
   function update() {
-    const folders = engine.listFolders(), counts = engine.counts(), favCount = engine.listLinks().filter((l) => l.fv).length;
+    const folders = engine.listFolders(), counts = engine.counts(), all = engine.listLinks(), favCount = all.filter((l) => l.fv).length, savedCount = savedOn() ? all.filter((l) => l.rl && !l.del).length : 0;
     sub.textContent = folders.length ? `${plural(counts.folders, 'folder')}  \u00b7  ${plural(counts.links, 'link')}` : '';
     if (st.viewSig !== st.view) { st.viewSig = st.view; viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid'); }   // v2.6.9: not rebuilt on every change
-    const syncing = engine.status().state === 'syncing';
+    const syncing = dataWaiting(engine);   // v2.6.12: also while the first sync of a reload has not finished (it was: only while a sync runs)
     if (!folders.length && syncing) { grid = null; gate.shown(); body.replaceChildren(skeletonRows('folder', 6)); return; }
     { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: keep the skeleton a moment
     if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the folders ease in where the skeleton was
     if (!folders.length) { grid = null; body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => createAndOpen(engine, router) }, { label: 'Import links', href: '/import' }] })); return; }
     const list = sortFolders(filterFolders(folders, st), st.sort);
     const showFav = (!st.q.trim() || 'favourites'.includes(st.q.trim().toLowerCase())) && st.filter === 'all';
+    const showSaved = savedOn() && (!st.q.trim() || 'saved for later'.includes(st.q.trim().toLowerCase())) && st.filter === 'all';   // v2.6.12: the fixed Saved for later folder, right after Favourites (hidden when it is switched off)
     const wide = st.view === 'list';
-    const entries = [...(showFav ? [favouritesFolder(favCount)] : []), ...list];
-    if (!list.length && !showFav) { grid = null; body.replaceChildren(emptyState({ art: 'search', title: 'No folder matches', text: 'Try another name or clear the filter.', actions: [{ label: 'Clear filters', onClick: () => { st.q = ''; st.filter = 'all'; search.value = ''; update(); } }] })); return; }
+    const entries = [...(showFav ? [favouritesFolder(favCount)] : []), ...(showSaved ? [savedFolder(savedCount)] : []), ...list];
+    if (!list.length && !showFav && !showSaved) { grid = null; body.replaceChildren(emptyState({ art: 'search', title: 'No folder matches', text: 'Try another name or clear the filter.', actions: [{ label: 'Clear filters', onClick: () => { st.q = ''; st.filter = 'all'; search.value = ''; update(); } }] })); return; }
     // v2.6.9 (owner: "after an action everything loads again"): the grid stays; only the cards whose data changed are rebuilt, new ones are added, gone ones removed, moved ones moved
     const fresh = !grid || !grid.isConnected || grid.dataset.wide !== String(wide);
     if (fresh) { grid = h('div', { class: ['lib-grid', wide && 'is-list'], role: 'list', 'data-wide': String(wide) }); body.replaceChildren(grid); }
     // v2.6.10 (owner: after an unlock or any load, lists must not just pop): a card that appears fades in, one that goes away fades out, the rest glide to their new place
-    flip(grid, () => reconcileList(grid, entries, {
+    liveList(grid, entries, {
       key: (f) => f.id,
       sig: (f) => [f.name, f.lc || 0, f.up || 0, colorOf(f), f.icon || '', f.pinned ? 1 : 0, f.lk ? 1 : 0].join('|'),
       build: (f) => { const n = card(f, wide); n.setAttribute('role', 'listitem'); return n; },
-      enter: fresh || !st.painted ? null : (n) => softIn(n, { from: 0, ms: 260 }),
-      leave: (nodes) => { fadeRemove(nodes); }
-    }));
+      patch: (node, f) => patchCard(node, f),   // v2.6.12: in place, never rebuilt
+      enter: !(fresh || !st.painted)
+    });
     if (fresh && st.painted) softIn(grid, { from: 0.4, ms: 220 });   // a switch of view or a return from an empty state eases in
     st.painted = true;
   }

@@ -15,7 +15,6 @@ import { prefs } from '../../core/local-prefs.js';
 import { createSelect } from '../../ui/select.js';
 import { askClipboard } from '../../core/clipboard-watch.js';
 import { icon } from '../../ui/icons.js';
-import { quota as mlQuota, subscribeQuota } from '../../core/microlink.js';
 import { shotQuota, subscribeAdmin } from '../../core/admin.js';
 
 export const LONG_DESC = 100;
@@ -24,12 +23,9 @@ export const descEl = (text) => h('span', { class: ['row-desc', String(text).len
 
 /** v2.3.2: live text after a label, e.g. "(Left: 5/25)" (entry.suffix) followed by a small info button that expands a short note (entry.info) on click, tap and keyboard (no hover tooltip, v2.4.1). */
 const SUFFIX = {
-  mlLeft: () => { const q = mlQuota(); return `(Left: ${q.left}/${q.limit})`; },
   thumLeft: () => { const q = shotQuota(); return q.limit === null ? '(No limit)' : `(Left: ${q.left}/${q.limit})`; }
 };
-const EXTRA = {
-  mlLeft: () => { const q = mlQuota(); if (!q.reset || q.reset < Date.now()) return ''; const mins = Math.max(1, Math.round((q.reset - Date.now()) / 60000)); return `The counter resets in ${mins >= 90 ? Math.round(mins / 60) + ' h' : mins + ' min'}.`; }
-};
+const EXTRA = {};   // v2.6.12: the Microlink reset-time note went with the counter
 function labelEl(entry) {
   if ((!entry.suffix || !SUFFIX[entry.suffix]) && !entry.info) return h('span', { class: 'row-label' }, entry.label, entry.admin ? adminChip() : null);   // v2.6.7 (owner): a row with only `info` (no live suffix, e.g. Blur sensitive content) shows its (i) button too   // v2.4.2: `admin: true` entries carry the Admin chip
   const suf = h('span', { class: 'row-suffix' }), inner = h('span', { class: 'row-info-in' }), note = h('span', { class: 'row-info', 'aria-hidden': 'true' }, inner);   // v2.4.1: opens by click only (no hover tip), with a small height transition
@@ -37,7 +33,7 @@ function labelEl(entry) {
   const paint = () => { suf.textContent = hasSuf ? SUFFIX[entry.suffix]() : ''; const x = hasSuf && EXTRA[entry.suffix] && EXTRA[entry.suffix](); inner.textContent = (entry.info || '') + (x ? ' ' + x : ''); };
   paint();
   const live = () => { if (suf.isConnected) paint(); };
-  if (hasSuf) { subscribeQuota(live); subscribeAdmin(live); }
+  if (hasSuf) subscribeAdmin(live);
   const info = entry.info ? h('button', { type: 'button', class: 'row-i', 'aria-label': 'More about ' + entry.label, 'aria-expanded': 'false', on: { click: (e) => { e.stopPropagation(); const open = !note.classList.contains('is-open'); note.classList.toggle('is-open', open); note.setAttribute('aria-hidden', String(!open)); info.classList.toggle('is-on', open); info.setAttribute('aria-expanded', String(open)); } } }, icon('info', { size: 14 })) : null;
   return h('span', { class: 'row-label has-suffix' }, h('span', { text: entry.label }), entry.admin ? adminChip() : null, ' ', suf, info, note);
 }
@@ -87,10 +83,10 @@ export function renderControl(entry) {
   if (entry.type === 'swatch') {
     const wrap = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': entry.label }, entry.options.map((o) => h('button', { type: 'button', role: 'radio', class: 'swatch', 'aria-label': o.label, 'data-tip': o.label + ' accent', 'data-v': o.value, style: { '--c': o.color }, on: { click: () => { prefs.set(entry.key, o.value); sync(); } } }, h('i'))));
     const sync = () => wrap.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === get())));
-    // v2.6.4 (owner): under the swatches, only while the PRIMARY accent (blue) is chosen: "Use accent-based theme" (v2.6.5: default OFF = the same neutral black-gray as the other accents; ON gives the primary accent the tinted surfaces).
+    // v2.6.12 (owner): under the swatches for EVERY accent (it used to show only for blue; v2.6.4 owner text:) "Use accent-based theme" (v2.6.5: default OFF = the same neutral black-gray as the other accents; ON gives the primary accent the tinted surfaces).
     const cb = h('input', { type: 'checkbox', id: 'set-accent-tint', class: 'set-tint-cb', on: { change: () => prefs.set('ui.accentTheme', cb.checked) } });
-    const tint = h('label', { class: 'set-tint', for: 'set-accent-tint' }, cb, h('span', { class: 'set-tint-t' }, h('b', { text: 'Use accent-based theme' }), h('small', { text: 'Tints the background, cards and buttons with the accent. Off by default: neutral black-gray surfaces.' })));
-    const syncTint = () => { tint.hidden = get() !== 'blue'; cb.checked = prefs.get('ui.accentTheme', false) === true; };   // v2.6.5 (owner): default OFF
+    const tint = h('label', { class: 'set-tint', for: 'set-accent-tint' }, cb, h('span', { class: 'set-tint-t' }, h('b', { text: 'Use accent-based theme' }), h('small', { text: 'Tints the background, cards and lines with the chosen accent. Off by default: neutral black-gray surfaces.' })));
+    const syncTint = () => { tint.hidden = false; cb.checked = prefs.get('ui.accentTheme', false) === true; };   // v2.6.5 (owner): default OFF
     sync(); syncTint();
     const row = shell(entry, wrap, true); row.appendChild(tint);
     prefs.onChange('ui.accentTheme', () => { if (row.isConnected) syncTint(); });

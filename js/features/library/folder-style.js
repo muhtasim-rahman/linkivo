@@ -12,6 +12,10 @@ export const DEFAULT_COLOR = '';   // v2.6.3: empty = follows the accent color (
 export const ACCENT_COLOR = 'var(--accent-strong)';
 export const FAV_ID = 'favourites';
 export const favouritesFolder = (count = 0) => ({ id: FAV_ID, name: 'Favourites', color: '#eab308', icon: 'heart', lc: count, virtual: true });
+/** v2.6.12 (owner): the fixed "Save for later" folder, right after Favourites in the Library. Every link with `rl` is in it; it is not a stored folder. */
+export const SAVED_ID = 'saved-for-later';
+export const savedFolder = (count = 0) => ({ id: SAVED_ID, name: 'Saved for later', color: '#6366f1', icon: 'clock', lc: count, virtual: true });
+export const isVirtualFolder = (id) => id === FAV_ID || id === SAVED_ID;
 export const followsAccent = (f) => !(f && /^#[0-9a-f]{3,8}$/i.test(f.color || ''));
 export const colorOf = (f) => (followsAccent(f) ? ACCENT_COLOR : f.color);   // a CSS value (a hex or the accent variable): only ever used as --fc
 

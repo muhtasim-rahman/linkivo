@@ -21,6 +21,10 @@ import { registerDropTarget } from '../../ui/global-drop.js';   // v2.6.9
 
 const STATUS = { queued: 'Waiting', running: 'Working', paused: 'Paused', stopped: 'Stopped', failed: 'Failed', done: 'Finished' };
 
+let activeRefresh = null;   // v2.6.12: the open page's own in-place refresh (pull-to-refresh); the form (typed links, chosen files) is never touched
+/** Pull-to-refresh on Import: only the recent imports and tasks are read again; the form keeps everything the user typed. */
+export async function refresh() { if (activeRefresh) await activeRefresh(); return true; }
+
 export async function mount(container, ctx) {
   if (!getEngine()) { container.appendChild(h('div', { class: 'page' }, emptyState({ art: 'lost', title: 'Your data is not ready', text: 'Wait a moment and try again, or reload the app.', actions: [{ label: 'Open library', href: '/library', primary: true }] }))); return () => {}; }
   await loadCss('/css/pages/data.css');
@@ -59,12 +63,12 @@ export async function mount(container, ctx) {
       FINAL.includes(j.status) && h('button', { type: 'button', class: 'btn-icon is-sm', 'aria-label': 'Remove from the list', on: { click: () => ilog.remove(j.id) } }, icon('close', { size: 16 })))));
   }
   const offJob = queue.subscribe(() => renderJobs()), offRem = queue.onRemoved(() => renderJobs()), offLog = ilog?.subscribe(() => renderJobs());
-  renderJobs();
+  renderJobs(); activeRefresh = async () => { renderJobs(); };
   ilog?.purgeOld?.().catch(() => {});   // v2.2.3: "Auto delete recent imports" (setting, off by default)
 
   // ! Removed in v2.6.9 (owner: two drop fields, a custom highlight): the page-level dragover / drop handlers and the 'is-over' tint. ONE drop for the whole app now (ui/global-drop.js): a full-page
   //   overlay on every page. On this page it hands the files straight to the form (the Files tab opens by itself); the drop box here is only clicked to choose files.
   const offDrop = registerDropTarget((files) => form.addFiles(files));
   setTimeout(() => form.focus(), 80);
-  return () => { offJob(); offRem?.(); offLog?.(); offDrop(); removeDock(); form.destroy(); };
+  return () => { activeRefresh = null; offJob(); offRem?.(); offLog?.(); offDrop(); removeDock(); form.destroy(); };
 }

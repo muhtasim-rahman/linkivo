@@ -33,13 +33,16 @@
 .pv-log li { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s3); font-size: var(--fs-sm); } .pv-log li + li { border-top: 1px solid var(--line); }
 .pv-log .is-ok svg { color: var(--success); } .pv-log .is-bad svg { color: var(--danger); } .pv-log-e { font-family: var(--font-mono); font-size: var(--fs-xs); } .pv-log-m { margin-left: auto; color: var(--sub); font-size: var(--fs-xs); text-align: right; }
 .pv-det-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.pv-bar { display: grid; grid-template-columns: repeat(6, 1fr); flex: none; padding: 4px var(--s2) calc(var(--safe-b) + 4px); border-top: 1px solid var(--line); background: var(--surface); }
+.pv-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; flex: none; padding: 4px var(--s2) calc(var(--safe-b) + 4px); border-top: 1px solid var(--line); background: var(--surface); }   /* v2.6.12: three zones, the points stepper is always the exact middle */
+.pv-bar-g { display: flex; align-items: center; justify-content: space-evenly; min-width: 0; }
+.pv-bar-c { display: grid; place-items: center; padding-inline: var(--s2); }
+.pv-bar-g > .pv-act { flex: 1 1 0; min-width: 44px; }
 .pv-act { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 52px; border-radius: 12px; color: var(--sub); }
 @media (hover: hover) { .pv-act:hover { background: var(--surface-2); } } .pv-act.is-on { color: var(--warning); } .pv-act.is-on svg { fill: currentColor; fill-opacity: 0.2; }
 .pv-act-l { font-size: 11px; line-height: 1; }   /* ! unused since v2.3.2: the bar is icons only */
 .pv-act-wide { display: none; }
 .pv-fetch { display: flex; align-items: center; gap: var(--s2); padding: 6px var(--s3); font-size: var(--fs-xs); font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border-bottom: 1px solid var(--line); flex: none; }
-@media (min-width: 600px) { .pv-bar { grid-template-columns: repeat(8, 1fr); } .pv-act-wide { display: grid; } .pv-act { min-height: 48px; } }
+@media (min-width: 600px) { .pv-act-wide { display: grid; } .pv-act { min-height: 48px; } }   /* v2.6.12: save for later and edit link join the bar from 600px (one on each side of the stepper) */
 .pv-side { display: none; }
 .pv-tab-open { margin-left: auto; border-color: var(--accent-strong); background: var(--accent-strong); color: var(--accent-fg); font-weight: 700; text-decoration: none; }
 @media (hover: hover) { .pv-tab-open:hover { filter: brightness(1.06); text-decoration: none; } }
@@ -94,7 +97,7 @@
 .pv-shot-actions, .pv-det-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s3); }
 .pv-ml { display: inline-flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .btn.is-loading svg { animation: lk-spin 900ms linear infinite; }
-.pv-bar .pts { grid-column: span 2; justify-self: center; align-self: center; }
+.pv-bar .pts { justify-self: center; align-self: center; }   /* v2.6.12: ! old: grid-column: span 2 */
 
 /* Suggested links: the side column (wide) and the last tab (phone, tablet) share one look */
 .pv-side-top { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); }
@@ -128,10 +131,10 @@
 .pv-stage.has-float .pv-tabbody { padding-bottom: calc(var(--s3) + 76px); }
 
 /* Fullscreen: the WHOLE preview (header with its close button, tabs, floating buttons, action bar) fills the screen; the app's own bars step aside */
-.pv.is-full { position: fixed; inset: 0; z-index: 90; max-width: none; margin: 0; padding: 0; height: 100%; background: var(--bg); }
-.pv.is-full .pv-wrap { height: 100%; width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.pv.is-full, .pv.is-popup { position: fixed; inset: 0; z-index: 90; max-width: none; margin: 0; padding: 0; height: 100%; background: var(--bg); }   /* v2.6.12: .is-popup = the small window (the suggested column stays there) */
+.pv.is-full .pv-wrap, .pv.is-popup .pv-wrap { height: 100%; width: 100%; border: 0; border-radius: 0; box-shadow: none; }
 .pv.is-full .pv-main { grid-template-columns: minmax(0, 1fr); } .pv.is-full .pv-side { display: none; }
-.pv.is-full .pv-head { padding-top: calc(var(--safe-t) + 6px); }
+.pv.is-full .pv-head, .pv.is-popup .pv-head { padding-top: calc(var(--safe-t) + 6px); }
 html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
 .pv-fs-close { color: var(--text); background: var(--surface-2); border-radius: 50%; }
 .pv-stage.is-full, .pv-stage:fullscreen { position: relative; inset: auto; z-index: auto; padding-top: 0; }   /* ! the old stage-only fullscreen (v2.3.0) is replaced by .pv.is-full; this keeps a stray class harmless */
@@ -194,8 +197,7 @@ html[data-pv-full] #sidebar, html[data-pv-full] #bar { display: none; }
 
 /* v2.6.9 (owner item 22): the Preview in its own small window (?popup=1): only the preview, nothing that leaves it; and the placeholder the main page shows while that window is open */
 html[data-popup-win] .pv-head > .btn-icon:first-child { display: none; }
-html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n, html[data-popup-win] .pv-fs-close, html[data-popup-win] .pv-head-actions > button[aria-label*='ullscreen'] { display: none !important; }
-html[data-popup-win] .pv.is-full { padding: 0; }
+html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n { display: none !important; }   /* v2.6.12 (owner): the Fullscreen button is back in the popup header (it was hidden here since v2.6.9) */
 .pv-parked { display: grid; place-items: center; min-height: 320px; text-align: center; animation: lk-fade 220ms var(--ease) both; }
 .pv-parked-in { display: grid; justify-items: center; gap: var(--s3); padding: var(--s5) var(--s4); max-width: 520px; }
 .pv-parked-ic { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); }
@@ -224,3 +226,35 @@ html[data-popup-win] .pv.is-full { padding: 0; }
 .pv-shotstart-in { display: grid; justify-items: center; gap: var(--s2); text-align: center; max-width: 360px; color: var(--sub); }
 .pv-shotstart-in strong { color: var(--text); font-size: var(--fs-md, 1rem); }
 .pv-shotstart-in .btn { margin-top: var(--s2); }
+
+/* ---- v2.6.12 (owner): the video player (features/preview/video-player.js). 16:9 while loading (no 130 px collapse, no jump), then the video's own shape; one quiet bar that fades while playing. ---- */
+.vp { position: relative; width: 100%; aspect-ratio: var(--vp-ar, 1.7778); max-height: 100%; min-height: 160px; background: #000; border-radius: 14px; overflow: hidden; outline: none; margin-inline: auto; -webkit-user-select: none; user-select: none; }
+.vp:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.vp-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.vp.is-fs { border-radius: 0; max-height: none; aspect-ratio: auto; }
+.vp-state { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: var(--s4); text-align: center; color: #e8eaee; font-size: 13px; pointer-events: none; }
+.vp.is-loading .vp-state:not(.vp-err), .vp.is-buffering .vp-state:not(.vp-err) { display: flex; background: rgb(0 0 0 / 0.28); }
+.vp-state.vp-err { display: flex; background: rgb(0 0 0 / 0.78); pointer-events: auto; }
+.vp-state.vp-err span { color: #aeb4c0; font-size: 12px; max-width: 34ch; }
+.vp-big { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: #fff; cursor: pointer; opacity: 0; transform: scale(0.9); pointer-events: none; transition: opacity var(--t-std) var(--ease), transform var(--t-std) var(--ease); }
+.vp.is-paused:not(.is-loading):not(.is-error) .vp-big { opacity: 1; transform: none; pointer-events: auto; }
+.vp-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 22px 8px 6px; background: linear-gradient(to top, rgb(0 0 0 / 0.72), transparent); color: #fff; opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity var(--t-std) var(--ease), transform var(--t-std) var(--ease); }
+.vp.is-awake .vp-bar, .vp.is-paused .vp-bar, .vp:focus-within .vp-bar { opacity: 1; transform: none; pointer-events: auto; }
+.vp.is-error .vp-bar, .vp.is-error .vp-big { display: none; }
+.vp-b { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 700 12px / 1 var(--font-ui, inherit); cursor: pointer; transition: background-color var(--t-std) var(--ease); }
+.vp-b:active { background: rgb(255 255 255 / 0.18); }
+.vp-time { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; color: #e8eaee; }
+.vp-seek { --vp-p: 0%; flex: 1; min-width: 40px; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.vp-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--accent) var(--vp-p), rgb(255 255 255 / 0.3) var(--vp-p)); }
+.vp-seek::-moz-range-track { height: 4px; border-radius: 99px; background: rgb(255 255 255 / 0.3); }
+.vp-seek::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--accent); }
+.vp-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 4px rgb(0 0 0 / 0.5); }
+.vp-seek::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; }
+@media (hover: hover) { .vp-b:hover { background: rgb(255 255 255 / 0.14); } }
+@media (max-width: 420px) { .vp-speed { display: none; } .vp-time { font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .vp-bar, .vp-big { transition: none; } }
+
+/* v2.6.12 (owner): a screenshot is shown compactly: a calm frame, never taller than the screen can hold, centred, with its source line above it. */
+.pv-shotbox > .pv-imgwrap { max-height: min(62dvh, 560px); }
+.pv-shotbox .pv-img { border-radius: 10px; }
+.pv-note .btn + .btn { margin-left: var(--s2); }

@@ -6,6 +6,7 @@
  * API: linkMenuItems({ engine, link }) -> menu items       bulk = { ... }  each (engine, ids) -> Promise
  *      openLink(link)  copyText(text)  patchWithUndo(engine, ids, patchOf, message)  normalizeTags(text)
  */
+import { savedOn } from './saved-prefs.js';
 import { toast } from '../../ui/toast.js';
 import { h } from '../../core/dom.js';
 import { openSheet } from '../../ui/sheet.js';
@@ -23,6 +24,9 @@ import { prefs } from '../../core/local-prefs.js';
 import { LIB } from './lib-prefs.js';   // v2.6.7
 import { goTo } from '../../core/nav-bridge.js';   // v2.6.7
 import { pushUndo, undoEntry } from '../../core/undo-stack.js';   // v2.6.2: Ctrl+Z / Ctrl+Shift+Z
+
+/** v2.6.12 (owner): the old "Read later" is "Save for later" in every menu, bar, filter and list. The stored link field stays `rl` (no data change). */
+export const SAVE_ON = 'Save for later', SAVE_OFF = 'Remove from saved for later';
 
 /** v2.3.0: a plain click on a link opens the Preview (setting "Open links in"); Ctrl, Cmd, Shift, a middle click or the setting "New tab" keep the normal browser link. Returns true when it handled the click. */
 export function openInPreview(e, l, router) {
@@ -100,7 +104,7 @@ export const bulk = {
   async favourite(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.fv); return patchWithUndo(engine, ids, (l) => (all ? P.unfavourite(l) : P.favourite(l)), (n) => `${all ? 'Removed from' : 'Added to'} favourites: ${plural(n, 'link')}.`); },
   async block(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.bl); return patchWithUndo(engine, ids, (l) => (all ? P.unblock(l) : P.block(l)), (n) => `${all ? 'Unblocked' : 'Blocked from Random'}: ${plural(n, 'link')}.`); },
   // v2.3.1: read later gives +200 points (taking it away gives them back) so such links come up more often in Random
-  async readLater(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.rl); return patchWithUndo(engine, ids, (l) => (all ? P.unreadLater(l) : P.readLater(l)), (n) => `${all ? 'Removed from' : 'Added to'} read later: ${plural(n, 'link')}.`); },
+  async readLater(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.rl); return patchWithUndo(engine, ids, (l) => (all ? P.unreadLater(l) : P.readLater(l)), (n) => `${all ? 'Removed from' : 'Added to'} saved for later: ${plural(n, 'link')}.`); },
   async pin(engine, ids) { const all = ids.every((i) => engine.getLink(i)?.pn); return patchWithUndo(engine, ids, () => ({ pn: all ? null : true }), (n) => `${all ? 'Unpinned' : 'Pinned'}: ${plural(n, 'link')}.`); },
   async addTags(engine, ids) {
     // v2.6.7 (owner): one tag editor everywhere (badges with a close icon, tap a badge to edit it)
@@ -239,16 +243,16 @@ export function linkMenuItems({ engine, link: l }) {
     { separator: true },
     { label: l.pn ? 'Unpin' : 'Pin to top', icon: l.pn ? 'pin-off' : 'pin', onSelect: () => bulk.pin(engine, ids) },
     { label: l.fv ? 'Remove from favourites' : 'Add to favourites', icon: l.fv ? 'heart-off' : 'heart', onSelect: () => bulk.favourite(engine, ids) },
-    { label: l.rl ? 'Remove from read later' : 'Read later', icon: l.rl ? 'clock-x' : 'clock', onSelect: () => bulk.readLater(engine, ids) },
+    savedOn() && { label: l.rl ? SAVE_OFF : SAVE_ON, icon: l.rl ? 'clock-x' : 'clock', onSelect: () => bulk.readLater(engine, ids) },   // v2.6.12: hidden while Save for later is off (Settings)
     { label: l.bl ? 'Unblock from Random' : 'Block from Random', icon: l.bl ? 'unblock' : 'block', onSelect: () => bulk.block(engine, ids) },
     // v2.6.8 (owner): "Check link" is gone from this menu; Fetch details (the same action as the folder menu) replaces it
     { label: 'Fetch details', icon: 'cloud-down', onSelect: () => import('./fetch-missing.js').then((m) => import('../../core/app-data.js').then((d) => m.runFetchDetails({ engine, queue: d.getQueue(), ids, title: 'Fetching details' }))) },
     { separator: true },
-    { label: 'Move to folder', icon: 'folder', onSelect: () => bulk.move(engine, ids) },
+    { label: 'Move to folder', icon: 'move-folder', onSelect: () => bulk.move(engine, ids) },
     { label: 'Copy to folder', icon: 'copy-folder', onSelect: () => bulk.copy(engine, ids) },
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, onSelect: () => bulk.remove(engine, ids) }
-  ];
+  ].filter(Boolean);
 }
 
 /** v2.6.8: the menu item for the person's own blur choice. It reads the lists lazily (this file is loaded early) and flips the choice: a blurred or listed link gets "Unblur" (Do not blur), any other "Blur". */

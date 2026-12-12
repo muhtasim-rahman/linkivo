@@ -88,6 +88,24 @@ export async function loadLock(session, adapter = null) {
   return store.get();
 }
 
+/**
+ * v2.6.12 (owner: "some settings do not sync, find out why"): the auto-lock time, the vault code symbol and the hidden-vault choice are saved WITH THE ACCOUNT (so they follow every device), but they were read only once, when
+ * the app started, so a change made on another device was not seen here until a full reload. This reads them again (pull-to-refresh, and when the tab comes back to the front) and updates ONLY these fields; the lock
+ * itself (locked or open) is never touched. Offline or slow: nothing changes. Returns true when a field changed.
+ */
+export async function reloadLockSettings(adapter) {
+  const s = store.get();
+  if (s.scope !== 'account' || !s.uid || !adapter || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
+  try {
+    const v = await withTimeout(adapter.get(`users/${s.uid}/lockState`), 4000, 'lock state');
+    if (!v) return false;
+    prefs.set(cacheKey(s.uid), v);
+    const next = { away: normAway(v.away), hideVault: v.hideVault === true, vaultSep: v.vaultSep === true, vaultPrefix: ['@', '#', '%', '$', '!'].includes(v.vaultPrefix) ? v.vaultPrefix : '%' };
+    if (Object.keys(next).every((k) => s[k] === next[k])) return false;
+    store.set(next); return true;
+  } catch (e) { log.warn('lock', 'lock settings not re-read', e); return false; }
+}
+
 const wait = (n) => lockoutMs(n);
 async function guestCheck(pin) {                         // a guest's PIN: lockout, then compare the derived verifier
   const g = guestRec(); if (!g) throw fail('no_pin');

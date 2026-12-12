@@ -15,6 +15,7 @@
  * API: createLinkRow(link, { card, selecting, selected, show: { url, points, added } }) -> Element      ROW_HEIGHT  CARD_HEIGHT  CARD_MIN_WIDTH
  *      flagSpecs(link) -> [{ k, cls, label, icon }] (pure)    rowSig(link) -> string (pure: what the row shows except its flags)    patchRow(node, next, prev) -> boolean (true = updated in place)
  */
+import { savedOn } from './saved-prefs.js';
 import { flagsOf } from '../../core/sensitive-lists.js';
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -46,7 +47,7 @@ export function flagSpecs(l) {
   if (l.lk) out.push({ k: 'lk', cls: '', label: 'In a locked folder', icon: 'lock' });   // v2.5.3
   if (l.pn) out.push({ k: 'pn', cls: '', label: 'Pinned', icon: 'pin' });
   if (l.fv) out.push({ k: 'fv', cls: 'is-fav', label: 'Favourite', icon: 'heart' });
-  if (l.rl) out.push({ k: 'rl', cls: '', label: 'Read later', icon: 'clock' });
+  if (l.rl && savedOn()) out.push({ k: 'rl', cls: '', label: l.rlv ? 'Saved for later, viewed' : 'Saved for later', icon: 'clock' });
   if (l.dd) out.push({ k: 'dd', cls: 'is-dead', label: 'Dead link', icon: 'x-circle' });   // v2.3.0
   if (l.bl) out.push({ k: 'bl', cls: 'is-block', label: 'Blocked from Random', icon: 'block' });
   return out;

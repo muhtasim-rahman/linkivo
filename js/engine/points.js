@@ -46,7 +46,8 @@ const move = (l, delta) => (l.bl ? l.pt : clampPoints(pts(l) + delta));
 export function favourite(l) { if (l.fv) return null; return { fv: true, pt: move(l, 100) }; }
 export function unfavourite(l) { if (!l.fv) return null; return { fv: null, pt: move(l, -100) }; }
 /** Read later is a strong "I want to see this": +200 so such links are likely to come up in Random. Removing it takes the 200 back. */
-export function readLater(l) { if (l.rl) return null; return { rl: true, pt: move(l, 200) }; }
-export function unreadLater(l) { if (!l.rl) return null; return { rl: null, pt: move(l, -200) }; }
+// v2.6.12: saving again starts clean (not viewed); removing the save also removes the viewed mark and takes the 200 points back
+export function readLater(l) { if (l.rl) return null; return { rl: true, rlv: null, pt: move(l, 200) }; }
+export function unreadLater(l) { if (!l.rl) return null; return { rl: null, rlv: null, pt: move(l, -200) }; }
 export function block(l) { if (l.bl) return null; return { bl: true, pb: pts(l), pt: 0 }; }
 export function unblock(l) { if (!l.bl) return null; return { bl: null, pt: clampPoints(typeof l.pb === 'number' && l.pb > 0 ? l.pb : START), pb: null }; }

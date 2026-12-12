@@ -7,12 +7,16 @@
  *          v2.2.1 WATERMARK: a backup is recognised by what is INSIDE it, never by its file name. Besides `format` it carries a small `watermark`
  *          (app, type, an id derived from its content). A renamed file, even without .json, is still found; an edited file still imports (the id then no longer
  *          matches, which is reported as `verified: false`, not as an error).
+ * v2.6.12: `linkMeta` = [{ id: <link id>, image, video, audio, shot, long, og, site, author, lang, pub, canon, icon, type, theme, ... }] (keyed by the ORIGINAL link id; the importer maps it to the new ids), `history` = [{ lid, url, title, host, fid, src, ts }],
+ *          `settings` = the synced preferences (never anything about the PIN, the lock or the vault).
  * API: FORMAT_NAME FORMAT_VERSION makeWatermark(obj) buildBackup({ folders, links, source, app, now, linkMeta, history, settings }) -> object
  *      isBackup(obj) -> boolean   validateBackup(obj) -> { ok, error?, backup }   (migrates older formatVersion values)
  */
 export const FORMAT_NAME = 'linkivo-backup';
 export const FORMAT_VERSION = 1;
-const LINK_FIELDS = ['fid', 'url', 'host', 'title', 'desc', 'kw', 'pt', 'oc', 'lo', 'pn', 'fv', 'bl', 'rl', 'dd', 'tags', 'ts', 'up'];
+// v2.6.12 (owner: "is the export really a full backup?"): the audit found that `pb` (best points), `fl` (content flags) and the new `rlv` (viewed after saving) were not exported, and that `linkMeta` (thumbnail, screenshot, video, audio address,
+// long description, site, author...) and `history` stayed EMPTY because export-engine never passed them. Both are filled now (export-engine.js collectExtras) and restored on import (import-backup.js).
+const LINK_FIELDS = ['fid', 'url', 'host', 'title', 'desc', 'kw', 'pt', 'pb', 'oc', 'lo', 'pn', 'fv', 'bl', 'rl', 'rlv', 'dd', 'tags', 'fl', 'ts', 'up'];
 const FOLDER_FIELDS = ['name', 'color', 'icon', 'order', 'pinned', 'ts', 'up'];
 const pick = (rec, keys) => { const o = { id: rec.id }; for (const k of keys) if (rec[k] !== undefined && rec[k] !== null) o[k] = rec[k]; return o; };
 

@@ -39,6 +39,9 @@ const MODE_LABEL = { balanced: 'Balanced', points: 'Points only', equal: 'Equal 
 let resume = null;
 const takeResume = () => { const r = resume; resume = null; return r && Date.now() - r.at < 30 * 60 * 1000 ? r : null; };
 
+let activeRefresh = null;   // v2.6.12 (owner): pull-to-refresh works on Random. It never changes the link on screen or the session: only the filter counts and the cards are read again
+export async function refresh() { if (activeRefresh) await activeRefresh(); return true; }
+
 export async function mount(container, ctx) {
   const engine = getEngine(), router = ctx.router;
   await loadCss('/css/pages/random.css');
@@ -158,7 +161,12 @@ export async function mount(container, ctx) {
         : [h('span', { class: 'rnd-chip is-quiet', role: 'listitem', text: 'No filters' })]));
     }
     u.warn.hidden = n !== 0;
-    setText(u.warn, n === 0 ? (engine.listLinks().length ? 'The filters leave no links. Loosen the filters (on the right, or below on a phone).' : 'Add links to a folder first. Random Discover picks from your own library.') : '');
+    // v2.6.12 (owner): "The filters leave no links. Loosen the filters or <clear all filters>": the last words are a button that resets every filter.
+    if (n === 0) {
+      if (engine.listLinks().length) {
+        if (u.warn.dataset.kind !== 'filters') { u.warn.dataset.kind = 'filters'; u.warn.replaceChildren('The filters leave no links. Loosen them, or ', h('button', { type: 'button', class: 'rnd-warn-clear', on: { click: () => { for (const c of [...chips]) clearFilter(filters, c.key); saveFilters(prefs, filters); panel.refresh(); paintCard(); } } }, 'clear all filters'), '.'); }
+      } else { u.warn.dataset.kind = 'empty'; setText(u.warn, 'Add links to a folder first. Random Discover picks from your own library.'); }
+    } else { u.warn.dataset.kind = ''; setText(u.warn, ''); }
   }
 
   // ---- picking and opening --------------------------------------------------------------------------------------------------------------------
@@ -317,5 +325,6 @@ export async function mount(container, ctx) {
     paintCard(); paintQuick(); paintRecent(); openPreview(back.current);
   } else if (presetFolder) next(true);   // "Random from this folder": no panel stop, a link opens straight away
   document.title = 'Random Discover | Linkivo';
-  return () => { disposed = true; trail.length = 0; clearTimeout(liveT); offLive.forEach((o) => o()); mini.destroy(); if (playLayer) { const l = playLayer; playLayer = null; l.remove(); } stopAuto(); off(); document.removeEventListener('keydown', onKey); wideMq.removeEventListener && wideMq.removeEventListener('change', placeStrip); try { stopPreview && stopPreview(); } catch { /* ignore */ } try { filterSheet && filterSheet.close(); } catch { /* ignore */ } try { optSheet && optSheet.close(); } catch { /* ignore */ } delete document.documentElement.dataset.rnd; setBar(true); };
+  activeRefresh = async () => { if (disposed) return; panel.refresh(); if (!hub.hidden) { paintCard(); paintRecent(); } paintStrip(); };
+  return () => { activeRefresh = null; disposed = true; trail.length = 0; clearTimeout(liveT); offLive.forEach((o) => o()); mini.destroy(); if (playLayer) { const l = playLayer; playLayer = null; l.remove(); } stopAuto(); off(); document.removeEventListener('keydown', onKey); wideMq.removeEventListener && wideMq.removeEventListener('change', placeStrip); try { stopPreview && stopPreview(); } catch { /* ignore */ } try { filterSheet && filterSheet.close(); } catch { /* ignore */ } try { optSheet && optSheet.close(); } catch { /* ignore */ } delete document.documentElement.dataset.rnd; setBar(true); };
 }

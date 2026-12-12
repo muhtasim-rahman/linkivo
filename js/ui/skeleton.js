@@ -41,3 +41,16 @@ export function createSkelGate({ min = 260 } = {}) {
     reveal() { const was = !!at; at = 0; return was; }
   };
 }
+
+/**
+ * v2.6.12 (owner: "the skeleton shows only when the list is empty AND a sync runs; show it where data is really waiting"): is data for this page still on its way?
+ * True while a sync runs, AND while an account's FIRST sync of this session has not finished yet (a reload: the local copy may be empty or old, and the account is being asked), unless the device is offline
+ * or the sync failed (then waiting would never end). A guest/local engine has nothing to wait for. Pure over the engine's status(), tested.
+ */
+export function dataWaiting(engine) {
+  const st = engine && engine.status ? engine.status() : null;
+  if (!st) return false;
+  if (st.state === 'syncing') return true;
+  if (st.state === 'offline' || st.state === 'error') return false;
+  return st.kind === 'cloud' && !st.lastSync;
+}

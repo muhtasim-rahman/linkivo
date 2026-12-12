@@ -5,26 +5,35 @@
  * API: relatedBlock(engine, link, { limit = 20, collapse = null }) -> Element   (v2.6.5: a "All folders / This folder" switch, default All folders)
  *      `collapse` = { open: boolean, onToggle() } adds the hide / show button of the side column (wide screens only).
  */
+import { flagsOf } from '../../core/sensitive-lists.js';
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { faviconUrl, linkTitle } from '../library/folder-style.js';
-import { relatedLinks } from './preview-model.js';
+import { relatedLinks, reorderForTrail } from './preview-model.js';
 import { createThumb, thumbsOn } from '../../ui/thumb.js';   // v2.6.8
 import { prefs } from '../../core/local-prefs.js';
+
+// ---- v2.6.12 (owner): the links opened in this visit of the preview (see preview-model.js reorderForTrail). A visit = previews that follow each other (a suggestion click); a pause longer than VISIT_GAP_MS starts a new one.
+const VISIT_GAP_MS = 4000;
+let trail = [], closedAt = 0; const rolls = new Map();
+export function noteOpened(id) { if (Date.now() - closedAt > VISIT_GAP_MS) { trail = []; rolls.clear(); } if (trail[trail.length - 1] !== id) trail.push(id); if (trail.length > 40) trail = trail.slice(-40); }
+export const noteClosed = () => { closedAt = Date.now(); };
+const roll = (id) => { if (!rolls.has(id)) rolls.set(id, Math.random()); return rolls.get(id); };
 
 /** v2.6.5 (owner): the list can come from ALL folders (default) or from the folder of the link only; the choice is kept for this visit of the app. */
 let relScope = 'all';
 export function relatedBlock(engine, link, { limit = 20, collapse = null } = {}) {
   let shown = limit;   // v2.6.8 (owner): \"Show 20 more\" adds another page of suggestions (at most 100 in all)
-  const compute = () => relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, shown);
+  // v2.6.12: ask for a few more, move the recently opened ones back (or to the end), cut to the size
+  const compute = () => reorderForTrail(relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, shown + 40), trail, roll).slice(0, shown);
   const item = (x) => {
     // v2.6.8 (owner): a thumbnail instead of the small site icon (Settings > Preview > Thumbnails in suggested links)
     const fav = prefs.get('preview.relThumbs', true) !== false && thumbsOn()
-      ? h('span', { class: 'pv-side-thumb', 'aria-hidden': 'true' }, createThumb({ engine, id: x.id, host: x.host, url: x.url, variant: 'sm' }))
+      ? h('span', { class: 'pv-side-thumb', 'aria-hidden': 'true' }, createThumb({ engine, id: x.id, host: x.host, url: x.url, variant: 'sm', fl: flagsOf(x) })   /* v2.6.12 (owner): a sensitive link's thumbnail in Suggested is blurred like everywhere else (it was the one place that did not pass the flags) */)
       : null;
     if (fav) return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' }, fav,
       h('span', { class: 'pv-side-tx' }, h('span', { class: 'pv-side-t', text: linkTitle(x) }), h('span', { class: 'pv-side-u', text: x.host || '' }))));
-    const fav2 = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true' }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
+    const fav2 = h('span', { class: 'pv-side-fav', 'aria-hidden': 'true', 'data-sx': flagsOf(x) || null }, h('span', { text: (x.host || '?').replace(/^www\./, '').charAt(0).toUpperCase() }));
     const im = h('img', { src: faviconUrl(x.host), alt: '', width: '20', height: '20', loading: 'lazy', referrerpolicy: 'no-referrer' });
     im.addEventListener('error', () => im.remove(), { once: true }); fav2.appendChild(im);
     // data-replace: swaps the history entry, so Back leaves the preview for the folder in one step (v2.4.1)

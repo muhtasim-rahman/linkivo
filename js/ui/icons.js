@@ -65,6 +65,7 @@ const I = {
   // v2.6.11 (owner): Find duplicate links is a PAIR of equal cards (an "=" between them); Copy to folder is a folder with a copy square in front of it; Background jobs is a queue of two bars
   // (it shared the clock with Read later, and Copy to folder shared `copy` with Copy URL). ! old dup-find: 'r:3,3,10,10,2|M16 8.500h1a2 2 0 0 1 2 2V12|o:15.500,15.500,3.500|M18 18l3 3'
   'dup-find': 'r:3,5,7.500,14,2|r:13.500,5,7.500,14,2|M10.500 10.500h3|M10.500 13.500h3',
+  'move-folder': 'M3 17.500V6a2 2 0 0 1 2-2h3l2 2h7a2 2 0 0 1 2 2v3|M11 16h10|M18 12.500l3.500 3.500-3.500 3.500',   // v2.6.12 (owner): Move to a folder has its own icon (a folder and an arrow), like Copy to a folder (a folder with a plus)
   'copy-folder': 'M3 17V6a2 2 0 0 1 2-2h3l2 2h4a2 2 0 0 1 2 2v1.500|r:9,10,12,10,2|M15 12.500v5|M12.500 15h5',
   jobs: 'r:3,4,18,6,2|r:3,14,18,6,2|f:7,7,1|M11 7h6|f:7,17,1|M11 17h4',
   'folder-open': 'M4 20h13a2 2 0 0 0 1.900-1.400L21 10H8L5.500 18.300|M4 20V6a2 2 0 0 1 2-2h3.500l2 2H17a2 2 0 0 1 2 2v2',
@@ -120,6 +121,8 @@ const I = {
   image: 'r:3.500,4.500,17,15,2|o:9,10,1.700|M4 17.500l5-4.500 4 3.500 3-2.500 4.500 4',
   video: 'r:3,6,13.500,12,2.500|M16.500 10.500L21 8v8l-4.500-2.500',
   music: 'M9 17.500v-12l10-2v12|o:6.500,17.500,2.500|o:16.500,15.500,2.500',
+  volume: 'M4 9.500h3L12 5.500v13L7 14.500H4z|M15.500 9a4 4 0 0 1 0 6|M18 6.500a8 8 0 0 1 0 11',   // v2.6.12: the video player
+  'volume-off': 'M4 9.500h3L12 5.500v13L7 14.500H4z|M16 9.500l5 5|M21 9.500l-5 5',
   game: 'r:3,8,18,10,4|M8 11v4|M6 13h4|f:15.500,12,1|f:17.800,14.200,1',
   news: 'r:4,4.500,16,15,2|M8 9h8|M8 12.500h8|M8 16h5',
   shopping: 'M4 5h2l2 11h9.500l2-8H7|o:9.500,19.500,1.300|o:17,19.500,1.300',

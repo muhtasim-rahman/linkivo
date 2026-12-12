@@ -312,3 +312,19 @@ html.is-dragsel, html.is-dragsel * { user-select: none !important; -webkit-user-
 
 /* v2.6.10 (owner): the three-dot of a Library folder card highlights in the FOLDER's own colour on hover, not the accent colour */
 @media (hover: hover) { .fcard-more:hover, .fcard-more:focus-visible { background: color-mix(in srgb, var(--fc, var(--accent)) 26%, transparent); color: var(--text); } }
+
+/* ---- v2.6.12 (owner: update only what changed, with a short transition): a folder card that is patched in place (ui/live.js) glides to its new colour, paleness and sheets ---- */
+.fd-back, .fd-back::before, .fd-ic, .fd-mini, .fd-mini::before, .fd-mini::after, .fd-sheet { transition: background-color var(--t-large) var(--ease), border-color var(--t-large) var(--ease), color var(--t-large) var(--ease), opacity var(--t-large) var(--ease), transform var(--t-std) var(--ease); }
+.fcard-wrap .fd-back, .fcard-wrap .fd-back::before { transition: background-color var(--t-large) var(--ease), opacity var(--t-large) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .fd-back, .fd-back::before, .fd-ic, .fd-mini, .fd-mini::before, .fd-mini::after { transition: none; } }
+
+/* ---- v2.6.12 (owner): (1) renaming a folder never covers the "n links" line: the field is exactly one title line tall, starts at the top of the row, and the line below moves 4px down while renaming.
+   (2) on a small device the folder title is ONE line with an ellipsis and the rename pencil stays on that line, beside the title. ---- */
+.fp-trow .fp-rename { top: 0; translate: 0 0; height: 100%; min-height: calc(1.2em + 4px); box-sizing: border-box; }
+.fp-sub { transition: margin-top var(--t-std) var(--ease); }
+.fp-trow.is-renaming + .fp-sub { margin-top: 4px; }
+@media (max-width: 899px) {
+  .fp-trow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .fp-trow > .fp-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .fp-trow > .fp-edit { flex: none; margin: 0; }
+}

@@ -48,7 +48,7 @@
 
 /* ---- v2.6.3 (owner): the lock screen on a phone uses the whole width. The keys are wide rounded keys that stretch edge to edge (they were small circles with big gaps on the sides), the heading stays
    at the top and the keypad sits low where the thumb is. Popups that carry a keypad (PIN gates) keep the compact circles. ---- */
-.lock-why { margin: -4px 0 10px;   /* v2.6.11 (owner, photo): a small gap between this note and the keypad. ! old: margin: -4px 0 0 */ color: var(--sub); font-size: var(--fs-xs); text-align: center; }   /* v2.6.7: lives inside .pin, under the dots */
+.lock-why { margin: -4px 0 0; padding-bottom: clamp(3px, 0.8vh, 8px);   /* v2.6.12 (owner): the gap between this note and the keypad follows the DEVICE HEIGHT. PC (mouse): small, 3 to 8 px. It is padding, not margin, so it never collapses into the keypad's own margin (that is why v2.6.11 changed only the PC: on a phone the 10 px margin merged with the keypad's 8 px and grew by 2 px). ! old (v2.6.11): margin: -4px 0 10px */ color: var(--sub); font-size: var(--fs-xs); text-align: center; }   /* v2.6.7: lives inside .pin, under the dots */
 @media (max-width: 640px) {
   .lock { align-items: stretch; padding-left: var(--s3); padding-right: var(--s3); }
   /* v2.6.7 (owner): ONE balanced block. Icon, title, name and dots sit close together (the gaps were far too big), a little air above the icon, the keypad is a bit wider (less empty
@@ -65,6 +65,10 @@
   .lock .pin-key svg { width: 22px; height: 22px; }
   .lock-links { margin-top: var(--s2); padding-bottom: var(--s2); }
 }
+
+/* v2.6.12 (owner): on a phone (touch) the gap is bigger and grows with the screen height (8 to 24 px); a short screen gets a small one so nothing overflows, a very tall one never gets a huge one */
+@media (hover: none) and (pointer: coarse) { .lock-why { padding-bottom: clamp(8px, 2.6vh, 24px); } }
+@media (max-height: 560px) { .lock-why { padding-bottom: 4px; } }
 
 /* v2.6.3: while the app behind is being put back after a correct PIN, the lock screen stays and does not take presses */
 .lock.is-opening { pointer-events: none; }

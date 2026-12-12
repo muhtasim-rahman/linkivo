@@ -40,6 +40,9 @@ subscribeVault((v) => { if (!v.open) index.clear(); });   // v2.5.3: links of an
 const codeLike = (t) => vaultOn() && VAULT_PREFIXES.includes(String(t ?? '').trim()[0]);
 const marked = (text, words) => highlightParts(text, words).map((p) => (p.hit ? h('mark', { text: p.text }) : p.text));
 
+let activeRefresh = null;   // v2.6.12: pull-to-refresh on Search repaints the results from the freshly synced data; the typed text and the scroll stay
+export async function refresh() { if (activeRefresh) await activeRefresh(); return true; }
+
 export async function mount(container, ctx) {
   await loadCss('/css/pages/search.css');
   const engine = getEngine(), router = ctx.router, store = historyStore();
@@ -149,5 +152,6 @@ export async function mount(container, ctx) {
     e.preventDefault(); e.stopPropagation(); input.focus(); try { input.select(); } catch { /* not selectable */ }
   };
   document.addEventListener('click', onSearchTab, true);
-  return () => { clearTimeout(timer); off(); offEngine(); container.removeEventListener('scroll', onScroll); document.removeEventListener('click', onSearchTab, true); };
+  activeRefresh = async () => { paint({}); };
+  return () => { activeRefresh = null; clearTimeout(timer); off(); offEngine(); container.removeEventListener('scroll', onScroll); document.removeEventListener('click', onSearchTab, true); };
 }

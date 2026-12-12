@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.11';
+const VERSION = '2.6.12';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -69,6 +69,7 @@ const PRECACHE = [
   '/css/components/global-drop.css',
   '/css/components/kit.css',
   '/css/components/nav.css',
+  '/css/components/selection-bar.css',
   '/css/components/sheet.css',
   '/css/components/toast.css',
   '/css/components/tooltip.css',
@@ -94,6 +95,7 @@ const PRECACHE = [
   '/css/pages/share.css',
   '/css/pages/splash.css',
   '/js/boot.js',
+  '/js/core/accent-surfaces.js',
   '/js/core/activity.js',
   '/js/core/admin.js',
   '/js/core/app-data.js',
@@ -188,6 +190,7 @@ const PRECACHE = [
   '/js/features/duplicates/duplicates-page.js',
   '/js/features/export/backup-crypto.js',
   '/js/features/export/backup-reminder.js',
+  '/js/features/export/backup-settings.js',
   '/js/features/export/copy-clipboard.js',
   '/js/features/export/export-engine.js',
   '/js/features/export/export-sheet.js',
@@ -243,6 +246,8 @@ const PRECACHE = [
   '/js/features/library/merge-plan.js',
   '/js/features/library/pickers.js',
   '/js/features/library/recycle-bin-page.js',
+  '/js/features/library/saved-later.js',
+  '/js/features/library/saved-prefs.js',
   '/js/features/lock/forgot-pin.js',
   '/js/features/lock/lock-actions.js',
   '/js/features/lock/lock-controller.js',
@@ -261,6 +266,7 @@ const PRECACHE = [
   '/js/features/preview/preview-tabs.js',
   '/js/features/preview/report-flow.js',
   '/js/features/preview/sens-section.js',
+  '/js/features/preview/video-player.js',
   '/js/features/profile/banner-carousel.js',
   '/js/features/profile/country-picker.js',
   '/js/features/profile/image-crop.js',
@@ -336,6 +342,7 @@ const PRECACHE = [
   '/js/ui/image-menu.js',
   '/js/ui/img-fade.js',
   '/js/ui/keyed.js',
+  '/js/ui/live.js',
   '/js/ui/lock-button.js',
   '/js/ui/long-press.js',
   '/js/ui/motion.js',
@@ -351,6 +358,7 @@ const PRECACHE = [
   '/js/ui/sel-bar.js',
   '/js/ui/sel-guard.js',
   '/js/ui/select.js',
+  '/js/ui/selection-bar.js',
   '/js/ui/settings-shortcut.js',
   '/js/ui/sheet.js',
   '/js/ui/shortcut-help.js',

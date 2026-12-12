@@ -82,6 +82,27 @@ export class CloudEngine extends Engine {
     try { const v = await this.adapter.get(`linkMeta/${this.uid}/${id}`); if (!v || typeof v !== 'object') return null; const rec = { id, ...v }; await this.db.put('linkMeta', rec).catch(() => {}); return rec; } catch { return null; }
   }
 
+  /** v2.6.12: the backup also gets what only the account holds (a record this device never opened): ONE read of the whole linkMeta tree of this account, merged under this device's values. Offline: this device's copy only. */
+  async exportLinkMeta(ids) {
+    const local = await super.exportLinkMeta(ids), byId = new Map(local.map((m) => [m.id, m]));
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return local;
+    try {
+      const all = await this.adapter.get(`linkMeta/${this.uid}`), want = new Set(ids);
+      if (all && typeof all === 'object') for (const [id, v] of Object.entries(all)) { if (!want.has(id) || !v || typeof v !== 'object') continue; const { checkedAt: _c, ...rest } = v; byId.set(id, { ...rest, ...(byId.get(id) || {}), id }); }
+    } catch { /* this device's copy is still a good backup */ }
+    return [...byId.values()];
+  }
+  /** v2.6.12 (owner: "a screenshot saved in my account still showed the take-a-screenshot card"): getLinkMeta returns this device's record as soon as there IS one, even when that record lacks fields the account
+   *  has (a saved screenshot, a video). This one asks the account too and FILLS THE GAPS (this device's values win), then keeps the result locally. Offline, vault and unknown links fall back to getLinkMeta. */
+  async getLinkMetaFresh(id) {
+    if (this.lk.links.has(id) || !this.links.has(id) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return this.getLinkMeta(id);
+    try {
+      const v = await this.adapter.get(`linkMeta/${this.uid}/${id}`);
+      if (v && typeof v === 'object') { const local = (await super.getLinkMeta(id)) || {}, rec = { ...v, ...local, id }; for (const k of Object.keys(v)) if (rec[k] == null || rec[k] === '') rec[k] = v[k]; await this.db.put('linkMeta', rec).catch(() => {}); return rec; }
+    } catch { /* fall back below */ }
+    return this.getLinkMeta(id);
+  }
+
   /** v2.5.6: the page data of a link in ONE named tree ('normal' | 'vault'), whatever the lk sets say right now (they flip before the chunks run while a link changes trees).
    *  Normal: this device's cache first, then the database. Vault: memory, then the database (needs the open session; null when it is not there). Never throws. */
   async _metaIn(id, tree) {

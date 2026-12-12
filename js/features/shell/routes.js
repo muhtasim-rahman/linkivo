@@ -4,6 +4,7 @@
  *          placeholder page until their version arrives, so every URL that will exist already works.
  * Route fields: see core/router.js. `nobar: true` (v2.3.0) hides the phone bottom bar for that route. `index: true` marks a public, indexable page (SEO, see core/page-meta.js); `desc` is its meta description.  `tab` tells the shell which nav item is active.  `refresh: true` lets the page take part in pull-to-refresh (pages whose content can change: lists, history, profile); the page module may export refresh(ctx).  `since` is the version that delivers the page.
  */
+// v2.6.12 (owner): pull-to-refresh also works on Import, Search, Random, Docs, Terms, Privacy and 404 (`refresh: true`). Blocked on purpose: Preview (the page is a player), Share, Login, Reactivate, Auth action.
 const stub = () => import('./pages/stub-page.js');
 const settings = () => import('../settings/settings-page.js');
 const libraryPage = () => import('../library/library-page.js');
@@ -23,11 +24,11 @@ export const ROUTES = [
 
   { id: 'library', pattern: '/library', title: 'Library', parent: null, guard: 'auth', tab: 'library', refresh: true, load: libraryPage },
   { id: 'folder', pattern: '/folder/:fid', title: 'Folder', parent: '/library', guard: 'auth', tab: 'library', refresh: true, load: folderPage },
-  { id: 'import', pattern: '/import', title: 'Import links', parent: '/library', guard: 'auth', tab: 'import', load: importPage },
+  { id: 'import', pattern: '/import', title: 'Import links', parent: '/library', guard: 'auth', tab: 'import', refresh: true, load: importPage },
   { id: 'link', pattern: '/link/:lid', title: 'Preview', parent: (p, env, st) => st.from || '/library', guard: 'auth', tab: 'library', nobar: true, load: () => import('../preview/preview-page.js') },   // v2.3.0: real page; nobar hides the phone bottom bar
-  { id: 'search', pattern: '/search', title: 'Search', parent: '/library', guard: 'auth', tab: 'search', load: () => import('../search/search-page.js') },   // v2.3.0
+  { id: 'search', pattern: '/search', title: 'Search', parent: '/library', guard: 'auth', tab: 'search', refresh: true, load: () => import('../search/search-page.js') },   // v2.3.0
   { id: 'share', pattern: '/share', title: 'Save to Linkivo', parent: '/library', guard: 'open', shell: false, load: () => import('../share/share-page.js') },   // v2.3.0: Web Share Target
-  { id: 'random', pattern: '/random', title: 'Random Discover', parent: '/library', guard: 'auth', tab: 'random', load: () => import('../random/random-page.js') },   // v2.4.1: real page
+  { id: 'random', pattern: '/random', title: 'Random Discover', parent: '/library', guard: 'auth', tab: 'random', refresh: true, load: () => import('../random/random-page.js') },   // v2.4.1: real page
   { id: 'history', pattern: '/profile/history', title: 'History', parent: '/profile', guard: 'auth', tab: 'menu', refresh: true, load: () => import('../history/history-page.js') },   // v2.4.1: real page
 
   { id: 'activity', pattern: '/profile/activity', title: 'Activity', parent: '/profile', guard: 'auth', tab: 'menu', refresh: true, load: () => import('../insights/activity-page.js') },   // v2.5.2
@@ -39,9 +40,9 @@ export const ROUTES = [
   { id: 'recycle-bin', pattern: '/settings/recycle-bin', title: 'Recycle Bin', parent: '/settings', guard: 'auth', refresh: true, tab: 'settings', load: recyclePage },
   { id: 'settings-section', pattern: '/settings/:section', title: 'Settings', parent: (p, env) => (env.isWide ? '/library' : '/menu'), guard: 'auth', refresh: true, tab: 'settings', load: settings },
 
-  { id: 'terms', pattern: '/terms', title: 'Terms', fullTitle: 'Terms of use - Linkivo', desc: 'The terms of use for Linkivo, a free link manager by Muhtasim Rahman.', index: true, parent: '/library', guard: 'open', load: () => import('../legal/legal-page.js') },
-  { id: 'privacy', pattern: '/privacy', title: 'Privacy', fullTitle: 'Privacy - Linkivo', desc: 'How Linkivo handles your data: what is stored, where, who can see it, and how to export or delete everything.', index: true, image: '/assets/social/og-vault.jpg', imageAlt: 'Linkivo privacy: locked folders behind a code', parent: '/library', guard: 'open', load: () => import('../legal/legal-page.js') },
-  { id: 'docs', pattern: '/docs', title: 'Documentation', fullTitle: 'Documentation - Linkivo', desc: 'A guide to every Linkivo feature: folders, import, search, Random Discover, locked folders, backup and settings.', index: true, image: '/assets/social/og-overview.jpg', parent: '/library', guard: 'open', load: () => import('../docs/docs-page.js') },
-  { id: 'docs-topic', pattern: '/docs/:topic', title: 'Documentation', index: true, parent: '/docs', guard: 'open', load: () => import('../docs/docs-page.js') },
-  { id: 'not-found', pattern: '*', title: 'Page not found', parent: '/library', guard: 'open', stub: 'lost', load: () => import('./pages/not-found-page.js') }   // v2.4.2: its own centred page
+  { id: 'terms', pattern: '/terms', title: 'Terms', fullTitle: 'Terms of use - Linkivo', desc: 'The terms of use for Linkivo, a free link manager by Muhtasim Rahman.', index: true, parent: '/library', guard: 'open', refresh: true, load: () => import('../legal/legal-page.js') },
+  { id: 'privacy', pattern: '/privacy', title: 'Privacy', fullTitle: 'Privacy - Linkivo', desc: 'How Linkivo handles your data: what is stored, where, who can see it, and how to export or delete everything.', index: true, image: '/assets/social/og-vault.jpg', imageAlt: 'Linkivo privacy: locked folders behind a code', parent: '/library', guard: 'open', refresh: true, load: () => import('../legal/legal-page.js') },
+  { id: 'docs', pattern: '/docs', title: 'Documentation', fullTitle: 'Documentation - Linkivo', desc: 'A guide to every Linkivo feature: folders, import, search, Random Discover, locked folders, backup and settings.', index: true, image: '/assets/social/og-overview.jpg', parent: '/library', guard: 'open', refresh: true, load: () => import('../docs/docs-page.js') },
+  { id: 'docs-topic', pattern: '/docs/:topic', title: 'Documentation', index: true, parent: '/docs', guard: 'open', refresh: true, load: () => import('../docs/docs-page.js') },
+  { id: 'not-found', pattern: '*', title: 'Page not found', parent: '/library', guard: 'open', stub: 'lost', refresh: true, load: () => import('./pages/not-found-page.js') }   // v2.4.2: its own centred page
 ];

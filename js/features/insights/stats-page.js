@@ -4,6 +4,7 @@
  *          Locked folders are never counted (they are not in the engine).
  * Page module: mount(container, ctx) -> unmount
  */
+import { savedOn } from '../library/saved-prefs.js';
 import { h } from '../../core/dom.js';
 import { refreshButton } from '../../ui/refresh-button.js';
 import { loadCss } from '../../core/css-loader.js';
@@ -27,7 +28,7 @@ export async function mount(container) {
     if (!s.links) { body.replaceChildren(emptyState({ art: 'library', title: 'Nothing to count yet', text: 'Save or import some links and the numbers appear here.', actions: [{ label: 'Import links', href: '/import' }] })); return; }
     const max = Math.max(1, ...s.months.map((m) => m.count));
     body.replaceChildren(
-      h('div', { class: 'st-grid' }, stat(s.folders, plural(s.folders, 'folder').replace(/^\d+ /, '')), stat(s.links, 'links'), stat(s.favourites, 'favourites'), stat(s.readLater, 'read later'), stat(s.tagged, 'tagged'), stat(s.dead, 'dead links')),
+      h('div', { class: 'st-grid' }, stat(s.folders, plural(s.folders, 'folder').replace(/^\d+ /, '')), stat(s.links, 'links'), stat(s.favourites, 'favourites'), ...(savedOn() ? [stat(s.readLater, 'saved for later')] : []), stat(s.tagged, 'tagged'), stat(s.dead, 'dead links')),
       h('section', { class: 'st-sec' }, h('h2', { class: 'st-h', text: 'Added in the last 6 months' }), h('div', { class: 'st-bars', role: 'img', 'aria-label': s.months.map((m) => `${m.label}: ${m.count}`).join(', ') }, s.months.map((m) => h('div', { class: 'st-bar' }, h('span', { class: 'st-fill', style: { height: `${Math.round((m.count / max) * 100)}%` } }), h('span', { class: 'st-m', text: m.label }))))),
       list('Biggest folders', s.topFolders, 'No folders yet.'), list('Most saved sites', s.topHosts, 'No sites yet.'), list('Most used tags', s.topTags, 'No tags yet.'));
   };

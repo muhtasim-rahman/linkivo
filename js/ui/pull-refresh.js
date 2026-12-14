@@ -15,7 +15,7 @@
  * API: initPullRefresh({ scroller, onRefresh, onReload, enabled, reloadEnabled }) -> destroy()
  *      pullDistance(dy, max) -> number (pure)    indicatorY(d, inset) -> px offset of the indicator (pure)    pullStage(d, reloadOn) -> 'pull' | 'refresh' | 'reload' (pure)
  *      stageHint(stage, reloadOn) -> string (pure)    stageFill(d, reloadOn) -> 0..1 fill of the outer ring (pure)    reloadRingOn(d, reloadOn) -> boolean (pure, v2.6.10)
- *      THRESHOLD (= REFRESH_AT 180), RELOAD_AT 380, RELOAD_START 220, REST (old), restY(inset), MAX
+ *      THRESHOLD (= REFRESH_AT 180), RELOAD_AT 350, RELOAD_START 220, REST (old), restY(inset), MAX
  */
 import { h } from '../core/dom.js';
 import { hardLayerCount } from '../core/nav-stack.js';   // v2.6.5
@@ -25,8 +25,9 @@ import { log } from '../core/logger.js';
 // ! old (v2.6.9): THRESHOLD 180, RELOAD_AT 275, MAX 310 and a damped exp curve. v2.6.10 (owner): refresh 275, reload 400, a 25 px gap before the reload ring starts.
 // ! old (v2.6.10): THRESHOLD 275, RELOAD_GAP 25 (ring from 300). v2.6.11 (owner): refresh 225, reload 400, the reload ring starts at 270 (so the gap is now 45 px).
 // ! old (v2.6.11): THRESHOLD 225, RELOAD_AT 400, RELOAD_START 270. v2.6.12 (owner): refresh 180, reload 380, the reload ring starts at 220 (a 40 px gap).
+// ! old (v2.6.12): RELOAD_AT 380. v2.6.13 (owner): refresh 180, reload 350, ring from 220.
 export const THRESHOLD = 180, REST = 72, MAX = 460, RELOAD_START = 220;
-export const REFRESH_AT = THRESHOLD, RELOAD_AT = 380, RELOAD_GAP = RELOAD_START - REFRESH_AT;
+export const REFRESH_AT = THRESHOLD, RELOAD_AT = 350, RELOAD_GAP = RELOAD_START - REFRESH_AT;
 const CHIP = 30, HIDDEN = -(CHIP + 12);
 
 /** v2.6.10: 1:1 with the finger up to the reload height (so 225 and 400 are real pull heights), then it stiffens and never passes `max`. */
@@ -41,7 +42,7 @@ export const pullStage = (d, reloadOn = true) => (reloadOn && d >= RELOAD_AT ? '
 export function stageHint(stage, reloadOn = true, d = Infinity) {
   if (!reloadOn || stage === 'pull') return '';
   if (stage === 'reload') return 'Release to reload the app';
-  return d < RELOAD_START ? '' : 'Release to refresh, or keep pulling to reload';   // v2.6.12 (owner): no note between 180 and 220; the reload note only shows once the outer ring starts (220)
+  return d < RELOAD_START ? 'Release to refresh' : 'Release to refresh, or keep pulling to reload';   // v2.6.13 (owner): 180 to 219 = the refresh note, from 220 also the reload note
 }
 /** How full the outer (reload) ring is: 0 until RELOAD_START (270, a little above the refresh height), 1 at the reload height. */
 export const stageFill = (d, reloadOn = true) => (!reloadOn || d <= RELOAD_START ? 0 : Math.min(1, (d - RELOAD_START) / (RELOAD_AT - RELOAD_START)));

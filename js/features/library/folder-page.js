@@ -27,7 +27,7 @@ import { mountDock } from '../../ui/dock.js';
 import { selBarContent } from '../../ui/sel-bar.js';
 import { flashRow, softIn } from '../../ui/motion.js';   // v2.6.3: Show in folder; v2.6.9: softIn (a refreshed or filtered list fades in)
 import { skeletonRows, createSkelGate, dataWaiting } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: the skeleton stays at least a moment, the content then fades in
-import { fileKind } from '../preview/preview-model.js';   // v2.6.9: photo / video / PDF filter
+import { fileKind, videoSource } from '../preview/preview-model.js';   // v2.6.9: photo / video / PDF filter
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade below the fixed header while stuck
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7): drag a rectangle with the mouse
 import { refreshButton } from '../../ui/refresh-button.js';   // v2.6.3
@@ -65,7 +65,13 @@ import { savePageState, takePageState } from '../../core/page-state.js';   // v2
 export const lenClass = (name) => { const n = [...String(name || '')].length; return n > 40 ? 'xs' : n > 25 ? 's' : n > 15 ? 'm' : 'l'; };
 export const TOP_AT = 700;   // v2.6.5 (owner): the scroll-to-top button shows after 700px of scrolling (v2.6.3 used 320) and hides again inside the first 700px
 const SORTS = { new: 'Newest first', old: 'Oldest first', title: 'Title A to Z', domain: 'Domain', 'pts-hi': 'Points high to low', 'pts-lo': 'Points low to high', random: 'Random' };   // v2.4.3: Random
-const SCOPES = { all: 'All links', fv: 'Favourites', rl: 'Saved for later', pn: 'Pinned', bl: 'Blocked', dd: 'Dead links' };   // v2.3.0: dd = flagged by the link checker
+// v2.6.13 (owner): exactly these eight (Pinned left the list: pinned links are on top anyway). vd / th / ss look at the link's stored details, the rest at the link itself.
+export const SCOPES = { all: 'All links', fv: 'Favourites', rl: 'Saved for later', vd: 'Videos', th: 'With thumbnail', ss: 'With screenshot', bl: 'Blocked', dd: 'Dead links' };   // v2.3.0: dd = flagged by the link checker
+const META_SCOPES = ['vd', 'th', 'ss'];
+/** Pure: the ids of the links that match a detail scope. `meta` = Map id -> stored details. */
+export function idsWithDetail(list, meta, scope) {
+  return new Set(list.filter((l) => { const m = meta.get(l.id); if (scope === 'th') return !!(m && m.image) || fileKind(l.url) === 'photo'; if (scope === 'ss') return !!(m && m.shot); return fileKind(l.url) === 'video' || !!videoSource(l, m); }).map((l) => l.id));
+}
 const text = (l) => `${l.title || ''} ${l.url} ${l.host || ''} ${l.desc || ''} ${l.tags || ''} ${l.kw || ''}`.toLowerCase();
 
 /** v2.4.3 (owner): a stable shuffle for ONE seed. The same seed gives the same order (so a list does not jump while it is edited); a new seed (a new open, a reload, Refresh)
@@ -76,9 +82,9 @@ export function sortLinks(list, sort, seed = 0) {
   const by = { folder: (a, b) => b.ts - a.ts, new: (a, b) => b.ts - a.ts, old: (a, b) => a.ts - b.ts, title: (a, b) => (a.title || a.host || a.url).localeCompare(b.title || b.host || b.url), domain: (a, b) => (a.host || '').localeCompare(b.host || '') || b.ts - a.ts, 'pts-hi': (a, b) => (b.pt ?? 100) - (a.pt ?? 100), 'pts-lo': (a, b) => (a.pt ?? 100) - (b.pt ?? 100), random: (a, b) => shuffleKey(a.id, seed) - shuffleKey(b.id, seed) }[sort] || ((a, b) => b.ts - a.ts);
   return [...list].sort((a, b) => (b.pn ? 1 : 0) - (a.pn ? 1 : 0) || by(a, b));
 }
-export function filterLinks(list, { q = '', domain = null, scope = 'all' }) {
+export function filterLinks(list, { q = '', domain = null, scope = 'all', has = null }) {
   const needle = q.trim().toLowerCase();
-  return list.filter((l) => (!domain || l.host === domain) && (scope === 'all' || !!l[scope]) && (!needle || text(l).includes(needle)));
+  return list.filter((l) => (!domain || l.host === domain) && (scope === 'all' || (has ? has.has(l.id) : !!l[scope])) && (!needle || text(l).includes(needle)));
 }
 
 export async function mount(container, ctx) {
@@ -278,9 +284,24 @@ export async function mount(container, ctx) {
       body.replaceChildren(emptyState({ art: 'lost', title: 'The links could not load', text: 'Something went wrong while showing this folder.', actions: [{ label: 'Reload links', primary: true, onClick: () => { update(); } }, { label: 'Refresh the app', onClick: () => refreshApp() }] }));
     }
   }
+  // v2.6.13: the stored details are read only when a detail filter is chosen, once per set of links.
+  let details = null, detailsKey = '';
+  function detailIds(all) {
+    if (!META_SCOPES.includes(st.scope)) return null;
+    const ids = all.map((l) => l.id), key = ids.join();
+    if (key !== detailsKey) {
+      detailsKey = key; details = null;
+      engine.exportLinkMeta(ids).catch(() => []).then((rows) => { if (detailsKey !== key || !body.isConnected) return; details = new Map((rows || []).map((m) => [m.id, m])); updateCore(); });
+    }
+    return details ? idsWithDetail(all, details, st.scope) : undefined;
+  }
   function updateCore() {
     const f = folder(); if (!f || f.del) { router.navigate('/library', { replace: true }); return; }
-    const all = sourceLinks(); st.rows = sortLinks(filterLinks(st.kind ? all.filter((l) => kindOf(l) === st.kind) : all, st), st.sort, st.seed);   // v2.6.9: st.kind = photo / video / pdf
+    if (!SCOPES[st.scope]) st.scope = 'all';   // a remembered scope that no longer exists (Pinned)
+    const all = sourceLinks(), has = detailIds(all);
+    if (has === undefined) { body.setAttribute('aria-busy', 'true'); return; }   // the details are being read: the list stays as it is, then changes once
+    body.removeAttribute('aria-busy');
+    st.rows = sortLinks(filterLinks(st.kind ? all.filter((l) => kindOf(l) === st.kind) : all, { ...st, has }), st.sort, st.seed);   // v2.6.9: st.kind = photo / video / pdf
     const lkey = [st.q, st.domain, st.kind, st.scope, st.sort].join('|'); if (lkey !== st.limitKey) { st.limitKey = lkey; pager.reset(); if (st.painted) st.fade = true; }   // a new search or sort starts at the first 100 again; v2.6.9: and the list fades in softly
     pager.setTotal(st.rows.length);
     // v2.6.1 (owner): a filter, search or sort change must NOT uncheck links. Only links that are gone from this folder (deleted, moved) leave the selection.

@@ -36,7 +36,7 @@ import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
 import { subscribeVault, closeStaleVaultSession } from './core/vault.js';   // v2.5.5
 
 /**
- * v2.4.2: safety net for the start screen. If the app is still not on screen after 15 s (a service that never answers, a blocked file), a small card appears over the splash instead of leaving the person looking at it for ever.
+ * v2.4.2: safety net for the start screen. If the app is still not on screen after 10 s (a service that never answers, a blocked file), a small card appears over the splash instead of leaving the person looking at it for ever.
  * v2.6.12 (owner, three fixes):
  *   1. the card has a third button, "Use offline": start the app now with what is on this device instead of waiting for the network (see boot() / offlineSession);
  *   2. the card never stays behind: it disappears by itself when the app has started (even late) and when the connection comes back (then the start is tried again once); a small close icon in its corner is the manual way;
@@ -50,7 +50,7 @@ function startWatchdog() {
   const poll = setInterval(() => { if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) dismiss(); }, 400);
   const t = setTimeout(() => {
     if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) return dismiss();   // v2.5.0: waiting at the lock screen is not a slow start
-    log.error('boot', 'start took more than 15 seconds');
+    log.error('boot', 'start took more than 10 seconds');
     card = document.createElement('div');
     card.setAttribute('role', 'alert');
     card.style.cssText = 'position:fixed;inset:auto 16px 24px;z-index:99999;max-width:440px;margin:0 auto;padding:14px 44px 14px 16px;border-radius:16px;background:#fff;color:#111;box-shadow:0 8px 30px rgba(0,0,0,.25);font:500 14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;gap:10px';
@@ -62,7 +62,7 @@ function startWatchdog() {
     row.append(mk('Reload', true, () => location.reload()), mk('Use offline', false, () => { dismiss(); offlineWish.go(); }));
     card.append(msg, row, x); document.body.appendChild(card);
     window.addEventListener('online', onOnline);
-  }, 15000);
+  }, 10000);   // v2.6.13 (owner): the network notice when the skeleton is still not replaced
   return () => { clearTimeout(t); };   // the card (if shown) stays until the app has started, the connection returns or it is closed
 }
 

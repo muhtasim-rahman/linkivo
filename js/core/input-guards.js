@@ -7,6 +7,7 @@
  *          or the long-press toolbar on phones). Right-click on an IMAGE opens the app's own small image menu instead (ui/image-menu.js).
  * API: installInputGuards() -> void     shouldBlockContext(target, enabled, hasSelection) -> boolean (pure, tested)
  */
+import { prefs } from './local-prefs.js';
 export function shouldBlockContext(target, enabled, hasSelection = false) {
   if (!enabled || hasSelection) return false;
   const el = target && target.closest ? target : target && target.parentElement;
@@ -16,6 +17,11 @@ export function shouldBlockContext(target, enabled, hasSelection = false) {
 export function installInputGuards() {
   document.addEventListener('contextmenu', (e) => {
     const sel = typeof getSelection === 'function' ? getSelection() : null;
-    if (shouldBlockContext(e.target, true, !!sel && !sel.isCollapsed && sel.toString().trim().length > 0)) e.preventDefault();
+    const has = !!sel && !sel.isCollapsed && sel.toString().trim().length > 0;
+    if (shouldBlockContext(e.target, true, has)) { e.preventDefault(); return; }
+    // v2.6.13 (owner): on a mouse screen a right click on selected text opens the app's bar, not the browser menu. Text fields keep their own menu (paste, spelling).
+    if (has && typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches && prefs.get('ui.selBar', true) !== false && !(e.target.closest && e.target.closest('input, textarea, [contenteditable="true"], [data-no-selbar]'))) {
+      e.preventDefault(); window.dispatchEvent(new CustomEvent('lk:selmenu', { detail: { x: e.clientX, y: e.clientY } }));
+    }
   });
 }

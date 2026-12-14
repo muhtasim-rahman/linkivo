@@ -37,8 +37,12 @@ export function dayGroup(del, now = Date.now()) { const d = Math.floor((now - de
 
 /** Rows of the bin: folders first-class; links only when they were deleted on their own (or their folder was deleted at another time). */
 export function binItems(engine) {
-  const folders = engine.listFolders({ deleted: true }).map((f) => ({ kind: 'folder', id: f.id, del: f.del, name: f.name, rec: f, n: f.lc || 0 }));
-  const links = engine.listLinks({ deleted: true }).filter((l) => { const f = engine.getFolder(l.fid); return !(f && f.del && f.del === l.del); }).map((l) => ({ kind: 'link', id: l.id, del: l.del, name: linkTitle(l), rec: l }));
+  const gone = engine.listLinks({ deleted: true });
+  // v2.6.13 (owner: a binned folder showed 0 links): the stored count `lc` counts LIVE links, so it is 0 once the folder is deleted. Count what Restore would bring back instead.
+  const inside = new Map();
+  for (const l of gone) { const f = engine.getFolder(l.fid); if (f && f.del && f.del === l.del) inside.set(f.id, (inside.get(f.id) || 0) + 1); }
+  const folders = engine.listFolders({ deleted: true }).map((f) => ({ kind: 'folder', id: f.id, del: f.del, name: f.name, rec: f, n: inside.get(f.id) || 0 }));
+  const links = gone.filter((l) => { const f = engine.getFolder(l.fid); return !(f && f.del && f.del === l.del); }).map((l) => ({ kind: 'link', id: l.id, del: l.del, name: linkTitle(l), rec: l }));
   return [...folders, ...links].sort((a, b) => b.del - a.del);
 }
 

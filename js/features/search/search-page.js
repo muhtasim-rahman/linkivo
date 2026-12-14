@@ -134,7 +134,20 @@ export async function mount(container, ctx) {
     if (e.key !== 'Enter') return;
     const code = vaultOn() ? vaultCodeMatch(input.value, getLock().vaultPrefix) : null;
     if (code) { e.preventDefault(); clearTimeout(timer); input.value = ''; clear.hidden = true; st.q = ''; lastQuery = ''; input.blur(); tryVaultCode(code); return; }
-    clearTimeout(timer); setQuery(input.value); keep(input.value); input.blur();
+    clearTimeout(timer); setQuery(input.value); keep(input.value);
+    const first = matchMedia('(hover: hover) and (pointer: fine)').matches && out.querySelector('.sp-item');
+    if (first) first.focus(); else input.blur();   // v2.6.13 (owner): on a PC the keyboard goes on into the results
+  });
+  // v2.6.13 (owner): Up / Down walk through the results, Enter opens (native), Esc or typing goes back to the field.
+  page.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const items = [...out.querySelectorAll('.sp-item')], i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!items.length || (i < 0 && document.activeElement !== input)) return;
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : i - 1;
+      if (next < 0) input.focus(); else { items[next].focus(); items[next].scrollIntoView({ block: 'nearest' }); }
+    } else if (i >= 0 && (e.key === 'Escape' || (e.key.length === 1 && e.key !== ' '))) { if (e.key === 'Escape') e.preventDefault(); input.focus(); }
   });
   const off = registerShortcuts([{ keys: 'mod+k', desc: 'Search', inInput: true, run: (e) => { e.preventDefault(); input.focus(); input.select(); } }, { keys: '/', desc: 'Focus the search field', run: (e) => { e.preventDefault(); input.focus(); } }]);
   const offEngine = engine ? engine.subscribe((e) => { if (e.type === 'change' && st.q.trim()) paint(); }) : () => {};   // a data change repaints without the rise animation

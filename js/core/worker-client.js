@@ -80,12 +80,12 @@ export async function healthCheck() {
 }
 
 /** Rescues the weak results of one batch on this device, two links at a time (the free services have per-minute limits). */
-async function rescueBatch(results, { patient = false } = {}) {
+async function rescueBatch(results, { patient = false, vault = false } = {}) {
   const weak = results.filter(isWeak);
   if (!weak.length) return results;
   const byUrl = new Map(results.map((r) => [r.url, r]));
   // v2.6.0: `patient` (the second pass of a title fetch) waits for a free service's minute window instead of skipping it
-  await runParallel(weak, async (r) => { byUrl.set(r.url, await rescueMeta(r, patient ? { patientMs: 25000, deadlineMs: 40000 } : {})); }, { concurrency: patient ? 1 : 2, min: 1, max: 2, retries: 0 });
+  await runParallel(weak, async (r) => { byUrl.set(r.url, await rescueMeta(r, { ...(patient ? { patientMs: 25000, deadlineMs: 40000 } : {}), ...(vault ? { enabled: () => false } : {}) })); }, { concurrency: patient ? 1 : 2, min: 1, max: 2, retries: 0 });
   return results.map((r) => byUrl.get(r.url) || r);
 }
 
@@ -105,6 +105,10 @@ async function masterLookup(urls) {
     if (masterAction(rec) === 'hit') hits.set(u, recordToResult(rec, u));
   }, { concurrency: 12, min: 4, max: 16, retries: 0 });
   return hits;
+}
+/** v2.6.13: the screenshot address the shared list has for this URL, whatever the age of the record ('' when none or when signed out). */
+export async function masterShot(url) {
+  try { if (!masterReader) return ''; const key = await metaKey(url); if (!key) return ''; const rec = await masterReader(key); return rec && /^https:\/\//.test(rec.sh || '') ? rec.sh : ''; } catch { return ''; }
 }
 /** What THIS browser found (Microlink picture or video, a screenshot address, a title) goes to the master list, in groups of 10. Accounts only (guests have no token), best effort, never throws. */
 export async function contributeMeta(items, { vault = false, refresh = false } = {}) {
@@ -137,19 +141,19 @@ export async function fetchMeta(urls, { onBatch, patient = false, refresh = fals
       for (const r of data.results || []) out.set(r.url, r);
       for (const u of batch) if (!out.has(u)) out.set(u, { url: u, ok: false, error: 'no result', log: [] });
       const before = batch.map((u) => out.get(u));
-      const after = test && test.engine && test.engine !== 'full' ? before : await rescueBatch(before, { patient });   // an engine-limited admin test shows what THAT engine found, not what the device-side services add
+      const after = test && test.engine && test.engine !== 'full' ? before : await rescueBatch(before, { patient, vault });   // v2.6.13: locked-folder links are never sent to the device-side services;   // an engine-limited admin test shows what THAT engine found, not what the device-side services add
       const found = [];
       after.forEach((r, i) => { out.set(r.url, r); if (r !== before[i] && r && r.ok && !r.partial) found.push(r); });   // v2.6.1: what this device's own services found is shared too
       if (found.length) contributeMeta(found, { vault, refresh });
     } catch (e) {
       if (e.status === 429 && e.retryAfter) await sleep(Math.min(e.retryAfter, 10) * 1000);
-      if (e.status && e.status < 500 && e.status !== 429) { for (const u of batch) out.set(u, { url: u, ok: false, error: e.message, log: [] }); log.warn('worker', 'meta rejected', { status: e.status }); for (const r of await rescueBatch(batch.map((u) => out.get(u)), { patient })) out.set(r.url, r); onBatch?.(batch.map((u) => out.get(u))); return; }
+      if (e.status && e.status < 500 && e.status !== 429) { for (const u of batch) out.set(u, { url: u, ok: false, error: e.message, log: [] }); log.warn('worker', 'meta rejected', { status: e.status }); for (const r of await rescueBatch(batch.map((u) => out.get(u)), { patient, vault })) out.set(r.url, r); onBatch?.(batch.map((u) => out.get(u))); return; }
       throw e; // transient: runParallel retries with backoff
     }
     onBatch?.(batch.map((u) => out.get(u)));
   }, { concurrency: 3, min: 1, max: 4, retries: 2, backoffMs: 800 }).then((res) => {
     // the Worker could not be reached at all for these batches: the device-side chain and the basic floor still give them a title and favicon
-    return Promise.all(res.failed.map(async (f) => { for (const u of f.item) out.set(u, await rescueMeta({ url: u, ok: false, error: f.error?.message || 'failed', log: [] }, patient ? { patientMs: 25000, deadlineMs: 40000 } : {})); }));
+    return Promise.all(res.failed.map(async (f) => { for (const u of f.item) out.set(u, await rescueMeta({ url: u, ok: false, error: f.error?.message || 'failed', log: [] }, { ...(patient ? { patientMs: 25000, deadlineMs: 40000 } : {}), ...(vault ? { enabled: () => false } : {}) })); }));
   });
   return out;
 }

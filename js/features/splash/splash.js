@@ -3,12 +3,11 @@
  * Purpose: drives the splash defined in index.html + css/pages/splash.css (spec: DESIGN section 6). It is the v1 logo-creation
  *          animation the owner built (ripple, left ring pop, shackle lock with sparkles and background reveal, bar, second ring,
  *          typed wordmark) WITHOUT the url badges, the shrink and the spiral. Timeline is about 3.2 s.
- * Modes:   full  = the whole animation
- *          short = the finished logo fades in (0.5 s)      still = finished logo at once (reduced motion)
- *          Setting "ui.splash": 'auto' (DEFAULT, v2.5.5 owner) | 'full' | 'short'. Auto = the full animation on the very first start and then only on a start that comes 6 hours or more after the last
- *          full animation; every other start (a reload, the app opened again) gets the short one. v2.1.3 had removed "Automatic"; it is back, now with this rule.
+ * Modes:   full = the whole animation   short = the finished logo fades in   still = finished logo at once (reduced motion)
+ *          none = no splash, the app skeleton only (v2.6.13)   pop = the small preview window. When each runs: resolveMode() below.
+ *          Setting "ui.splash": 'full' (DEFAULT) | 'short'.
  * v2.1.3: no background grid, a slightly smaller logo, no blur filters (they stutter on phones; opacity and transform only), and the first
- *          frame is never blank (index.html shows a CSS ring until startSplash() runs, which now happens from splash-start.js).
+ *          frame is never blank (v2.6.13 removed the old CSS ring; startSplash() runs from splash-start.js).
  * The splash ends when BOTH the animation and the app are ready. If loading outlasts it, three loading dots appear.
  * API: startSplash() -> void     endSplash() -> Promise<void> (call when the first page is mounted)     resolveMode(prefsLike, reduce) -> mode
  */
@@ -16,19 +15,28 @@ import { prefs } from '../../core/local-prefs.js';
 import { sleep } from '../../core/utils.js';
 import app from '../../core/app-info.js';   // v2.2.3: tiny module with no imports, so the splash module graph stays small
 
-const MIN_MS = { full: 3200, short: 600, still: 300, pop: 0 };   // v2.6.10: pop = the small preview window (?popup=1): no animation, the plain boot ring until the page is ready
+const MIN_MS = { full: 3200, short: 600, still: 300, pop: 0, none: 0 };   // v2.6.10: pop = the small preview window (?popup=1): no animation, the plain boot ring until the page is ready
 const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 let el, mode = 'still', startedAt = 0, started = false, ended = false, timeline = Promise.resolve();
 
-/** Pure: which mode to run. Exported for the unit tests. */
-export const AUTO_FULL_EVERY_MS = 6 * 60 * 60 * 1000;
-export function resolveMode({ setting = 'auto', reduce = false, lastFull = 0, now = Date.now() } = {}) {
-  if (reduce) return 'still';
-  if (setting === 'short') return 'short';
-  if (setting === 'full') return 'full';
-  if (!lastFull || now - lastFull < 0) return 'full';             // auto: the very first start (or a clock that moved back)
-  return now - lastFull >= AUTO_FULL_EVERY_MS ? 'full' : 'short';   // the full animation at most once every 6 hours
+/**
+ * Pure: which start screen this load gets. Exported for the unit tests.
+ * v2.6.13 (owner): there is no "Automatic" any more, only Full (default) and Short, and a splash is shown only when it is due:
+ *   Full:  the full animation at most once every 6 hours.
+ *   Short: the short one at most once every 3 hours, and the full one instead once every 24 hours.
+ *   Every other load is 'none': the app opens straight away behind its skeleton (static HTML in index.html).
+ * index.html has the same rule in an inline script so the right screen is there before the first paint; a test keeps the two equal.
+ */
+export const FULL_EVERY_MS = 6 * 60 * 60 * 1000;
+export const SHORT_EVERY_MS = 3 * 60 * 60 * 1000;
+export const SHORT_MODE_FULL_EVERY_MS = 24 * 60 * 60 * 1000;
+export function resolveMode({ setting = 'full', reduce = false, lastFull = 0, lastShort = 0, now = Date.now() } = {}) {
+  const due = (t, ms) => !t || now < t || now - t >= ms;   // never shown, or the clock moved back, or old enough
+  let mode;
+  if (setting === 'short') mode = due(lastFull, SHORT_MODE_FULL_EVERY_MS) ? 'full' : due(Math.max(lastFull, lastShort), SHORT_EVERY_MS) ? 'short' : 'none';
+  else mode = due(lastFull, FULL_EVERY_MS) ? 'full' : 'none';
+  return mode !== 'none' && reduce ? 'still' : mode;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -101,7 +109,7 @@ export function isPopupStart(loc = typeof location !== 'undefined' ? location : 
 
 /**
  * v2.6.12 (owner): the small preview window starts with the FIXED parts of its UI (header frame with its two buttons, tab row frame, bottom bar frame) and SKELETONS for everything that depends on the
- * link (picture, title, address, tabs, the stage). No logo animation, no circle-drop ring. Plain DOM on purpose: this runs before any other module is there. The real page replaces it when it is mounted.
+ * link (picture, title, address, tabs, the stage). No logo animation. Plain DOM on purpose: this runs before any other module is there. The real page replaces it when it is mounted.
  */
 function buildPopShell(box) {
   const mk = (cls, ...kids) => { const n = document.createElement('div'); n.className = cls; kids.forEach((k) => n.appendChild(k)); return n; };
@@ -122,18 +130,19 @@ export function startSplash() {
   started = true;
   const reduce = (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || prefs.get('ui.reduceMotion', 'system') === 'reduce';
   const now = Date.now();
-  mode = resolveMode({ setting: prefs.get('ui.splash', 'auto'), reduce, lastFull: Number(prefs.get('splash.lastFull', 0)) || 0, now });
-  // v2.6.10 (owner: the small window took long to open): it shows only the boot ring and ends the moment the preview is mounted. It never counts as the "last full animation".
-  if (isPopupStart()) mode = 'pop';
-  if (mode === 'full') prefs.set('splash.lastFull', now);   // v2.5.5: the Auto rule counts from the last FULL animation
-  // a browser that can not run the Web Animations API still gets the finished logo
-  if (mode === 'full' && typeof el.animate !== 'function') mode = 'short';
+  if (prefs.get('ui.splash') === 'auto') prefs.set('ui.splash', 'full');   // v2.6.13: the removed "Automatic" choice becomes Full
+  // the inline script in index.html has already decided (before the first paint); resolveMode() is the fallback
+  mode = (typeof document !== 'undefined' && document.documentElement.dataset.splash) || resolveMode({ setting: prefs.get('ui.splash', 'full'), reduce, lastFull: Number(prefs.get('splash.lastFull', 0)) || 0, lastShort: Number(prefs.get('splash.lastShort', 0)) || 0, now });
+  if (isPopupStart()) mode = 'pop';   // the small preview window never shows an animation and never counts
+  if (mode === 'full' && typeof el.animate !== 'function') mode = 'short';   // a browser without the Web Animations API still gets the finished logo
+  if (mode === 'full' || mode === 'still') prefs.set('splash.lastFull', now);
+  if (mode === 'short' || mode === 'still') prefs.set('splash.lastShort', now);
   el.dataset.mode = mode === 'pop' ? 'pending' : mode;   // 'pending' = the CSS-only ring (splash.css)
   if (mode === 'pop') buildPopShell(el);   // v2.6.12: skeleton layout instead of the ring
   const tag = $('sp-tag'); if (tag) tag.textContent = `${tag.textContent} \u00b7 v${app.version}`;   // v2.2.4 (owner): the version at the end of the caption (was a badge at the bottom)
   startedAt = performance.now();
   if (mode === 'full') timeline = runFull();
-  setTimeout(() => { if (!ended) $('splash-dots')?.classList.add('show'); }, MIN_MS[mode] + 80);
+  if (mode !== 'none') setTimeout(() => { if (!ended) $('splash-dots')?.classList.add('show'); }, MIN_MS[mode] + 80);
 }
 
 export async function endSplash() {
@@ -142,5 +151,5 @@ export async function endSplash() {
   await Promise.race([Promise.all([timeline, sleep(Math.max(0, remaining))]), sleep(MIN_MS[mode] + 900)]);
   ended = true;
   el.classList.add('out');
-  setTimeout(() => el.remove(), 560);
+  setTimeout(() => el.remove(), mode === 'none' || mode === 'pop' ? 200 : 560);
 }

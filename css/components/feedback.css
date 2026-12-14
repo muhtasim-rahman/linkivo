@@ -170,3 +170,6 @@ html[data-pv] .task-chip { display: none; }
 .chip-ctl:active { transform: scale(0.92); }
 .chip-ctl:disabled { opacity: .5; }
 @media (hover: hover) { .chip-ctl:hover { background: var(--surface-2); } }
+/* v2.6.13 (owner): pause / resume pressed but not done yet */
+.chip-ctl.is-busy svg { visibility: hidden; }
+.chip-ctl.is-busy::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: lk-spin 700ms linear infinite; }

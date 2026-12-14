@@ -84,7 +84,7 @@
 
 /* ---- v2.2.1: tidier settings ---- */
 .set-sec-head { padding-inline: 2px; }
-.set-body .group { border-radius: var(--r-sheet); }
+.set-body .group { border-radius: var(--r-group); }   /* v2.6.13 (owner): the same corners as every other card (was the bottom-sheet radius) */
 .row.is-stack .seg { width: 100%; }
 .row.is-stack .seg button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row-end .sel-btn { min-width: 150px; }

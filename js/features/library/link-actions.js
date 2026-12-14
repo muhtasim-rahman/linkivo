@@ -83,9 +83,12 @@ function noChange(engine, ids, dir) {
 export const willOpenTarget = (fid) => !!fid && prefs.get(LIB.goTarget, true) !== false && (typeof location === 'undefined' || location.pathname !== `/folder/${encodeURIComponent(fid)}`);
 export const openTarget = (fid) => { if (willOpenTarget(fid)) goTo(`/folder/${encodeURIComponent(fid)}`); };
 export async function moveLinksTo(engine, ids, fid) {
-  const from = new Map(ids.map((i) => [i, engine.getLink(i)?.fid]));
-  await engine.moveLinks(ids, fid);
-  toast(`Moved ${plural(ids.length, 'link')} to \"${engine.getFolder(fid)?.name}\".`, { duration: 6000, many: ids.length > 1, action: { label: 'Undo', onClick: async () => { const groups = new Map(); for (const [id, f] of from) { if (!groups.has(f)) groups.set(f, []); groups.get(f).push(id); } for (const [f, list] of groups) if (engine.getFolder(f)) await engine.moveLinks(list, f); } } });
+  // v2.6.13 (owner): links that already sit in this folder are skipped (nothing is written) and the toast says so.
+  const moving = ids.filter((i) => engine.getLink(i) && engine.getLink(i).fid !== fid), same = ids.length - moving.length;
+  if (!moving.length) { toast(`Already in "${engine.getFolder(fid)?.name}". Nothing to move.`, { duration: 3000 }); return ids.length; }
+  const from = new Map(moving.map((i) => [i, engine.getLink(i).fid]));
+  await engine.moveLinks(moving, fid);
+  toast(`Moved ${plural(moving.length, 'link')} to "${engine.getFolder(fid)?.name}".${same ? ` ${same} already there, skipped.` : ''}`, { duration: 6000, many: moving.length > 1, action: { label: 'Undo', onClick: async () => { const groups = new Map(); for (const [id, f] of from) { if (!groups.has(f)) groups.set(f, []); groups.get(f).push(id); } for (const [f, list] of groups) if (engine.getFolder(f)) await engine.moveLinks(list, f); } } });
   return ids.length;
 }
 /** v2.6.5: copy links into a folder (new ids, same data) and offer Undo. Returns how many were copied. */

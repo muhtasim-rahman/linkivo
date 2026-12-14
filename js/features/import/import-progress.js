@@ -58,7 +58,8 @@ export function openJobDetails({ queue, engine, router = null, jobId, autoClose 
     live.replaceChildren(...(j.status === 'running' && j.live ? j.live.map((u) => h('li', { text: u })) : []));
     const b = (label, fn, cls = '') => h('button', { type: 'button', class: ['btn', cls], on: { click: fn } }, label);
     const items = [];
-    if (j.status === 'running') items.push(b('Pause', () => queue.pause(j.id)), b('Stop', async () => { if (await confirmDialog({ title: 'Stop this import?', message: 'Links already saved stay. You can undo them afterwards.', confirmLabel: 'Stop', danger: true })) queue.stop(j.id); }), b('Minimize', () => sheet.close(), 'btn-primary'));
+    if (j.pausing || j.resuming) { const w = h('button', { type: 'button', class: ['btn', 'is-loading'], disabled: true, text: j.pausing ? 'Pausing...' : 'Resuming...' }); items.push(w, b('Minimize', () => sheet.close())); }
+    else if (j.status === 'running') items.push(b('Pause', () => queue.pause(j.id)), b('Stop', async () => { if (await confirmDialog({ title: 'Stop this import?', message: 'Links already saved stay. You can undo them afterwards.', confirmLabel: 'Stop', danger: true })) queue.stop(j.id); }), b('Minimize', () => sheet.close(), 'btn-primary'));
     else if (j.status === 'paused' || j.status === 'queued') items.push(b('Resume', () => queue.resume(j.id), 'btn-primary'), b('Stop', () => queue.stop(j.id)), b('Minimize', () => sheet.close()));
     else {
       if ((j.status === 'failed' || j.status === 'stopped') && j.type !== 'enrich') items.push(b('Retry', () => queue.retry(j.id), 'btn-primary'));

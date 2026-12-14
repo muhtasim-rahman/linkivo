@@ -61,7 +61,7 @@ function paint(root, theme) {
   root.dataset.motion = prefs.get(KEYS.motion, 'system'); // 'system' | 'reduce'
   root.dataset.ctx = 'off'; // 'off' = right-click and long-press menus are blocked (always, v2.1.3)
   root.dataset.transitions = prefs.get(KEYS.transitions, true) ? 'on' : 'off';
-  root.dataset.blur = prefs.get('ui.blurSensitive', false) === true ? 'on' : 'off';   // v2.6.1 (owner): pictures of links marked adult or violent are blurred (CSS, see css/core/base.css)
+  root.dataset.blur = prefs.get('ui.blurSensitive', true) !== false ? 'on' : 'off';   // v2.6.1 (owner): pictures of links marked adult or violent are blurred (CSS, see css/core/base.css)
 }
 
 // Re-apply when the OS theme changes (only matters in "system" mode) and when another tab changes a setting.

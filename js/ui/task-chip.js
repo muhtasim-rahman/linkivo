@@ -107,7 +107,8 @@ export function initTaskChip({ queue, onOpen = () => {} }) {
     // the centre button: pause while it runs or waits, resume while it is paused; changed in place only when the state changed (RULES.md section 11)
     const ctl = chip.querySelector('.chip-ctl'), state = current.status === 'paused' ? 'paused' : 'running';
     if (ctl.dataset.state !== state) { ctl.dataset.state = state; ctl.replaceChildren(icon(state === 'paused' ? 'play' : 'pause', { size: 12 })); const t = state === 'paused' ? 'Resume' : 'Pause'; ctl.setAttribute('aria-label', t); ctl.setAttribute('data-tip', t); }
-    ctl.disabled = !!current.stopping;
+    const busy = !!(current.stopping || current.pausing || current.resuming);   // v2.6.13 (owner): a press shows at once
+    ctl.disabled = busy; ctl.classList.toggle('is-busy', busy);
   }
   const off = queue.subscribe(render);
   const off2 = queue.onRemoved(render);

@@ -1,7 +1,7 @@
 /**
  * Linkivo — js/ui/selection-bar.js  (v2.6.12)
- * Purpose: owner request (v2.6.12): normal text on the website can be selected (right-click and the phone's long-press menu stay blocked, see core/input-guards.js). When some text IS selected, the app shows its own
- *          small bar next to the selection: Copy, Search in Linkivo and, only when it fits, Open / Save to Linkivo (the selection is a web address) and Share (the browser can share).
+ * Purpose: owner request (v2.6.12): normal text on the website can be selected (right-click and the phone's long-press menu stay blocked, see core/input-guards.js). When some text IS selected (mouse screens only since v2.6.13; phones use their own menu), the app shows its own
+ *          small bar (a right click on the selection brings it to the pointer) next to the selection: Copy, Search in Linkivo and, only when it fits, Open / Save to Linkivo (the selection is a web address) and Share (the browser can share).
  *          It never shows for text inside a text field (the field has its own behaviour), inside the bar itself, or for a one-character selection; it hides on scroll, on a click elsewhere and when the selection ends.
  *          Setting: Settings > Behavior > "Actions for selected text" (device only, on by default).
  * API: installSelectionBar({ navigate }) -> destroy()     selectionActions(text, { canShare }) -> string[] (pure, tested)     looksLikeUrl(text) -> string | '' (pure, tested)
@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 import { loadCss } from '../core/css-loader.js';
 import { prefs } from '../core/local-prefs.js';
 import { toast } from './toast.js';
+import { overlayCount, requestCloseAll } from '../core/overlay-registry.js';
 
 const MAX_TEXT = 4000, SETTLE_MS = 200;
 
@@ -44,7 +45,8 @@ async function copyPlain(text) {
 
 export function installSelectionBar({ navigate = () => {} } = {}) {
   let bar = null, timer = 0, shownFor = '';
-  const touch = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+  // v2.6.13 (owner): on a phone only the device's own menu is used (two menus came up together, and a web page cannot switch the device's one off without blocking selection)
+  if (typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches) return () => {};
 
   function hide() { clearTimeout(timer); if (!bar) return; const b = bar; bar = null; shownFor = ''; b.classList.remove('is-on'); setTimeout(() => b.remove(), 160); }
 
@@ -62,9 +64,13 @@ export function installSelectionBar({ navigate = () => {} } = {}) {
 
   async function run(id, text) {
     if (id === 'copy') { toast((await copyPlain(text)) ? 'Copied' : 'Copy is blocked by the browser.', { type: 'info', duration: 1400 }); }
-    else if (id === 'search') navigate(`/search?q=${encodeURIComponent(text.slice(0, 200))}`);
+    else if (id === 'search' || id === 'save') {
+      const had = overlayCount();
+      if (!(await requestCloseAll())) { hide(); return; }   // a popup with unsaved work said no
+      if (had) await new Promise((res) => setTimeout(res, 220));   // its Back entry is gone before the page changes
+      navigate(id === 'search' ? `/search?q=${encodeURIComponent(text.slice(0, 200))}` : `/share?url=${encodeURIComponent(looksLikeUrl(text))}`);
+    }
     else if (id === 'open') window.open(looksLikeUrl(text), '_blank', 'noopener,noreferrer');
-    else if (id === 'save') navigate(`/share?url=${encodeURIComponent(looksLikeUrl(text))}`);
     else if (id === 'share') { try { await navigator.share({ text }); } catch { /* cancelled */ } }
     try { getSelection().removeAllRanges(); } catch { /* ignore */ }
     hide();
@@ -72,22 +78,21 @@ export function installSelectionBar({ navigate = () => {} } = {}) {
 
   function place(el, rect) {
     const vw = window.innerWidth, vh = window.innerHeight, w = el.offsetWidth || 160, hgt = el.offsetHeight || 44, gap = 10, pad = 8;
-    const below = touch ? rect.bottom + gap + 22 : rect.bottom + gap;   // touch: the phone's own toolbar sits above the selection, so ours goes below (22 px = the drag handles)
     const above = rect.top - hgt - gap;
-    let top = touch ? below : (above >= pad ? above : below);
+    let top = above >= pad ? above : rect.bottom + gap;
     if (top + hgt > vh - pad) top = Math.max(pad, above >= pad ? above : vh - hgt - pad);
     const left = Math.min(Math.max(pad, rect.left + rect.width / 2 - w / 2), vw - w - pad);
     el.style.top = `${Math.round(top)}px`; el.style.left = `${Math.round(left)}px`;
   }
 
-  async function show() {
+  async function show(at = null) {
     if (prefs.get('ui.selBar', true) === false) return hide();
     const got = selectedText();
     if (!got) return hide();
-    const acts = selectionActions(got.text, { canShare: typeof navigator.share === 'function' && touch });
+    const acts = selectionActions(got.text, { canShare: false });
     if (!acts.length) return hide();
     await loadCss('/css/components/selection-bar.css');
-    const r = got.sel.getRangeAt(0).getBoundingClientRect();
+    const r = at ? { left: at.x, width: 0, height: 1, top: at.y, bottom: at.y } : got.sel.getRangeAt(0).getBoundingClientRect();   // `at` = the right-click position
     if (!r || (!r.width && !r.height)) return hide();
     if (bar && shownFor === got.text) { place(bar, r); return; }   // the same selection moved a little: just follow it
     if (bar) { bar.remove(); bar = null; }
@@ -102,9 +107,11 @@ export function installSelectionBar({ navigate = () => {} } = {}) {
   const onDown = (e) => { if (bar && !(e.target.closest && e.target.closest('.selbar'))) hide(); };
   const onScroll = () => { if (bar) hide(); };
   const onKey = (e) => { if (e.key === 'Escape') hide(); };
+  const onMenu = (e) => { clearTimeout(timer); show(e.detail); };
+  window.addEventListener('lk:selmenu', onMenu);
   document.addEventListener('selectionchange', onChange);
   document.addEventListener('pointerdown', onDown, true);
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   document.addEventListener('keydown', onKey);
-  return () => { document.removeEventListener('selectionchange', onChange); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('scroll', onScroll, true); document.removeEventListener('keydown', onKey); hide(); };
+  return () => { window.removeEventListener('lk:selmenu', onMenu); document.removeEventListener('selectionchange', onChange); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('scroll', onScroll, true); document.removeEventListener('keydown', onKey); hide(); };
 }

@@ -18,7 +18,7 @@ import { bulk } from '../library/link-actions.js';
 import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, SHOT_ERROR_RETRIES, canonicalShot, isShotPlaceholder, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
-import { contributeMeta } from '../../core/worker-client.js';   // v2.6.1
+import { contributeMeta, masterShot } from '../../core/worker-client.js';   // v2.6.1
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
 import { sensitiveSection } from './sens-section.js';   // v2.6.3
 
@@ -62,7 +62,20 @@ function imageTab(src, alt, extra = null, fl = '') {
   img.addEventListener('load', () => status.querySelector('.pv-loading')?.remove(), { once: true });
   img.addEventListener('error', () => status.replaceChildren(note('This image could not be loaded.', extra || h('span'))), { once: true });
   status.appendChild(img);
+  attachZoom(status, img);
   return status;
+}
+/** v2.6.13 (owner): on a mouse screen a click on the picture zooms in, the next click (or Esc, preview-page.js) zooms out; the zoomed part follows the pointer. Phones keep their own pinch zoom. */
+function attachZoom(wrap, img) {
+  if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  let zoomed = false;
+  const pct = (v) => `${Math.min(100, Math.max(0, v * 100))}%`;
+  const follow = (e) => { const r = wrap.getBoundingClientRect(); img.style.transformOrigin = `${pct((e.clientX - r.left - img.offsetLeft) / (img.offsetWidth || 1))} ${pct((e.clientY - r.top - img.offsetTop) / (img.offsetHeight || 1))}`; };
+  const set = (on, e) => { zoomed = on; if (on && e) follow(e); wrap.classList.toggle('is-zoomed', on); };
+  wrap.classList.add('can-zoom');
+  img.addEventListener('click', (e) => set(!zoomed, e));
+  wrap.addEventListener('mousemove', (e) => { if (zoomed) follow(e); });
+  wrap.addEventListener('lk:unzoom', () => set(false));
 }
 const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(photoSource(link, meta), link.title || 'Page image', null, link.fl)) });   // v2.6.9: a picture file shows itself
 /** v2.6.11: load a picture off-screen and report its size (or that it failed), so the tab can tell the mShots placeholder from a real screenshot. */
@@ -73,6 +86,32 @@ const probeImage = (src) => new Promise((resolve) => {
   im.src = src;
 });
 
+/* ---- v2.6.13 (owner): a screenshot that was asked for is finished and saved even when the tab is switched, the preview is closed or the page is reloaded ------------
+ * The wait used to live inside the tab: leaving it stopped the wait, nothing was saved, and the start card came back although the service had already made the picture. */
+const SHOT_PENDING = 'shot.pending', SHOT_PENDING_MS = 10 * 60 * 1000;
+const shotJobs = new Map();   // link address -> promise of { ok, src, text }
+const pendingShots = () => ({ ...(prefs.get(SHOT_PENDING, {}) || {}) });
+function setPendingShot(url, value) { const all = pendingShots(); if (value) all[url] = value; else delete all[url]; prefs.set(SHOT_PENDING, Object.fromEntries(Object.entries(all).slice(-20))); }
+function saveShot(engine, link, src) {
+  try { const shot = canonicalShot(src); link.__shot = shot; if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot }).catch(() => {}); contributeMeta([{ url: link.url, shot }], { vault: !!link.lk }); } catch { /* optional */ }
+}
+function freeShotJob(engine, link, src) {
+  if (shotJobs.has(link.url)) return shotJobs.get(link.url);
+  setPendingShot(link.url, { src, at: Date.now() });
+  const job = (async () => {
+    let errs = 0;
+    for (let i = 0; i <= SHOT_WAITS.length; i++) {
+      const r = await probeImage(src);
+      if (r.ok && !isShotPlaceholder(r.w, r.h, SHOT_SPEC.width)) { saveShot(engine, link, src); return { ok: true, src }; }
+      if (!r.ok && ++errs > SHOT_ERROR_RETRIES) return { ok: false, text: 'The free screenshot service did not answer. Check your connection, then try again or use thum.io.' };
+      if (i < SHOT_WAITS.length) await new Promise((res) => setTimeout(res, r.ok ? SHOT_WAITS[i] : 2500));
+    }
+    return { ok: false, text: 'The free service could not finish this screenshot in time. Try again, or use thum.io.' };
+  })().finally(() => { shotJobs.delete(link.url); setPendingShot(link.url, null); });
+  shotJobs.set(link.url, job);
+  return job;
+}
+
 function shotTab({ link, meta, engine }) {
   const body = h('div', { class: 'pv-tabbody pv-shotbody' });   // v2.6.9: fills the tab like the others
   // v2.6.11 (owner): opening this tab never takes a screenshot by itself; a start card offers the two sources and the person clicks one.
@@ -81,10 +120,10 @@ function shotTab({ link, meta, engine }) {
   //   2. EVERY screenshot that really loaded is saved with the link (linkMeta.shot): the free one (mShots) as well as thum.io, so it is never asked for twice. ! old: only thum.io pictures were saved.
   //   3. The free service needs time (it answers with a small "Generating Preview" picture first). The tab waits patiently (about 28 s, SHOT_WAITS) and retries a failed ask twice BEFORE it says anything failed.
   //   4. When the free one did fail, the picture area itself says so and offers Try again and Try with thum.io.
-  const keep = (src) => { try { const shot = canonicalShot(src); link.__shot = shot; if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { shot }).catch(() => {}); contributeMeta([{ url: link.url, shot }], { vault: !!link.lk }); } catch { /* optional */ } };
+  const keep = (src) => saveShot(engine, link, src);
   const spec = SHOT_SPEC;   // v2.6.10 (owner): one layout for every device (the PC ratio); the size is no longer taken from this screen
   const hint = h('p', { class: 'pv-hint' }), box = h('div', { class: 'pv-shotbox' });
-  let dead = false, run = 0, timer = 0;   // run: a newer click cancels the older wait loop
+  let dead = false, run = 0;   // run: a newer click replaces what the tab is waiting for
   const thumBtn = h('button', { type: 'button', class: 'btn btn-sm btn-primary pv-thumshot' });
   const paintBtn = () => {
     const q = shotQuota(), ok = canUseThum();
@@ -97,28 +136,21 @@ function shotTab({ link, meta, engine }) {
   const waiting = (text) => { hint.textContent = text; box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotwait', role: 'status', 'aria-label': text }, h('div', { class: 'skel pv-shotskel' }))); };
   const failed = (text, ...actions) => { hint.textContent = ''; box.replaceChildren(h('div', { class: 'pv-imgwrap' }, note(text, ...actions))); };
   const btn = (label, ic, fn, disabled = false) => { const b = h('button', { type: 'button', class: 'btn btn-sm', on: { click: fn } }, icon(ic, { size: 16 }), label); b.disabled = disabled; return b; };
-  const wait = (ms) => new Promise((res) => { timer = setTimeout(res, ms); });
 
-  /** The free screenshot: ask, and while the answer is the placeholder wait and ask again with the SAME address (a new address would start over). */
-  async function free(bust) {
-    const my = ++run; clearTimeout(timer);
-    const src = mshotUrl(link.url, spec) + (bust ? `&v=${Date.now()}` : '');
-    let errs = 0;
-    for (let i = 0; i <= SHOT_WAITS.length; i++) {
-      waiting(i === 0 ? 'Taking the free screenshot. It can take up to 30 seconds...' : `The free service is still preparing it (try ${i + 1} of ${SHOT_WAITS.length + 1})...`);
-      const r = await probeImage(src);
-      if (dead || my !== run) return;
-      if (r.ok && !isShotPlaceholder(r.w, r.h, spec.width)) { keep(src); show(src, 'Free screenshot by WordPress mShots (no limit). Saved with this link.'); return; }
-      if (!r.ok && ++errs > SHOT_ERROR_RETRIES) { failShot('The free screenshot service did not answer. Check your connection, then try again or use thum.io.'); return; }
-      if (i < SHOT_WAITS.length) { await wait(r.ok ? SHOT_WAITS[i] : 2500); if (dead || my !== run) return; }
-    }
-    failShot('The free service could not finish this screenshot in time. Try again, or use thum.io.');
+  /** Shows the wait for a job that runs outside the tab; `old` = an address asked for earlier (same address, so the service is not asked to start over). */
+  async function follow(job) {
+    const my = ++run;
+    waiting('Taking the free screenshot. It can take up to 30 seconds. You can leave this tab: it is saved when it is ready.');
+    const r = await job;
+    if (dead || my !== run) return;
+    if (r.ok) show(r.src, 'Free screenshot by WordPress mShots (no limit). Saved with this link.'); else failShot(r.text);
   }
+  const free = (bust, old) => follow(freeShotJob(engine, link, old || mshotUrl(link.url, spec) + (bust ? `&v=${Date.now()}` : '')));
   /** v2.6.12: the picture area names the problem and offers both ways on. */
   function failShot(text) { failed(text, btn('Try again', 'refresh', () => free(true)), btn(canUseThum() ? 'Try with thum.io' : 'thum.io limit reached today', 'monitor', thum, !canUseThum())); }
   async function thum() {
     if (!canUseThum()) return;
-    const my = ++run; clearTimeout(timer); countThum(); paintBtn();
+    const my = ++run; countThum(); paintBtn();
     const src = thumUrl(link.url, spec);
     waiting('Taking the screenshot with thum.io...');
     const r = await probeImage(src);
@@ -151,9 +183,18 @@ function shotTab({ link, meta, engine }) {
     // this device's record may lack what the account has: ask the account too (at most 3.5 s), then decide between the saved picture and the start card
     waiting('Looking for a saved screenshot...');
     const fresh = engine && engine.getLinkMetaFresh && link.id ? Promise.race([engine.getLinkMetaFresh(link.id), new Promise((res) => setTimeout(() => res(null), 3500))]).catch(() => null) : Promise.resolve(null);
-    fresh.then((m) => { if (dead) return; const src = saved(m) || link.__shot || ''; if (src) showSaved(src); else startCard(); });
+    fresh.then(async (m) => {
+      if (dead) return;
+      if (shotJobs.has(link.url)) { follow(shotJobs.get(link.url)); return; }
+      let src = saved(m) || link.__shot || '';
+      // v2.6.13 (owner): another copy of this address may already have a screenshot: the shared list knows it
+      if (!src) { src = await Promise.race([masterShot(link.url), new Promise((res) => setTimeout(() => res(''), 3500))]); if (dead) return; if (src) saveShot(engine, link, src); }
+      if (src) { showSaved(src); return; }
+      const p = pendingShots()[link.url];
+      if (p && Date.now() - p.at < SHOT_PENDING_MS) free(false, p.src); else startCard();
+    });
   }
-  return { el: body, dispose: () => { dead = true; clearTimeout(timer); } };
+  return { el: body, dispose: () => { dead = true; } };
 }
 
 function audioTab({ link, meta }) {

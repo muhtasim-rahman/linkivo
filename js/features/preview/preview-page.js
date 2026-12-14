@@ -33,7 +33,7 @@ import { toast } from '../../ui/toast.js';
 import { faviconUrl, linkTitle, safeHref } from '../library/folder-style.js';
 import { clipTitle } from '../../core/page-meta.js';
 import { bulk, linkMenuItems, copyText, pointsStepper, SAVE_ON, SAVE_OFF } from '../library/link-actions.js';
-import { markViewed } from '../library/saved-later.js';
+import { viewOnOpen, endPreviewVisit } from '../library/saved-later.js';
 import { relatedBlock, noteOpened, noteClosed } from './preview-related.js';   // v2.6.2; v2.6.12: noteOpened / noteClosed keep the links of this visit out of Suggested (mostly)
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
 import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks, tabLabel } from './preview-model.js';
@@ -53,6 +53,8 @@ const mq = (q) => (typeof matchMedia === 'function' ? matchMedia(q) : { matches:
 /** v2.3.1: the tab that opens first: the setting "Tab that opens first" when it is not "Last used" and exists for this link, else the old rule (last used, most used, first). */
 const firstTab = (a) => { const d = prefs.get(K_DEF, 'last'); return d !== 'last' && a.includes(d) ? d : pickTab(a, prefs.get(K_LAST, null), prefs.get(K_USE, {})); };
 
+const PV_MIN_H = 420, PV_MAX_H = 860;   // v2.6.13 (owner): the preview card on wide screens
+
 export async function mount(container, ctx) {
   const engine = getEngine(), router = ctx.router;
   await loadCss('/css/pages/preview.css');
@@ -62,7 +64,7 @@ export async function mount(container, ctx) {
   // v2.4.1 (owner): Back always lands in the folder the link lives in: the browser's own Back when we came from a page of this app (related links replace the entry,
   // so one step is enough), otherwise (a pasted address, a reload) straight into the link's folder, and only then the Library.
   const back = () => {
-    if (emb) { emb.onClose(); return; }
+    if (emb) { endPreviewVisit(); emb.onClose(); return; }
     if (ctx.from) {
       // v2.5.4 (owner): closing a preview returns to the page it was opened from (History, Profile, Favourites, a folder, Random, Search...). Back does that when the browser's entry before this one
       // is that page; if it did not (a replaced entry, a reload, a different page), go there directly.
@@ -98,16 +100,20 @@ export async function mount(container, ctx) {
   // (page padding, the app header, a banner), so a few pixels always overflowed. On wide screens the card now takes EXACTLY the room left in the scroller: its height = scroller height - the card's top - the page's
   // bottom padding. Narrow screens and very short windows (under 420 px) keep the CSS rules. ! old: only the CSS clamp()/max() in css/pages/preview.css.
   const wrapEl = root.querySelector('.pv-wrap');
+  // v2.6.13 (owner: "the Random preview gets shorter step by step, jumps back and shrinks again"): inside Random the `container` is as tall as this card, so measuring it fed the card's
+  // height back into itself. Only a box that really SCROLLS has a height of its own; without one the window is the limit. The card is also never taller than PV_MAX_H.
+  const scroller = () => { for (let n = wrapEl.parentElement; n && n !== document.body; n = n.parentElement) if (/(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n; return null; };
   const fit = () => {
-    if (!wrapEl || !container || typeof getComputedStyle !== 'function') return;
-    if (typeof matchMedia !== 'function' || !matchMedia('(min-width: 900px)').matches) { wrapEl.style.removeProperty('height'); return; }   // the same width where css/pages/preview.css turns the card into a fixed-height box
-    const cb = container.getBoundingClientRect(), wb = wrapEl.getBoundingClientRect();
-    const top = wb.top - cb.top + container.scrollTop, padB = parseFloat(getComputedStyle(root).paddingBottom) || 0, cpad = parseFloat(getComputedStyle(container).paddingBottom) || 0;
-    const room = Math.floor(container.clientHeight - top - padB - cpad - 1);
-    if (room >= 420) wrapEl.style.height = `${room}px`; else wrapEl.style.removeProperty('height');
+    if (!wrapEl || !wrapEl.isConnected || typeof getComputedStyle !== 'function') return;
+    if (root.classList.contains('is-full') || root.classList.contains('is-popup') || typeof matchMedia !== 'function' || !matchMedia('(min-width: 900px)').matches) { wrapEl.style.removeProperty('height'); return; }   // the same width where css/pages/preview.css turns the card into a fixed-height box
+    const sc = scroller(), wb = wrapEl.getBoundingClientRect();
+    const top = sc ? wb.top - sc.getBoundingClientRect().top + sc.scrollTop : wb.top + window.scrollY;
+    const padB = (parseFloat(getComputedStyle(root).paddingBottom) || 0) + (sc ? parseFloat(getComputedStyle(sc).paddingBottom) || 0 : 0);
+    const room = Math.min(PV_MAX_H, Math.floor((sc ? sc.clientHeight : window.innerHeight) - top - padB - 1));
+    if (room >= PV_MIN_H) wrapEl.style.height = `${room}px`; else wrapEl.style.removeProperty('height');
   };
   const measureAll = () => { measure(); fit(); };
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measureAll) : null; ro && ro.observe(bar); ro && ro.observe(container);
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measureAll) : null; ro && ro.observe(bar); { const sc = wrapEl && typeof getComputedStyle === 'function' ? scroller() : null; ro && ro.observe(sc || document.documentElement); }
   addEventListener('resize', measureAll); requestAnimationFrame(fit);
   const paintFetch = () => { const st = fetchStatus.get(), on = st.lid === lid && !!st.engine; fetching.hidden = !on; fetching.replaceChildren(...(on ? [h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: isAdminView() ? `Data Fetching (${st.engine})` : 'Loading details' })] : [])); };
   const offFetch = fetchStatus.subscribe(paintFetch);
@@ -135,10 +141,13 @@ export async function mount(container, ctx) {
     const b = (ic, label, id) => h('button', { type: 'button', class: 'btn-icon pv-step', 'aria-label': label, 'data-tip': label, disabled: id ? null : '', on: { click: () => stepTo(id) } }, icon(ic, { size: 22 }));
     return [b('chevron-left', 'Previous link', n.prev), h('span', { class: 'pv-step-n', 'aria-label': `Link ${n.index} of ${n.total}`, text: `${n.index}/${n.total}` }), b('chevron-right', 'Next link', n.next)];
   }
-  const onKey = (e) => {   // Left and Right arrow step too (not while typing, not with a modifier key)
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  const onKey = (e) => {   // Left / Right step, F = fullscreen, Esc = zoom out (not while typing, not with a modifier key)
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target; if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''))) return;
-    if (parked || asPopup) return;   // v2.6.9: no stepping while the preview is in its own window
+    if (e.key === 'Escape') { const z = panel.querySelector('.pv-imgwrap.is-zoomed'); if (z) { e.preventDefault(); z.dispatchEvent(new CustomEvent('lk:unzoom')); } return; }
+    if (parked || document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+    if ((e.key === 'f' || e.key === 'F') && !fsBtn.hidden) { e.preventDefault(); toggleFull(); return; }
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || asPopup) return;   // v2.6.9: no stepping while the preview is in its own window
     const n = around(); if (n) stepTo(e.key === 'ArrowLeft' ? n.prev : n.next);
   };
   document.addEventListener('keydown', onKey);
@@ -188,7 +197,7 @@ export async function mount(container, ctx) {
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Back', 'data-tip': 'Back', on: { click: back } }, icon('arrow-left', { size: 22 })),
       fav,
       h('div', { class: 'pv-id' }, h('h1', { class: 'pv-title', text: linkTitle(l) }), h('p', { class: 'pv-url', text: l.url })),
-      h('div', { class: 'pv-head-actions' }, ...stepButtons(), sideBtn, canPop && popBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
+      h('div', { class: 'pv-head-actions' }, ...stepButtons(), canPop && popBtn, sideBtn, fsBtn));   // v2.3.1: Open in new tab moved to the bottom bar and the tab row; v2.6.0: Previous / Next link when opened from a folder
     document.title = `${clipTitle(linkTitle(l))} - Preview | Linkivo`;   // v2.6.12 (owner): the same pattern as folders ("<title>... - Preview | Linkivo"); a long title is cut
   }
 
@@ -331,10 +340,11 @@ export async function mount(container, ctx) {
   (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(measure);
   noteOpened(lid);
   recordOpen(link(), emb ? emb.src : 'preview');
-  markViewed(engine, link());   // v2.6.12 (owner): a saved-for-later link that is shown (Random) or opened gets the "viewed after saving" mark; it is NOT removed from Saved for later   // v2.4.1: every preview is one History entry (repeats within seconds count once)
+  viewOnOpen(engine, link());   // v2.6.13: a link saved while it is on screen is not "viewed" until the preview was closed and opened again
+  // v2.6.12 (owner): a saved-for-later link that is shown (Random) or opened gets the "viewed after saving" mark; it is NOT removed from Saved for later   // v2.4.1: every preview is one History entry (repeats within seconds count once)
   const off = engine.subscribe((e) => { if (e.type === 'change' && (e.links || []).includes(lid)) { if (!link() || link().del) { if (emb && emb.onGone) emb.onGone(); else back(); return; } paintHead(); paintBar(); if (tab === 'details') panelNode?.update?.({ link: link(), meta }); } });   // v2.3.2: points and flags update live in Details
   load();
 
-  return () => { noteClosed(); disposed = true; clearInterval(popTimer); delete document.documentElement.dataset.popupWin; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
+  return () => { setTimeout(() => { if (!/^\/(link\/|random)/.test(location.pathname)) endPreviewVisit(); }, 0); noteClosed(); disposed = true; clearInterval(popTimer); delete document.documentElement.dataset.popupWin; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
     setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measureAll); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

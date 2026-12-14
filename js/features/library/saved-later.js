@@ -21,6 +21,15 @@ import { linkTitle, faviconUrl } from './folder-style.js';
 import { patchWithUndo } from './link-actions.js';
 import { savedOn, autoRemoveOn } from './saved-prefs.js';
 
+// v2.6.13 (owner): "saved for later" inside the preview must not count as viewed until the preview is closed and opened again, however often the person steps away and back.
+const savedAtFirstShow = new Map();   // link id -> was it already saved when this preview visit first showed it
+export function viewOnOpen(engine, link) {
+  if (!link) return Promise.resolve(false);
+  if (!savedAtFirstShow.has(link.id)) savedAtFirstShow.set(link.id, !!link.rl);
+  return savedAtFirstShow.get(link.id) ? markViewed(engine, link) : Promise.resolve(false);
+}
+export const endPreviewVisit = () => savedAtFirstShow.clear();
+
 /** Mark a saved link as viewed (once). Quiet: no toast, no undo entry. Returns true when it changed something.
  *  Setting "Remove saved links after viewing" (default off): instead of the mark, the save itself goes away (and its points). Setting Save for later off: nothing happens. */
 export async function markViewed(engine, link) {

@@ -8,7 +8,7 @@
  *            1 Dub metatags (free, no key, ~60 per minute)   2 Jina Reader (20 per minute per address, no key)   3 AllOrigins (no published
  *            limit [verify])   4 JSONLink (limit not published [verify])   5 Microlink (25 per day, so last, and counted locally).
  *          The last floor never fails: a title from the URL and the favicon from Google's favicon service (no key, no published limit [verify]).
- *          Privacy: the services see the link. The setting "meta.browserFallback" (Settings > Advanced) turns the device-side calls off; the
+ *          Privacy: the services see the link. Always on since v2.6.13 (the setting was removed); links of locked folders are never sent to them; the
  *          floor (no network except the favicon image itself) stays.
  *          Pages are never inserted into the DOM: HTML is only scanned with regular expressions for a few meta tags.
  * API: rescueMeta(result, opts) -> Promise<result>        isWeak(result)        ensureBasics(result)        basicFromUrl(url)
@@ -136,12 +136,16 @@ function countDaily(p, now) {
   prefs.set('meta.daily.' + p.id, rec && rec.day === day ? { day, n: rec.n + 1 } : { day, n: 1 });
 }
 
+let allowed = true;
+/** Only for tests that count Worker calls. */
+export const setDeviceServices = (on) => { allowed = on !== false; };
+
 /** The whole rescue for one result. Never throws; always returns a result with a title and favicon when the target is valid. */
 export async function rescueMeta(result, opts = {}) {
   const now = opts.now || Date.now;
   const providers = opts.providers || PROVIDERS;
   const f = opts.fetchImpl || ((...a) => fetch(...a));
-  const enabled = opts.enabled ? opts.enabled() : prefs.get('meta.browserFallback', true);
+  const enabled = opts.enabled ? opts.enabled() : allowed;   // v2.6.13 (owner): no setting any more, always on
   let r = { ...result, log: [...(result.log || [])] };
   if (!isWeak(r) || !r.url || /blocked|invalid/i.test(r.error || '')) return r;
   if (enabled) {

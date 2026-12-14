@@ -102,7 +102,8 @@ export function openJobsPanel({ queue, engine }) {
 
   function localRow(j) {
     const acts = [];
-    if (j.status === 'running' || j.status === 'queued') acts.push(j.stopping ? null : btn('Pause', () => queue.pause(j.id)), stopBtn(j));
+    if (j.pausing || j.resuming) acts.push(h('button', { type: 'button', class: ['btn', 'btn-sm', 'is-loading'], disabled: true }, icon('refresh', { size: 14 }), j.pausing ? 'Pausing...' : 'Resuming...'), stopBtn(j));
+    else if (j.status === 'running' || j.status === 'queued') acts.push(j.stopping ? null : btn('Pause', () => queue.pause(j.id)), stopBtn(j));
     if (j.status === 'paused') acts.push(btn('Resume', () => queue.resume(j.id), 'btn-primary'), stopBtn(j));
     if (j.status === 'failed' || j.status === 'stopped') acts.push(btn('Retry', () => queue.retry(j.id), 'btn-primary'), btn('Remove', () => queue.remove(j.id)));
     if (j.status === 'done') acts.push(btn('Remove', () => queue.remove(j.id)));

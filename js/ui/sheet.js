@@ -119,7 +119,7 @@ export function openSheet({ title = '', body = null, actions = [], wide = false,
     layer = pushLayer(onBack); api.requestClose();
   };
   layer = pushLayer(onBack);
-  untrack = trackOverlay(() => api.close());   // v2.5.2: the app lock closes every sheet at once, without asking "discard changes?"
+  untrack = trackOverlay(() => api.close(), async () => dismissible && (!beforeClose || (await beforeClose()) !== false));   // v2.5.2: the app lock closes every sheet at once, without asking "discard changes?"
   attachDrag();
   queueMicrotask(() => (sheet.querySelector('[autofocus], input, select, textarea') || sheet.querySelector('.sheet-foot .btn-primary') || sheet).focus({ preventScroll: true }));
   return api;

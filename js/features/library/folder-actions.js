@@ -171,7 +171,7 @@ export function folderMenuItems({ engine, router, folder: f }) {   // v2.6.5: th
     { label: 'Export this folder', icon: 'download', onSelect: () => import('../export/export-sheet.js').then((m) => m.openExport({ engine, scope: { type: 'folders', fids: [f.id] }, title: `Export \"${f.name}\"` })) },
     { separator: true },
     // v2.6.9: Duplicate of a LOCKED folder is created INSIDE the vault (engine.duplicateFolder) and Merge asks whether the merged folder is locked (openMergeChoice)
-    { label: 'Duplicate', icon: 'layers', onSelect: () => duplicateFolder(engine, f, { router }) },   // v2.6.10: its own icon (it shared `copy` with Find duplicates)   // v2.6.9: also for a locked folder (the copy is made inside the vault)
+    { label: 'Duplicate folder', icon: 'layers', onSelect: () => duplicateFolder(engine, f, { router }) },   // v2.6.10: its own icon (it shared `copy` with Find duplicates)   // v2.6.9: also for a locked folder (the copy is made inside the vault)
     { label: 'Find duplicate links', icon: 'dup-find', onSelect: () => router.navigate(`/duplicates?fid=${encodeURIComponent(f.id)}`) },   // v2.6.9 (owner): scan just this folder
     { label: 'Merge into...', icon: 'merge', onSelect: () => mergeFolder(engine, f) },
     vaultOn() && (locked ? { label: 'Remove lock', icon: 'unlock', onSelect: () => removeLockAction(engine, router, f) } : { label: 'Lock folder', icon: 'lock', onSelect: () => lockFolderAction(engine, router, f) }),   // v2.5.3: no separate page: the lock is a property of the folder

@@ -41,7 +41,7 @@ const I = {
   edit: 'M4 20l1-4L16.500 4.500a2 2 0 0 1 2.800 0l.2.2a2 2 0 0 1 0 2.800L8 19z|M14.500 6.500l3 3',
   link: 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1|M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1',
   external: 'M13 4h7v7|M20 4l-9 9|M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4',
-  popout: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z|M3 9h18|M12.500 17.500l4-4|M13 13.500h3.500V17',   // v2.6.9: a small window with an arrow (open the preview in its own window)
+  popout: 'M8 4h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1|M3 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z|M3 12h12',   // v2.6.13 (owner): two windows; the old drawing looked like the suggested-column button
   info: 'o:12,12,9|M12 11v5|f:12,7.800,1.100',
   alert: 'M12 4l9.500 16.500h-19z|M12 10v4.500|f:12,17.300,1.100',
   logout: 'M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3|M16 8l4 4-4 4|M20 12H9',

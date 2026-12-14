@@ -328,3 +328,23 @@ html.is-dragsel, html.is-dragsel * { user-select: none !important; -webkit-user-
   .fp-trow > .fp-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; max-width: 100%; }
   .fp-trow > .fp-edit { flex: none; margin: 0; }
 }
+
+/* v2.6.13 (owner, photo): the "Remove viewed links" popup (saved-later.js) had no styles at all */
+.sv { display: grid; gap: 10px; }
+.sv .help, .sv-sum { margin: 0; }
+.sv-sum { font-weight: 600; font-size: 14px; }
+.sv-tools { display: flex; justify-content: flex-end; }
+.sv-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-group); overflow: hidden auto; max-height: min(46dvh, 420px); }
+.sv-list li + li { border-top: 1px solid var(--line); }
+.sv-row { display: grid; grid-template-columns: 20px 46px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+@media (hover: hover) { .sv-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); } }
+.sv-box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--sub); display: grid; place-items: center; color: transparent; }
+.sv-row.is-on .sv-box, .sv-row[aria-checked='true'] .sv-box { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-fg); }
+.sv-row[aria-checked='false'] .sv-box { background: transparent; border-color: var(--sub); color: transparent; }
+.sv-face { width: 46px; height: 36px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); }
+.sv-face > * { width: 100%; height: 100%; object-fit: cover; }
+.sv-face.is-icon img { width: 20px; height: 20px; }
+.sv-tx { display: grid; min-width: 0; line-height: 1.35; }
+.sv-t, .sv-u { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-t { font-size: 14px; }
+.sv-u { font-size: 12px; color: var(--sub); }

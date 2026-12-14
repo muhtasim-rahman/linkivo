@@ -72,6 +72,19 @@
     })();
   </script>
   <script>
+    // v2.6.13 (owner): which start screen this load gets, decided before the first paint. Same rule as resolveMode() in js/features/splash/splash.js (a test keeps them equal).
+    (function () {
+      var d = document.documentElement, get = function (k) { try { return JSON.parse(localStorage.getItem('lk:' + k)); } catch (e) { return null; } }; // prefs-ok: runs before any module
+      var now = Date.now(), H = 3600000, due = function (t, ms) { return !t || now < t || now - t >= ms; };
+      var full = Number(get('splash.lastFull')) || 0, brief = Number(get('splash.lastShort')) || 0, m;
+      if (/(^|[?&])popup=1(&|$)/.test(location.search) && /^\/link\//.test(location.pathname)) m = 'pop';
+      else if (get('ui.splash') === 'short') m = due(full, 24 * H) ? 'full' : due(Math.max(full, brief), 3 * H) ? 'short' : 'none';
+      else m = due(full, 6 * H) ? 'full' : 'none';
+      if ((m === 'full' || m === 'short') && (get('ui.reduceMotion') === 'reduce' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches))) m = 'still';
+      d.dataset.splash = m;
+    })();
+  </script>
+  <script>
     // v2.5.5 (owner): an address that is not a page of the app goes to the stand-alone 404 page BEFORE anything else (no splash, no app lock). tests keep this list equal to js/features/shell/routes.js.
     (function () {
       var p = location.pathname.replace(/\/+$/, '') || '/';
@@ -119,9 +132,10 @@
   <!-- Splash (v2.1.3): the v1 logo-creation animation without the url badges, no grid. Until splash.js runs, a CSS-only ring pulses (data-mode pending). Driven by js/features/splash/splash.js; this markup is
        inline on purpose (animated SVG that script drives, RULES section 9). data-mode: pending | full | short | still -->
   <div class="splash" id="splash" data-mode="pending" role="status" aria-label="Loading Linkivo">
+    <!-- v2.6.13: the app skeleton, seen when no splash is due (html[data-splash="none"]) -->
+    <div class="sp-app" aria-hidden="true"><div class="spa-side"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="spa-main"><div class="spa-top"></div><div class="spa-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="spa-bar"><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="sp-expand" id="sp-expand"></div>
     <div class="sp-orb"></div>
-    <div class="sp-boot" aria-hidden="true"></div>
     <div class="splash-ver" id="sp-ver" aria-hidden="true"></div>
     <div class="splash-stage">
       <svg class="splash-mark" id="sp-svg" viewBox="180 210 680 630" aria-hidden="true" focusable="false">

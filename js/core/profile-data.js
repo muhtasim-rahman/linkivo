@@ -2,7 +2,7 @@
  * Linkivo — js/core/profile-data.js  (v2.4.3)
  * Purpose: the editable profile of an account: name, bio, country, banner and photo (users/<uid>/profile, schema PROFILE_FIELDS). It is private: the owner and
  *          admins can read it, only the owner writes it (rules). A copy is kept on the device so the page opens at once and offline.
- * API: BANNERS (ids)   bannerUrl(id)   photoFileName(name, uid, now) -> string   cleanProfile(patch) -> patch   (pure, tested)
+ * API: BANNERS (ids)   bannerUrl(id)   cleanProfile(patch) -> patch   (pure, tested)
  *      loadProfile(adapter, uid) -> Promise<object>   saveProfile(adapter, uid, patch) -> Promise<object>   cachedProfile(uid) -> object
  */
 import { prefs } from './local-prefs.js';
@@ -11,13 +11,7 @@ import { prefs } from './local-prefs.js';
 // only the ORDER changed; the first one (the default) is still b1.
 export const BANNERS = ['b1', 'b2', 'b3', 'b7', 'b8', 'b4', 'b5', 'b6'];
 export const bannerUrl = (id) => `/assets/art/banner-${BANNERS.includes(id) ? id.slice(1) : '1'}.svg`;
-const pad = (n) => String(n).padStart(2, '0');
-/** The pattern the owner asked for: user name, uid, date and time (readable in the imgbb gallery). */
-export function photoFileName(name, uid, now = Date.now()) {
-  const d = new Date(now), safe = String(name || 'user').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'user';
-  return `${safe}_${uid}_${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}-${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
-}
-const LIMITS = { name: 60, bio: 200, country: 60, site: 200, banner: 8, photo: 2048, photoDel: 2048, headline: 60, city: 60, birthday: 10, languages: 80, interests: 120, pronouns: 20, ring: 9, adminColor: 9 };
+const LIMITS = { name: 60, bio: 200, country: 60, site: 200, banner: 8, photo: 2048, headline: 60, city: 60, birthday: 10, languages: 80, interests: 120, pronouns: 20, ring: 9, adminColor: 9 };
 /** Ten colour templates for the ring around the photo and the admin badge (owner). A custom colour is any #rrggbb. '' = follow the app accent. */
 export const PALETTE = [['#3b82f6', 'Blue'], ['#6366f1', 'Indigo'], ['#8b5cf6', 'Violet'], ['#ec4899', 'Pink'], ['#ef4444', 'Red'], ['#f97316', 'Orange'], ['#f59e0b', 'Amber'], ['#22c55e', 'Green'], ['#14b8a6', 'Teal'], ['#64748b', 'Slate']];
 export const isColor = (v) => /^#[0-9a-fA-F]{6}$/.test(v || '');

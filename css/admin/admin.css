@@ -1,0 +1,39 @@
+/* Linkivo admin panel (v2.7.0). Direction: a printed ledger. Hairline rules instead of cards, big tabular numerals, mono labels, one accent used only for the thing to press. 4px / 8px grid. */
+.adm { background: var(--bg); color: var(--text); font-family: var(--font-ui); min-height: 100dvh; }
+.adm-wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px calc(48px + env(safe-area-inset-bottom)); }
+.adm-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-bottom: 2px solid var(--text); padding-bottom: 12px; }
+.adm-brand { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; font-family: var(--font-mono); }
+.adm-brand b { font-weight: 700; }
+.adm-who { font-size: 12px; color: var(--sub); font-family: var(--font-mono); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.adm-h { font-size: clamp(28px, 6vw, 44px); line-height: 1.05; margin: 40px 0 8px; letter-spacing: -.02em; font-weight: 700; }
+.adm-sub { color: var(--sub); max-width: 52ch; line-height: 1.55; margin: 0 0 24px; }
+.adm-note { color: var(--sub); padding: 48px 0; }
+.adm-err { color: var(--danger); min-height: 24px; margin: 8px 0 0; font-size: 14px; }
+.adm-btn { min-height: 44px; min-width: 44px; padding: 0 20px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; font-weight: 600; border-radius: 4px; cursor: pointer; }
+@media (hover: hover) { .adm-btn:hover { border-color: var(--text); } }
+.adm-btn:focus-visible, .adm-in:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adm-btn.is-main { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-fg); }
+.adm-btn.is-quiet { min-height: 32px; padding: 0 12px; font-size: 12px; font-family: var(--font-mono); font-weight: 500; }
+.adm-btn[disabled] { opacity: .5; cursor: default; }
+.adm-in { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; border-radius: 4px; width: 100%; box-sizing: border-box; }
+.adm-pin { max-width: 280px; display: grid; gap: 12px; }
+.adm-pin .adm-in { letter-spacing: .5em; text-align: center; font-family: var(--font-mono); font-size: 20px; }
+.adm-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--line-strong); margin-top: 24px; }
+.adm-num { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); }
+.adm-num:nth-child(n+2) { padding-left: 16px; border-left: 1px solid var(--line); }
+.adm-num b { display: block; font-size: clamp(30px, 6vw, 48px); font-variant-numeric: tabular-nums; letter-spacing: -.03em; line-height: 1.05; }
+.adm-num span { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--sub); }
+.adm-bar { height: 6px; background: var(--line); margin-top: 8px; } .adm-bar i { display: block; height: 100%; background: var(--accent-strong); }
+.adm-sec { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 48px 0 12px; }
+.adm-sec h2 { font-size: 13px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .14em; margin: 0; }
+.adm-find { max-width: 260px; }
+.adm-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.adm-tbl th { text-align: left; font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--sub); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--text); }
+.adm-tbl td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.adm-tbl .m { font-family: var(--font-mono); font-size: 12px; color: var(--sub); }
+.adm-tag { font: 500 11px var(--font-mono); padding: 2px 6px; border: 1px solid currentColor; border-radius: 3px; }
+.adm-tag.bad { color: var(--danger); } .adm-tag.warn { color: var(--caution); }
+.adm-scroll { overflow-x: auto; }
+@media (max-width: 560px) { .adm-num:nth-child(n+2) { border-left: 0; padding-left: 0; } .adm-who { justify-content: flex-start; } }
+@media (prefers-reduced-motion: no-preference) { .adm-wrap > * { animation: adm-in .32s ease-out both; } .adm-wrap > *:nth-child(2) { animation-delay: .04s; } .adm-wrap > *:nth-child(3) { animation-delay: .08s; } }
+@keyframes adm-in { from { opacity: 0; transform: translateY(6px); } }

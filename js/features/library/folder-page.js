@@ -29,6 +29,7 @@ import { flashRow, softIn } from '../../ui/motion.js';   // v2.6.3: Show in fold
 import { skeletonRows, createSkelGate, dataWaiting } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: the skeleton stays at least a moment, the content then fades in
 import { fileKind, videoSource } from '../preview/preview-model.js';   // v2.6.9: photo / video / PDF filter
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade below the fixed header while stuck
+import { attachTouchRange } from '../../ui/touch-range.js';   // v2.7.0 (owner): hold and drag to select many on a touch screen
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7): drag a rectangle with the mouse
 import { refreshButton } from '../../ui/refresh-button.js';   // v2.6.3
 import { refreshApp } from '../../core/refresh.js';   // v2.5.3: the three-dot menu Refresh uses the app-wide refresh
@@ -49,7 +50,7 @@ import { savedOn } from './saved-prefs.js';
 import { openRemoveViewed } from './saved-later.js';
 import { createLinkRow, patchRowSelection, patchRow, cardLayout, ROW_HEIGHT } from './link-row.js';   // v2.6.9: patchRow = a flag change updates one icon
 import { clipTitle } from '../../core/page-meta.js';
-import { linkMenuItems, bulk, openInPreview, moveLinksTo, copyLinksTo, SAVE_ON, SAVE_OFF } from './link-actions.js';
+import { linkMenuItems, bulk, openInPreview, openLink, moveLinksTo, copyLinksTo, SAVE_ON, SAVE_OFF } from './link-actions.js';
 import { runFetchDetails } from './fetch-missing.js';   // v2.6.10: the old runFetchMissing / runRefreshDetails are deleted (nothing used them)
 import { setPreviewQueue } from '../preview/preview-queue.js';   // v2.6.0
 import { renameFolderTo, deleteFolder } from './folder-actions.js';   // v2.6.5: the folder page has its own, shorter menu; v2.6.7: renaming is inline (no popup)
@@ -365,18 +366,25 @@ export async function mount(container, ctx) {
     moreBtn._m = openMenu(moreBtn, items);
   });
   // v2.6.4 (owner): press and hold a link row on a phone to start selecting it (holding another one adds or removes it)
+  let rangeBase = new Set(), rangeAdd = true;
+  const range = attachTouchRange(body, { selector: '.lrow', scroller, indexOfId: (id) => st.rows.findIndex((x) => x.id === id), onRange: (a, b) => {
+    const ids = st.rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
+    st.selected = rangeAdd ? new Set([...rangeBase, ...ids]) : new Set([...rangeBase].filter((x) => !ids.includes(x)));
+    if (!st.selecting) setSelecting(true); st.last = b; paintBar(); patchSel();
+  } });
   const stopHold = attachLongPress(body, { selector: '.lrow', onPress: (row) => {
     const id = row.dataset.id; if (!id || !engine.getLink(id)) return;
     if (!st.selecting) setSelecting(true);
     if (st.selected.has(id)) st.selected.delete(id); else st.selected.add(id);
     st.last = st.rows.findIndex((x) => x.id === id);
+    rangeAdd = st.selected.has(id); rangeBase = new Set(st.selected); range.begin(row);   // v2.7.0: keep holding and drag: the same choice (add or remove) spreads over the rows passed
     if (!st.selected.size) { setSelecting(false); return; }   // v2.6.11 (owner): a multi-select with nothing picked ends by itself
     paintBar(); patchSel();
   } });
   body.addEventListener('click', (e) => {
     const row = e.target.closest('.lrow'); if (!row) return;
     const id = row.dataset.id, act = e.target.closest('[data-act]')?.dataset.act, l = engine.getLink(id); if (!l) return;
-    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l }); if (isVirt && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder-open', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
+    if (act === 'menu') { const a = e.target.closest('[data-act]'); const items = linkMenuItems({ engine, link: l }); if (matchMedia('(hover: none)').matches) items.unshift({ label: 'Open in new tab', icon: 'external', onSelect: () => openLink(l) }); /* v2.7.0 (owner): a touch screen has no hover button for it */ if (isVirt && l.fid && engine.getFolder(l.fid)) items.splice(2, 0, { label: 'Show in folder', icon: 'folder-open', onSelect: () => router.navigate(`/folder/${encodeURIComponent(l.fid)}?show=${encodeURIComponent(l.id)}`) });   /* v2.6.5 (owner item 28): Favourites mixes all folders, so its link menu can jump to the real folder */
       a._m = openMenu(a, items); return; }
     if (act === 'toggle' && !st.selecting) {   // v2.2.2: the favicon turned into a checkbox on hover: a click on it starts selecting
       e.preventDefault(); setSelecting(true); st.byBox = true; st.selected.add(id); st.last = st.rows.findIndex((x) => x.id === id); paintBar(); patchSel(); return;   // v2.6.5: st.byBox = started by the hover box, so unticking the LAST one ends the selection again
@@ -460,7 +468,7 @@ export async function mount(container, ctx) {
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
   inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9 (owner): the refreshed list eases in, no hard cut   // v2.6.8: Refresh and pull-to-refresh rebuild only the list, never the header and filters
-  return () => { inPlace = null; clearTimeout(gateT); roEdit && roEdit.disconnect(); stopSticky(); stopDrag(); guard.stop(); stopHold(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  return () => { inPlace = null; clearTimeout(gateT); roEdit && roEdit.disconnect(); stopSticky(); stopDrag(); guard.stop(); stopHold(); range.detach(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let inPlace = null;   // v2.6.8: set by the mounted page (refresh() below answers true when it was used)

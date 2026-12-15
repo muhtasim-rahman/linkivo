@@ -24,7 +24,8 @@ import { metaKey, masterAction, recordToResult, sharable } from './meta-key.js';
 // v2.6.0: 3 per call. The Worker gives every URL a bigger share of its 36 subrequests (12 instead of 5), so the crawler ladder can run to its end, and a call needs less CPU (free plan: 10 ms).
 export const META_BATCH = 3;
 /** The Worker version this app build expects. A lower number means the owner has not pasted the newest worker.js yet. */
-export const EXPECTED_WORKER = '2.6.9';   // v2.6.1: Apps Script engine, the shared master list, /meta/contribute. Before: '2.6.0'
+export const EXPECTED_WORKER = '2.7.0';   // v2.7.0: Supabase, /auth/sync, /admin/*. Before: '2.6.9'
+// ! old: export const EXPECTED_WORKER = '2.6.9';   // v2.6.1: Apps Script engine, the shared master list, /meta/contribute. Before: '2.6.0'
 // ! the older marker below is kept as history only:
 // const OLD_EXPECTED_WORKER = '2.6.0';   // v2.6.0: crawler ladder, dead services left out of the chain, login-wall titles. Before: '2.5.4'   // v2.5.4: auto lock allows 120 s (default). Before: 2.5.2   // v2.5.1: one Auto lock setting (`away`) and the re-delete block arrived in Worker 2.5.1. v2.5.0: PIN, sessions, account and cron routes arrived in Worker 2.5.0 (2.3.0 added /check)
 const vnum = (v) => String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -33,14 +34,6 @@ let tokenProvider = async () => null;
 const limiter = createRateLimiter({ capacity: 120, perMs: 60000 });   // v2.6.0: 3 URLs per call means three times as many calls (the Worker's own per-account limit counts URLs: 400 a minute)
 /** v2.2.2: where this device appears to be (approximate, from the Worker). Never throws: no answer is just null. */
 export async function whoami() { try { const { data } = await call('/whoami', { method: 'GET', timeout: 5000 }); return data && data.ok ? data : null; } catch { return null; } }
-/** v2.4.3: profile photo. Returns { url, deleteUrl } or throws an Error whose message is a short code ('not_configured', 'rate_limited', 'too_large' ...). */
-export async function uploadImage(base64, name) {
-  const { data } = await call('/img/upload', { body: { image: base64, name }, timeout: 40000 });
-  if (!data || !data.ok) throw new Error((data && data.error) || 'upstream_failed');
-  return { url: data.url, deleteUrl: data.deleteUrl || '' };
-}
-/** Best effort: the old photo is removed from imgbb. Never throws. */
-export async function deleteImage(deleteUrl) { try { const { data } = await call('/img/delete', { body: { deleteUrl }, timeout: 20000 }); return !!(data && data.deleted); } catch { return false; } }
 /** v2.5.0: the secure routes of the Worker (PIN, lock, account, jobs). Resolves with the answer's JSON; errors carry `status`, `code` (wrong_pin, locked_out, locked, reauth_required ...), `retryAfter`, `attemptsLeft`. */
 export const securePost = async (path, body = {}) => (await call(path, { body, timeout: 20000, skipLimit: true })).data;
 export const setTokenProvider = (fn) => { tokenProvider = fn || (async () => null); };

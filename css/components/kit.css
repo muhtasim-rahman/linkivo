@@ -212,3 +212,9 @@ html[data-kb='open'] .task-chip.is-moved { opacity: 1; pointer-events: auto; tra
 .btn.is-loading { pointer-events: none; opacity: 0.75; }
 .btn.is-loading svg { animation: lk-spin 900ms linear infinite; }
 .jobs-note { margin: 0; font-size: var(--fs-sm); color: var(--sub); }
+
+/* v2.7.0 (owner: highlighted rows had square sides inside a rounded list): the first and last row of a rounded group take the group's corners, so hover, active and keyboard focus follow the shape. */
+:is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .lib-grid.is-list, .pv-log) > :first-child,
+:is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .pv-log) > :first-child > :is(a, button, div):first-child { border-top-left-radius: calc(var(--r-group) - 1px); border-top-right-radius: calc(var(--r-group) - 1px); }
+:is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .lib-grid.is-list, .pv-log) > :last-child,
+:is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .pv-log) > :last-child > :is(a, button, div):first-child { border-bottom-left-radius: calc(var(--r-group) - 1px); border-bottom-right-radius: calc(var(--r-group) - 1px); }

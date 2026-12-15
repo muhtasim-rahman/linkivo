@@ -28,7 +28,7 @@ import { toast } from '../../ui/toast.js';
 import { emptyState } from '../../ui/empty-state.js';
 import { pickNext, PICKER, describeFilterChips, clearFilter } from '../../engine/picker.js';   // v2.6.11: chips with a cross (describeFilters stays exported for tests)
 import { onRandomOpen } from '../../engine/points.js';
-import { buildFilterPanel, loadFilters, saveFilters, poolCount } from './random-filters.js';
+import { buildFilterPanel, loadFilters, saveFilters, poolCount, liveFilters, resetFilters } from './random-filters.js';
 import { createSelect } from '../../ui/select.js';
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
 import { createMiniCard } from './mini-card.js';   // v2.5.6: the thin Surprise bar on phones
@@ -60,7 +60,7 @@ export async function mount(container, ctx) {
   const setBar = (on) => { const app = document.getElementById('app'); if (app) app.dataset.nobar = on ? '' : '1'; };
   const skipDead = () => prefs.get('random.skipDead', true) !== false;
   const opts = () => ({ mode: prefs.get('random.mode', 'balanced'), gamma: PICKER.GAMMA[prefs.get('random.gamma', 'normal')] || 1, avoid: prefs.get('random.avoid', '24h'), drift: prefs.get('random.drift', false) === true });
-  const pool = () => poolCount(engine.listLinks(), filters, skipDead());
+  const pool = () => poolCount(engine.listLinks(), liveFilters(filters, folderAlive), skipDead());
   const nameOf = (fid) => (engine.getFolder(fid) ? engine.getFolder(fid).name : 'Folder');
   // v2.6.11 (owner: one folder selected but "3 folders" shown): a saved filter can still hold ids of folders that were deleted, merged away or are hidden in the locked vault. Only folders that are really there count.
   const folderAlive = (fid) => { const f = engine.getFolder(fid); return !!f && !f.del; };
@@ -164,7 +164,7 @@ export async function mount(container, ctx) {
     // v2.6.12 (owner): "The filters leave no links. Loosen the filters or <clear all filters>": the last words are a button that resets every filter.
     if (n === 0) {
       if (engine.listLinks().length) {
-        if (u.warn.dataset.kind !== 'filters') { u.warn.dataset.kind = 'filters'; u.warn.replaceChildren('The filters leave no links. Loosen them, or ', h('button', { type: 'button', class: 'rnd-warn-clear', on: { click: () => { for (const c of [...chips]) clearFilter(filters, c.key); saveFilters(prefs, filters); panel.refresh(); paintCard(); } } }, 'clear all filters'), '.'); }
+        if (u.warn.dataset.kind !== 'filters') { u.warn.dataset.kind = 'filters'; u.warn.replaceChildren('The filters leave no links. Loosen them, or ', h('button', { type: 'button', class: 'rnd-warn-clear', on: { click: () => { resetFilters(filters); saveFilters(prefs, filters); panel.refresh(); paintCard(); } } }, 'clear all filters'), '.'); }
       } else { u.warn.dataset.kind = 'empty'; setText(u.warn, 'Add links to a folder first. Random Discover picks from your own library.'); }
     } else { u.warn.dataset.kind = ''; setText(u.warn, ''); }
   }
@@ -174,7 +174,7 @@ export async function mount(container, ctx) {
     if (picking || disposed) return;
     picking = true;
     try {
-      const r = pickNext({ links: engine.listLinks(), filters: { ...filters, skipDead: skipDead() }, opts: opts(), seen, now: engine.now(), rng: Math.random, lastId: current });
+      const r = pickNext({ links: engine.listLinks(), filters: { ...liveFilters(filters, folderAlive), skipDead: skipDead() }, opts: opts(), seen, now: engine.now(), rng: Math.random, lastId: current });
       if (!r) { toast('No link matches the filters.'); showHub(); return; }
       if (r.reset) { seen.clear(); toast('You have seen every link in this pool. Starting over.'); }
       if (current && current !== r.link.id) { trail.push(current); if (trail.length > 50) trail.shift(); }

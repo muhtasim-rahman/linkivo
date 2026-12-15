@@ -12,7 +12,7 @@ import { emptyState } from '../../../ui/empty-state.js';
 import { getSession, setSession } from '../../../core/session.js';
 import { securePost } from '../../../core/worker-client.js';
 import { loadFirebase } from '../../../core/firebase-loader.js';
-import { createRtdbAdapter } from '../../../engine/rtdb-adapter.js';
+import { createSupabaseAdapter } from '../../../engine/supabase-adapter.js';
 import { plural } from '../../../core/format.js';
 import { logOut } from '../shell-parts.js';
 
@@ -32,7 +32,7 @@ export function mount(container, ctx) {
       h('button', { type: 'button', class: 'btn btn-quiet', on: { click: () => logOut(ctx.router) } }, 'Log out'))));
   (async () => {
     try {
-      const firebase = await loadFirebase(), a = createRtdbAdapter({ firebase }), v = s.user ? await a.get(`deletedAccounts/${s.user.uid}/summary`) : null;
+      const firebase = await loadFirebase(), a = createSupabaseAdapter({ firebase }), v = s.user ? await a.get(`deletedAccounts/${s.user.uid}/summary`) : null;
       if (v) summary.textContent = `Still kept: ${plural(v.folders || 0, 'folder')}, ${plural(v.links || 0, 'link')}${v.vaultFolders ? `, ${plural(v.vaultFolders, 'vault folder')}` : ''}.`; else summary.textContent = '';
     } catch { summary.textContent = ''; }
   })();

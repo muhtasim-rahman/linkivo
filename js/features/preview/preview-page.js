@@ -91,7 +91,7 @@ export async function mount(container, ctx) {
   const asPopup = !emb && new URLSearchParams(location.search).get('popup') === '1';
   // v2.6.12 (owner): the popup window used to get the class `is-full`, and `.pv.is-full .pv-side { display: none }` beat the popup rules, so the suggested column never worked there. It now has its own class `is-popup` (same full-window box, the column stays).
   if (asPopup) { document.documentElement.dataset.popupWin = '1'; document.documentElement.setAttribute('data-pv-full', ''); root.classList.add('is-popup'); }   // ! old: root.classList.add('is-full')
-  const canPop = !emb && !asPopup && mq('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches && typeof window.open === 'function';
+  const canPop = !asPopup && mq('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches && typeof window.open === 'function';
   let popWin = null, popTimer = 0, parked = null;
   document.documentElement.dataset.pv = emb && emb.src === 'random' ? 'random' : '1';   // toast.css: on a phone toasts sit just above the action bar (above Random's floating group in Random)
   // v2.6.2 (owner): the toast sits at the bottom edge of the preview body: just above the action bar, and above the floating Random buttons in Random. The heights are measured.
@@ -110,7 +110,12 @@ export async function mount(container, ctx) {
     const top = sc ? wb.top - sc.getBoundingClientRect().top + sc.scrollTop : wb.top + window.scrollY;
     const padB = (parseFloat(getComputedStyle(root).paddingBottom) || 0) + (sc ? parseFloat(getComputedStyle(sc).paddingBottom) || 0 : 0);
     const room = Math.min(PV_MAX_H, Math.floor((sc ? sc.clientHeight : window.innerHeight) - top - padB - 1));
-    if (room >= PV_MIN_H) wrapEl.style.height = `${room}px`; else wrapEl.style.removeProperty('height');
+    if (room < PV_MIN_H) { wrapEl.style.removeProperty('height'); return; }
+    wrapEl.style.height = `${room}px`;
+    // v2.7.0 (owner: "the preview is a bit taller than needed, so a small scrollbar shows"): boxes BETWEEN the card and the scroller (Random's wrapper has its own bottom padding) are not in the sum above.
+    // Ask the scroller itself what still overflows and give exactly that back (one pass: the card is not observed, so this can not loop).
+    const box = sc || document.documentElement, over = box.scrollHeight - box.clientHeight;
+    if (over > 0 && over <= 120) wrapEl.style.height = `${Math.max(PV_MIN_H, room - over)}px`;
   };
   const measureAll = () => { measure(); fit(); };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measureAll) : null; ro && ro.observe(bar); { const sc = wrapEl && typeof getComputedStyle === 'function' ? scroller() : null; ro && ro.observe(sc || document.documentElement); }

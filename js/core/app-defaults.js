@@ -12,7 +12,7 @@
  *      eligibleEntries(catalog) -> entries   DEFAULTS_NODE   DEFAULTS_CACHE
  */
 import { prefs } from './local-prefs.js';
-import { FIREBASE_CONFIG } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { encodeKey } from './settings-sync.js';
 import { log } from './logger.js';
 
@@ -49,13 +49,13 @@ export function applyCachedDefaults(store = prefs) {
 }
 
 /** Reads the node (a plain public GET, no account needed, so guests get it too), cleans it, saves it and applies it. Never throws; a failure keeps what is cached. */
-export async function refreshServerDefaults({ catalog, fetchFn = (typeof fetch === 'function' ? fetch : null), store = prefs, url = `${FIREBASE_CONFIG.databaseURL}/${DEFAULTS_NODE}.json` } = {}) {
+export async function refreshServerDefaults({ catalog, fetchFn = (typeof fetch === 'function' ? fetch : null), store = prefs, url = `${SUPABASE_URL}/rest/v1/app_config?key=eq.${DEFAULTS_NODE}&select=value` } = {}) {
   if (!fetchFn || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { ok: false, count: 0 };
   const ctl = typeof AbortController === 'function' ? new AbortController() : null, timer = setTimeout(() => ctl && ctl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetchFn(url, { cache: 'no-store', ...(ctl ? { signal: ctl.signal } : {}) });
+    const res = await fetchFn(url, { cache: 'no-store', headers: { apikey: SUPABASE_KEY }, ...(ctl ? { signal: ctl.signal } : {}) });
     if (!res.ok) throw new Error(`defaults read failed (${res.status})`);
-    const clean = cleanDefaults(await res.json(), catalog);
+    const body = await res.json(), clean = cleanDefaults(Array.isArray(body) ? body[0] && body[0].value : body, catalog);
     store.set(DEFAULTS_CACHE, clean); store.setDefaults(clean);
     return { ok: true, count: Object.keys(clean).length };
   } catch (e) { log.warn('app-defaults', 'server defaults not refreshed', { message: e && e.message }); return { ok: false, count: 0 }; }

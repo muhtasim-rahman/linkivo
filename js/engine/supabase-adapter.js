@@ -1,0 +1,132 @@
+/**
+ * Linkivo — js/engine/supabase-adapter.js  (v2.7.0)
+ * Purpose: the only door from the app to the account data (Supabase, plain fetch, no library). It keeps the path based interface the engine already uses:
+ *          a path such as "links/<uid>/<id>" is understood by the database functions lv_write / lv_read / lv_changes / lv_ids (sql/v2.7.0.sql). One update() is one transaction.
+ *          Sync has no push channel: changes are FETCHED on start, on focus, when the network comes back, shortly after a write and every 30 s while the app is on screen.
+ *          Sign-in stays on Firebase: the ID token is the database token. It needs the claim role=authenticated, which the Worker sets (POST /auth/sync, once per start).
+ * API: createSupabaseAdapter({ firebase }) -> { now, update, sync, get, recent, watchValue, watchRecent, shallowKeys }
+ *      publicGet(path) -> the shared lists anyone may read      dbError(status, body) -> Error with .code and .permanent
+ */
+import { SUPABASE_URL, SUPABASE_KEY, WORKER_URL } from '../core/config.js';
+import { log } from '../core/logger.js';
+
+const PULL_MS = 30000, AFTER_WRITE_MS = 1500;
+const synced = new Map();   // uid -> promise of the /auth/sync of this start
+
+/** An answer that is not OK, in the words the engine understands. `permanent` = sending the same data again can never work (bad value), so it must not block the queue. */
+export function dbError(status, body = {}) {
+  const e = new Error(body.message || `database request failed (${status})`);
+  e.status = status;
+  e.code = status === 401 || status === 403 || body.code === '42501' ? 'PERMISSION_DENIED' : body.code || `HTTP_${status}`;
+  e.permanent = /^(22|23|P0)/.test(String(body.code || '')) || status === 413;
+  return e;
+}
+
+/** The lists every visitor may read (also guests). The answers have the same shape the old database gave. */
+export async function publicGet(path, fetchFn = fetch) {
+  const q = path === 'sensitiveSafe' ? 'sensitive?safe=is.true&select=key' : path === 'sensitiveReports' ? 'sensitive?n=gt.0&select=key,n' : `app_config?key=eq.${encodeURIComponent(path)}&select=value`;
+  const res = await fetchFn(`${SUPABASE_URL}/rest/v1/${q}`, { cache: 'no-store', headers: { apikey: SUPABASE_KEY } });
+  if (!res.ok) throw new Error(`read failed (${res.status})`);
+  const rows = await res.json();
+  if (!Array.isArray(rows)) return rows;
+  if (path === 'sensitiveSafe') return Object.fromEntries(rows.map((r) => [r.key, true]));
+  if (path === 'sensitiveReports') return Object.fromEntries(rows.map((r) => [r.key, { n: r.n }]));
+  return rows[0] ? rows[0].value : null;
+}
+
+export function createSupabaseAdapter({ firebase, fetchFn = (...a) => fetch(...a) }) {
+  const { auth } = firebase;
+  let offset = 0, timer = 0, soonTimer = 0, running = false, again = false;
+  const subs = new Set();
+
+  /** Tells the Worker "this account is here": it creates the users row and sets the database claim when it is missing. */
+  async function syncAccount(user) {
+    const res = await fetchFn(`${WORKER_URL}/auth/sync`, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' }, body: '{}' });
+    if (!res.ok) throw new Error(`account sync failed (${res.status})`);
+  }
+  async function token() {
+    const user = auth.currentUser;
+    if (!user) throw dbError(401, { message: 'Not signed in' });
+    if (!synced.has(user.uid)) synced.set(user.uid, syncAccount(user).catch((e) => { synced.delete(user.uid); log.warn('db', 'account sync not possible now', { message: e.message }); }));
+    await synced.get(user.uid);
+    if (!user.getIdTokenResult) return user.getIdToken();
+    const got = await user.getIdTokenResult();
+    if (got.claims && got.claims.role === 'authenticated') return got.token;
+    return (await user.getIdTokenResult(true)).token;   // the claim was just set: a fresh token carries it
+  }
+  async function rpc(name, args) {
+    const res = await fetchFn(`${SUPABASE_URL}/rest/v1/rpc/${name}`, { method: 'POST', cache: 'no-store', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+    if (!res.ok) throw dbError(res.status, body || {});
+    return body;
+  }
+
+  async function pull() {
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      do {
+        again = false;
+        for (const sub of [...subs]) {
+          try { await sub.run(); }
+          catch (e) { if (e.code === 'PERMISSION_DENIED' && sub.onError) { drop(sub); sub.onError(e); } else log.debug?.('db', 'pull failed', { message: e.message }); }
+        }
+      } while (again);
+    } finally { running = false; }
+  }
+  const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+  const wake = () => { if (visible()) pull(); };
+  const events = (on) => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    const f = on ? 'addEventListener' : 'removeEventListener';
+    window[f]('focus', wake); window[f]('online', wake); document[f]('visibilitychange', wake);
+  };
+  const add = (sub) => {
+    subs.add(sub);
+    if (subs.size === 1) { events(true); timer = setInterval(wake, PULL_MS); if (timer && timer.unref) timer.unref(); }
+  };
+  function drop(sub) {
+    subs.delete(sub);
+    if (!subs.size) { events(false); clearInterval(timer); clearTimeout(soonTimer); }
+  }
+  /** Calls cb only when the value really changed. */
+  const watch = (read, cb, onError) => {
+    let last;
+    const sub = { onError, run: async () => { const v = await read(); const k = JSON.stringify(v); if (k !== last) { last = k; cb(v); } } };
+    add(sub);
+    sub.run().catch((e) => { if (onError) { drop(sub); onError(e); } });
+    return () => drop(sub);
+  };
+  const get = (path) => rpc('lv_read', { p_path: path });
+  const recent = (path, child, n) => rpc('lv_read', { p_path: path, p_limit: n });
+
+  return {
+    now: () => Date.now() + offset,
+    async update(updates) {
+      await rpc('lv_write', { p_updates: updates });
+      if (subs.size) { clearTimeout(soonTimer); soonTimer = setTimeout(pull, AFTER_WRITE_MS); if (soonTimer && soonTimer.unref) soonTimer.unref(); }
+    },
+    /** Delta sync of one tree. `cursor` = the server time of the last pull (stored by the engine with its cache). */
+    async sync(path, cursor, { onUpsert, onCursor }) {
+      const tree = path.split('/')[0];
+      let since = cursor || null;
+      const sub = { run: async () => {
+        const r = await rpc('lv_changes', { p_tree: tree, p_since: since });
+        offset = Math.round(r.now - Date.now());
+        for (const [id, val] of Object.entries(r.rows || {})) onUpsert(id, val);
+        since = r.cursor;
+        if (onCursor) onCursor(since);
+      } };
+      await sub.run();
+      add(sub);
+      return { unsubscribe: () => drop(sub) };
+    },
+    get,
+    recent,
+    watchValue: (path, cb, onError) => watch(() => get(path), cb, onError),
+    watchRecent: (path, child, n, cb, onError) => watch(() => recent(path, child, n), cb, onError),
+    shallowKeys: (path) => rpc('lv_ids', { p_path: path })
+  };
+}

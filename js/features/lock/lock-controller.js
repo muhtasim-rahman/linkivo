@@ -15,7 +15,7 @@ import { log } from '../../core/logger.js';
 import { setSensitiveVerifier } from '../../core/sensitive.js';
 import { teardownData, getEngine } from '../../core/app-data.js';
 import { loadFirebase } from '../../core/firebase-loader.js';
-import { createRtdbAdapter } from '../../engine/rtdb-adapter.js';
+import { createSupabaseAdapter } from '../../engine/supabase-adapter.js';
 import { toast } from '../../ui/toast.js';
 import { closeAllOverlays } from '../../core/overlay-registry.js';
 import { closeVault, closeStaleVaultSession } from '../../core/vault.js';
@@ -41,7 +41,7 @@ export async function ensureUnlocked(session) {
   const key = keyOf(session);
   if (loadedKey !== key) {
     let adapter = null;
-    if (session.mode === 'account') { try { adapter = createRtdbAdapter({ firebase: await loadFirebase() }); } catch { adapter = null; } }
+    if (session.mode === 'account') { try { adapter = createSupabaseAdapter({ firebase: await loadFirebase() }); } catch { adapter = null; } }
     await loadLock(session, adapter); loadedKey = key;
   }
   if (!isLocked()) return true;
@@ -68,7 +68,7 @@ export async function ensureUnlocked(session) {
 // v2.6.3 (owner: "it locks by itself after a while although I set 5 minutes"): every lock now says WHY on the lock screen and in the log. A lock on another device ends the one server session of the
 // account, so every device locks at its next keep-alive: that is shown as "Locked from another device or the session ended".
 const when = (s) => (s >= 60 ? `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? '' : 's'}` : `${s} seconds`);
-export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, session: 'Locked from another device or the session ended.', manual: 'Locked.' }[r] || '');
+export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, idle: `Locked after ${when(away)} without activity.`, session: 'Locked from another device or the session ended.', manual: 'Locked.' }[r] || '');
 export async function lockApp(router, reinit, reason = 'manual') {
   const st = getLock(); if (!st.enabled || screen) return;
   log.info('lock', 'locked', { reason, away: st.away });
@@ -97,6 +97,18 @@ export function startLockWatch({ router, reinit }) {
   const timer = setInterval(tick, TICK_MS);
   if (timer && typeof timer === 'object' && timer.unref) timer.unref();   // (tests in Node: this timer must not keep the process alive)
   const clearAway = () => { clearTimeout(awayTimer); awayTimer = null; };
+  // v2.7.0 (owner: "if the page stays open and nothing moves, the auto-lock time should still count"): the same `away` time also counts idle time while Linkivo is on screen. A playing video or sound counts as activity.
+  let lastAct = Date.now();
+  const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'];
+  const onAct = () => { lastAct = Date.now(); };
+  ACTIVITY_EVENTS.forEach((t) => window.addEventListener(t, onAct, { capture: true, passive: true }));
+  const idleTimer = setInterval(() => {
+    const s = getLock();
+    if (!s.enabled || !s.open || screen || !(s.away > 0) || document.visibilityState === 'hidden') return;
+    if ([...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended)) { onAct(); return; }
+    if (Date.now() - lastAct >= s.away * 1000) lockIt('idle');
+  }, 5000);
+  if (idleTimer && typeof idleTimer === 'object' && idleTimer.unref) idleTimer.unref();
   const onVis = () => {
     const s = getLock();
     if (document.visibilityState === 'hidden') {
@@ -109,7 +121,7 @@ export function startLockWatch({ router, reinit }) {
     clearAway();
     const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
     if (s.enabled && s.open && !screen && s.away >= 0 && away >= s.away * 1000 && away > 0) { lockIt('away'); return; }
-    lastKeep = 0; tick(); backOnline();
+    lastKeep = 0; lastAct = Date.now(); tick(); backOnline();
   };
   document.addEventListener('visibilitychange', onVis);
   const onHide = () => touchSeen();   // v2.5.5: closing the tab or a reload also counts as "left the app"
@@ -131,7 +143,7 @@ export function startLockWatch({ router, reinit }) {
   window.addEventListener('online', backOnline);
   setTimeout(backOnline, 3000);
   const offLock = subscribeLock((s, prev) => { if (prev && prev.open && !s.open && s.enabled && !screen) lockIt('manual'); });   // lockNow() called from a Settings button
-  return () => { clearInterval(timer); clearAway(); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); window.removeEventListener('online', backOnline); offLock(); };
+  return () => { clearInterval(timer); clearInterval(idleTimer); ACTIVITY_EVENTS.forEach((t) => window.removeEventListener(t, onAct, { capture: true })); clearAway(); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); window.removeEventListener('online', backOnline); offLock(); };
 }
 
 const REASONS = { logout: 'to log out', 'reset-settings': 'to reset your settings', 'clear-local': 'to clear data on this device', 'delete-account': 'to delete your account', 'password-change': 'to change your password', 'password-add': 'to add a password', 'email-change': 'to change your email', 'google-unlink': 'to unlink Google', 'password-reset': 'to reset your password', 'device-logout': 'to log out a device', 'delete-folder': 'to delete this folder', security: 'to change security settings' };

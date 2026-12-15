@@ -27,6 +27,7 @@ import { createSelGuard } from '../../ui/sel-guard.js';   // v2.6.5: Back / head
 import { attachLongPress } from '../../ui/long-press.js';   // v2.6.5: long-press a row on a phone = select it
 import { skeletonRows, createSkelGate, dataWaiting } from '../../ui/skeleton.js';   // v2.6.9; v2.6.10: minimum skeleton time, then a fade
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9: soft fade under the fixed header while stuck
+import { attachTouchRange } from '../../ui/touch-range.js';   // v2.7.0
 import { attachDragSelect } from '../../ui/drag-select.js';   // v2.6.9 (owner item 7)
 import { softIn } from '../../ui/motion.js';   // v2.6.9
 import { log } from '../../core/logger.js';
@@ -62,7 +63,9 @@ export async function mount(container, ctx) {
   let vl = null, lastQ = '';
   const pager = createPager({ scroller, noun: 'items', onGrow: () => update() });
   const guard = createSelGuard({ count: () => st.sel.size, drop: () => { st.sel.clear(); paintBar(); patchSel(); }, noun: 'item', back: () => { if (typeof history !== 'undefined') history.back(); } });   // v2.6.7: Back asks, then goes back; v2.6.5 (owner items 11, 49): this page is "selecting" while at least one row is ticked
-  const stopHold = attachLongPress(body, { selector: '.bin-row', onPress: (row) => { const r = st.rows.find((x) => x.id === row.dataset.id); if (r && r.kind) { st.sel.add(r.id); paintBar(); patchSel(); } } });   // v2.6.5 (owner)   // v2.4.3: 100 rows at a time
+  let rangeBase = new Set();
+  const range = attachTouchRange(body, { selector: '.bin-row', scroller, indexOfId: (id) => st.rows.findIndex((x) => x.id === id), onRange: (a, b) => { st.sel = new Set([...rangeBase, ...st.rows.slice(Math.min(a, b), Math.max(a, b) + 1).filter((x) => x.kind).map((x) => x.id)]); paintBar(); patchSel(); } });   // v2.7.0
+  const stopHold = attachLongPress(body, { selector: '.bin-row', onPress: (row) => { const r = st.rows.find((x) => x.id === row.dataset.id); if (r && r.kind) { st.sel.add(r.id); rangeBase = new Set(st.sel); range.begin(row); paintBar(); patchSel(); } } });   // v2.6.5 (owner)   // v2.4.3: 100 rows at a time
 
   const pick = () => { const folderIds = [], linkIds = []; for (const r of st.rows) if (st.sel.has(r.id) && r.kind) (r.kind === 'folder' ? folderIds : linkIds).push(r.id); return { folderIds, linkIds }; };
   /** v2.6.7 (owner): Restore asks first when it comes from the selection bar (many items), a single row's restore icon does not. Both end with an Undo toast: one item uses the person's Toast time,
@@ -172,7 +175,7 @@ export async function mount(container, ctx) {
     onEnd: ({ cancelled }) => { if (cancelled) st.sel = new Set(dsBase); paintBar(); patchSel(); } });
   update();
   inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9: refresh repaints the list only
-  return () => { inPlace = null; clearTimeout(gateT); stopSticky(); stopDrag(); guard.stop(); stopHold(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
+  return () => { inPlace = null; clearTimeout(gateT); stopSticky(); stopDrag(); guard.stop(); stopHold(); range.detach(); off(); offKeys(); unDock(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); pager.destroy(); };
 }
 
 let inPlace = null;   // v2.6.9: set by the mounted page

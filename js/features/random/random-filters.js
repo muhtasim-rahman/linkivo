@@ -39,6 +39,11 @@ export function saveFilters(prefs, f) {
   if (prefs.get('random.remember', true) === false) { prefs.remove(KEY); return; }
   prefs.set(KEY, { folders: f.folders, include: f.include, exclude: f.exclude, tags: f.tags, onlyFav: f.onlyFav, onlyLiked: f.onlyLiked, skipDisliked: f.skipDisliked, unseenOnly: f.unseenOnly, minPts: f.minPts, maxPts: f.maxPts });
 }
+/** v2.7.0 (owner: "the folder count was wrong and Clear all did not reset it"): a saved filter can keep ids of folders that are deleted, merged away or locked in the vault.
+ *  Every count, chip and pick uses THIS copy, which holds only folders that are really there now. The saved filter is not touched, so a locked folder's choice comes back after an unlock. */
+export const liveFilters = (f, alive = () => true) => ({ ...f, folders: Object.fromEntries(Object.entries((f && f.folders) || {}).filter(([id]) => alive(id))) });
+/** v2.7.0: every filter back to the start, on the SAME object (the panel, the card and the pick all hold it). */
+export const resetFilters = (f) => Object.assign(f, emptyFilters());
 export const poolCount = (links, f, skipDead = true) => { const ff = { ...f, skipDead }; let n = 0; for (const l of links) if (isCandidate(l, ff)) n++; return n; };
 
 const short = (s, n = 18) => { const t = String(s || '').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}\u2026` : t; };
@@ -91,9 +96,10 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   const foldersEl = h('div', { class: 'rf-folders', role: 'group', 'aria-label': 'Folders' });
   const ui = { allFolders: false, folderQ: '', allSites: false, siteQ: '', siteMode: 'include', allTags: false, tagQ: '' };
   const changed = () => { paintAll(); onChange(f); };
+  const live = () => { const there = new Set(engine.listFolders().filter((x) => !x.del).map((x) => x.id)); return liveFilters(f, (fid) => there.has(fid)); };   // v2.7.0: the filter with vanished folders left out
 
   function paintCount() {
-    const n = poolCount(engine.listLinks(), f, prefs.get('random.skipDead', true) !== false);
+    const n = poolCount(engine.listLinks(), live(), prefs.get('random.skipDead', true) !== false);
     counter.replaceChildren(h('strong', { text: n.toLocaleString() }), h('span', { text: n === 1 ? ' link in play' : ' links in play' }));
     counter.classList.toggle('is-zero', n === 0);
   }
@@ -166,7 +172,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   const siteMore = h('button', { type: 'button', class: 'rf-more', on: { click: () => { ui.allSites = !ui.allSites; paintSites(); } } });
   const tagMore = h('button', { type: 'button', class: 'rf-more', on: { click: () => { ui.allTags = !ui.allTags; paintTags(); } } });
   function paintSites() {
-    const links = scopeLinks(engine.listLinks(), f.folders), ranked = rankCounts(links, hostKeys);   // v2.6.10: only the picked folders
+    const links = scopeLinks(engine.listLinks(), live().folders), ranked = rankCounts(links, hostKeys);   // v2.6.10: only the picked folders
     sitesHead.replaceChildren(head('Sites', f.include.length + f.exclude.length, () => { f.include.length = 0; f.exclude.length = 0; changed(); }));
     const chosen = [...f.include, ...f.exclude], items = visibleChoices(ranked, chosen, { top: TOP_SITES, all: ui.allSites, q: ui.siteQ });
     const stateOf = (k) => (f.include.includes(k) ? 'in' : f.exclude.includes(k) ? 'out' : '');
@@ -180,7 +186,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
     if (!sitesBody.firstChild) fill(sitesBody, siteTools, siteChips, siteNone, siteMore);
   }
   function paintTags() {
-    const links = scopeLinks(engine.listLinks(), f.folders), ranked = rankCounts(links, tagKeys);   // v2.6.10: only the picked folders
+    const links = scopeLinks(engine.listLinks(), live().folders), ranked = rankCounts(links, tagKeys);   // v2.6.10: only the picked folders
     tagsHead.replaceChildren(head('Tags', f.tags.length, () => { f.tags.length = 0; changed(); }));
     const items = visibleChoices(ranked, f.tags, { top: TOP_TAGS, all: ui.allTags, q: ui.tagQ });
     const stateOf = (k) => (f.tags.includes(k) ? 'in' : '');
@@ -195,7 +201,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   const foldersHead = h('div');
   const folderSearch = search('', 'Search folders', (v) => { ui.folderQ = v; paintFolders(); });
   function paintAll() {
-    const total = engine.listFolders().filter((x) => !x.del).length, chosen = Object.keys(f.folders).length;
+    const total = engine.listFolders().filter((x) => !x.del).length, chosen = Object.keys(live().folders).length;
     foldersHead.replaceChildren(head('Folders', chosen, () => { f.folders = {}; changed(); }, total > 1 && chosen < total ? { label: 'Select all', onClick: () => { for (const x of engine.listFolders()) if (!x.del) f.folders[x.id] ||= 'normal'; changed(); } } : null));
     paintFolders(); paintNarrow(); paintSites(); paintTags(); paintCount();
   }

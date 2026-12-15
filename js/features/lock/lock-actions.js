@@ -6,6 +6,7 @@
  *          library kept on this device (the data layer is stopped first so nothing writes while it is rewritten) and starts the app again. Errors become one short toast.
  * API: enableLockFlow() disableLockFlow() changePinFlow()   (each resolves true when it changed something)
  */
+import { CACHE_DB } from '../../core/config.js';
 import { toast } from '../../ui/toast.js';
 import { getSession } from '../../core/session.js';
 import { enableLock, disableLock, changePin, verifyPin } from '../../core/lock.js';
@@ -17,7 +18,7 @@ import { describeError } from './pin-sheet.js';
 import { openPinFlow, stagePad, stageCreate, stageForm } from './pin-flow.js';
 import { reinitApp, markVerified } from './lock-controller.js';
 
-const rawDb = () => { const s = getSession(); return openDbSafe(s.mode === 'guest' ? GUEST_DB : `linkivo-${s.user.uid}`); };
+const rawDb = () => { const s = getSession(); return openDbSafe(s.mode === 'guest' ? GUEST_DB : CACHE_DB(s.user.uid)); };
 const fail = (e) => { toast(describeError(e).text, { type: 'error' }); return false; };
 
 export async function enableLockFlow() {

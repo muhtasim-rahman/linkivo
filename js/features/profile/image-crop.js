@@ -2,7 +2,7 @@
  * Linkivo — js/features/profile/image-crop.js  (v2.4.3)
  * Purpose: the square crop window for a profile photo (owner: "a nice square crop window"). Written in-house on a canvas (no library: RULES, D-071): drag to move,
  *          slider / wheel / pinch to zoom, a round guide shows how the avatar will look. The result is a 512 x 512 JPEG compressed to about 150 KB at most,
- *          returned as base64 (what the Worker sends on to imgbb).
+ *          returned as base64 (what core/avatar.js shrinks and uploads).
  * v2.4.4: the crop window is drawn INSIDE the host element it is given (the Edit profile popup swaps its form for it), not in a second popup: a nested popup closed
  *          the Edit popup behind it after the photo was chosen and the typed changes were lost.
  * API: cropMath({ w, h, view, scale, ox, oy }) -> { sx, sy, sw }  (pure)   minScale(w, h, view)   pickAndCrop(file, host) -> { done: Promise<string|null> base64 without prefix, cancel() }

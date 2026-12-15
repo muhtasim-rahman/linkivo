@@ -16,10 +16,10 @@
  *      refreshSafe({ fetchFn?, force? }) -> Promise<{ ok, count }>      reportNotSensitive({ link, adapter?, uid? }) -> Promise<{ local: true, sent: boolean, shared: boolean }>
  *      LISTS_NODE  SAFE_NODE  REPORT_NODE  REPORT_THRESHOLD
  */
+import { publicGet } from '../engine/supabase-adapter.js';
 import { SEED_DOMAINS, SEED_WORDS } from './sensitive-seed.js';
 import { dedupeKey, hostOf } from './url-tools.js';
 import { prefs } from './local-prefs.js';
-import { FIREBASE_CONFIG } from './config.js';
 import { log } from './logger.js';
 
 export const LISTS_NODE = 'sensitiveLists', SAFE_NODE = 'sensitiveSafe', REPORT_NODE = 'sensitiveReports';
@@ -110,11 +110,6 @@ export const isSensitiveLink = (link) => flagsOf(link) !== '';
 export const announceSensChange = () => { try { if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('lk:sens')); } catch { /* ignore */ } };
 
 // ---- refresh from the database (a plain public GET: guests get it too) ------------------------------------------------------------------------
-async function publicGet(path, fetchFn) {
-  const res = await fetchFn(`${FIREBASE_CONFIG.databaseURL}/${path}.json`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`read failed (${res.status})`);
-  return res.json();
-}
 export async function refreshLists({ fetchFn = typeof fetch === 'function' ? fetch : null, force = false } = {}) {
   if (!fetchFn || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { ok: false };
   const c = prefs.get(K_LISTS, null);

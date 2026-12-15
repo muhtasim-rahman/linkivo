@@ -1,7 +1,4 @@
 {
-  "database": {
-    "rules": "@ Creator/rules/database.rules.json"
-  },
   "hosting": {
     "public": ".",
     "ignore": [
@@ -15,6 +12,10 @@
       "**/*.md"
     ],
     "rewrites": [
+      {
+        "source": "/admin",
+        "destination": "/admin.html"
+      },
       {
         "source": "**",
         "destination": "/index.html"

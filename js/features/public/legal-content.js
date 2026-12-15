@@ -9,7 +9,8 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.6.13';   // v2.6.13: the setting that switched off the browser-side metadata services was removed (text updated); links of locked folders are not sent to them; a pending screenshot address is kept on the device for up to 10 minutes
+export const REVIEWED_FOR = '2.7.0';   // v2.7.0: the data moved to Supabase (the photo too); imgbb and the Realtime Database are gone from the text
+// ! old: export const REVIEWED_FOR = '2.6.13';   // v2.6.13: the setting that switched off the browser-side metadata services was removed (text updated); links of locked folders are not sent to them; a pending screenshot address is kept on the device for up to 10 minutes
 // ! old: export const REVIEWED_FOR = '2.6.12';   // v2.6.12: re-read; no new data is collected or shared (Save for later keeps the same link record plus a viewed mark `rlv`; the Linkivo backup you export now also holds the page data, History and your synced settings, which stays in YOUR file; the selection bar and the new settings are on the device / in your synced settings; nothing new goes to a third party)
 // ! old: export const REVIEWED_FOR = '2.6.11';   // v2.6.11: re-read; no new data is collected or shared (the progress chip position is a local setting on the device, the screenshot tab still uses the same two screenshot services and only on a click)
 // ! old: export const REVIEWED_FOR = '2.6.10';   // v2.6.10: re-read; no new data is collected or shared (a copied link or a duplicated folder copies the saved page-picture ADDRESSES of the original inside the same account or device; the screenshot layout is one fixed size; the lighter small window only skips start-up work)
@@ -39,7 +40,7 @@ export const PRIVACY = {
     { id: 'modes', h: 'Guest and account: two ways to use Linkivo', table: {
       head: ['', 'Guest', 'Account'],
       rows: [
-        ['Where your library lives', 'Only in this browser, on this device (IndexedDB and local storage).', 'In your account in Google Firebase (Realtime Database), with a copy cached on each device you use.'],
+        ['Where your library lives', 'Only in this browser, on this device (IndexedDB and local storage).', 'In your account in a Supabase database, with a copy cached on each device you use.'],
         ['Sign-in', 'None. No email, no name.', 'Google sign-in or email and password, handled by Firebase Authentication.'],
         ['If the browser data is cleared', 'Everything is gone and nobody can bring it back. Make a backup now and then.', 'Your library is still in your account and comes back when you sign in.'],
         ['Other devices', 'Not possible, until you sign in and move the guest data into an account.', 'Every device shows the same library.']] },
@@ -52,7 +53,7 @@ export const PRIVACY = {
         ['Folders and links', 'Folder names, colours and icons; each link\'s address, title, tags, favourite, read-later and block flags, points and dates.', 'Your account (and cached on your devices). Guests: this device only.'],
         ['Page details', 'The description, the address of the thumbnail picture, of a screenshot and of a video that were found for a link, and which service found them. Only addresses are kept, never the pictures or videos themselves.', 'Your account (a copy is cached on the device).'],
         ['Settings', 'Your choices such as theme, accent colour, search and history options.', 'This device; for an account also in your account so every device follows.'],
-        ['Profile', 'Name, headline, bio, country, city, birthday, languages, interests, website, pronouns and the colours you picked, only the fields you fill in. A profile photo, if you upload one.', 'Your account. The photo is stored by imgbb (see the services list).'],
+        ['Profile', 'Name, headline, bio, country, city, birthday, languages, interests, website, pronouns and the colours you picked, only the fields you fill in. A profile photo, if you upload one.', 'Your account. The photo is stored in Supabase Storage at a public address that only you can change.'],
         ['History', 'Links you opened (address, title, site, folder, how you opened it, time). You choose how long it is kept (off, 1 hour, 1, 3, 7, 14 or 30 days) and whether it stays on this device (the default) or in your account.', 'This device or your account, as you choose.'],
         ['Activity log', 'A short record of notable actions such as imports, exports and deletes, and of security events such as a PIN change.', 'On this device; security events are also kept in your account.'],
         ['Recent imports', 'A small record per finished import, restore or title fetch (type, counts, time).', 'Your account (up to the newest 50), and this device. Entries older than 3 days are removed automatically unless you turn that off in Settings.'],
@@ -89,14 +90,14 @@ export const PRIVACY = {
       table: {
         head: ['Service', 'Used for', 'What it receives'],
         rows: [
-          ['Google Firebase (Authentication and Realtime Database), Google Hosting', 'Sign-in, storing an account\'s data, serving the app.', 'Everything in the "account" column above that is stored in your account.'],
+          ['Google Firebase (Authentication), Google Hosting', 'Sign-in, storing an account\'s data, serving the app.', 'Everything in the "account" column above that is stored in your account.'],
           ['Cloudflare Workers (the Linkivo Worker)', 'Fetching page details, checking links, PIN and locked-folder sessions, account deletion, background jobs, profile photo upload.', 'The link address you ask about, your PIN or code when you enter it, and your sign-in token. Cloudflare also sees the request as any host does.'],
           ['The pages you save (the sites themselves)', 'The Worker opens a link\'s page to read its title, description and pictures; the dead-link check does the same.', 'A normal page request from the Worker, not from your device.'],
           ['Jina Reader, Dub, JSONLink, Microlink, AllOrigins, the Internet Archive (Wayback Machine)', 'Fallbacks when a page cannot be read directly. The Worker, and also your own browser (Dub, Jina Reader, AllOrigins), may ask them; this is always on. Your browser never sends them a link from a locked folder. Microlink is asked by the app only when you press its button for one link in the Details tab.', 'The address of the link. Nothing else about you.'],
           ['oEmbed providers such as YouTube, Vimeo, Spotify, SoundCloud, TikTok, Reddit and X', 'Titles and thumbnails of videos, music and posts.', 'The address of the link, through the Worker.'],
           ['WordPress mShots and thum.io', 'Screenshots of a page shown as a picture in lists and in the preview. WordPress mShots is used by default; thum.io only when you press its button in the Screenshot tab.', 'The address of the page, requested from your browser, so they see your network address. You can switch pictures off in Settings.'],
           ['Google favicon service', 'The small site icon next to a link.', 'The site\'s domain name, from your browser.'],
-          ['imgbb', 'Hosting the profile photo that you choose to upload.', 'The photo, sent through the Worker. Uploading is optional.'],
+          ['Supabase (database and file storage)', 'Keeping your account data and your profile photo.', 'Your folders, links, history, settings, profile and photo.'],
           ['Google Fonts and flagcdn.com', 'Fonts and small country flags.', 'A normal file request from your browser.'],
           ['YouTube (privacy-enhanced mode)', 'The introduction video, only after you press play, and videos inside a preview.', 'Loaded only when you press play. YouTube then handles that request under its own policy.']] },
       p: ['Because these services are free and can change, the list is kept up to date with each release. Pictures and videos are never copied into Linkivo; only their addresses are kept.'] },

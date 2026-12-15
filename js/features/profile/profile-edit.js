@@ -1,6 +1,6 @@
 /**
  * Linkivo — js/features/profile/profile-edit.js  (v2.4.3, reworked v2.4.4, redesigned v2.5.0)
- * Purpose: the "Edit profile" popup. Photo (choose, crop square INSIDE this popup, compress, upload through the Worker to imgbb, the old photo is removed), one of six premade
+ * Purpose: the "Edit profile" popup. Photo (choose, crop square INSIDE this popup, compress, upload to Supabase Storage, one photo per account), one of six premade
  *          banners in a scrollable row, the colour of the ring around the photo (ten templates, a custom colour, or Default = follow the app accent), for admins the colour of the
  *          Admin badge, and the details: name, headline, bio, interests, country (dropdown with flags), city, birthday, languages, pronouns, website. Long texts have small limits.
  *          Everything is private (rules: the owner and admins read it). Only changed fields are written. v2.4.4 (owner): choosing a photo no longer closes the popup or loses the
@@ -20,8 +20,8 @@ import { attachFade } from '../../ui/edge-fade.js';
 import { buildBannerCarousel } from './banner-carousel.js';
 import { openMenu } from '../../ui/popover.js';
 import { setSession } from '../../core/session.js';
-import { BANNERS, PALETTE, bannerUrl, photoFileName, saveProfile, applyProfileLook, isColor, readableOn } from '../../core/profile-data.js';
-import { uploadImage, deleteImage } from '../../core/worker-client.js';
+import { BANNERS, PALETTE, bannerUrl, saveProfile, applyProfileLook, isColor, readableOn } from '../../core/profile-data.js';
+import { uploadAvatar, removeAvatar } from '../../core/avatar.js';
 import { avatar } from '../shell/shell-parts.js';
 import { pickAndCrop } from './image-crop.js';
 import { buildCountryPicker } from './country-picker.js';
@@ -34,7 +34,7 @@ export function buildPatch(draft, profile = {}) {
   return patch;
 }
 export const hasChanges = (draft, profile, photoChanged) => !!photoChanged || Object.keys(buildPatch(draft, profile)).length > 0;
-const ERR = { not_configured: 'Photo upload is not set up yet. The Worker needs the imgbb key.', rate_limited: 'Too many photo uploads. Try again in a while.', too_large: 'That photo is too large.', unauthorized: 'Sign in again to change the photo.' };
+const ERR = { too_large: 'That photo is too large.', unauthorized: 'Sign in again to change the photo.' };
 
 /** A row of colour dots: Default (follows the accent), ten templates, and a custom colour. `get/set` hold '' or '#rrggbb'. */
 function colorRow({ get, set, label }) {
@@ -119,11 +119,10 @@ export function openProfileEdit({ session, adapter, profile = {}, now = () => Da
   async function onSave() {
     if (busy) return; busy = true; save.disabled = true; save.textContent = 'Saving...';
     try {
-      const patch = buildPatch(draft, profile), oldDel = profile.photoDel || '';
-      if (newPhoto) { const up = await uploadImage(newPhoto, photoFileName(draft.name || u.name, u.uid, now())); Object.assign(patch, { photo: up.url, photoDel: up.deleteUrl || '', photoAt: now() }); }
-      else if (removePhoto && (profile.photo || oldDel)) Object.assign(patch, { photo: '', photoDel: '', photoAt: 0 });
+      const patch = buildPatch(draft, profile);
+      if (newPhoto) Object.assign(patch, { photo: await uploadAvatar(u.uid, newPhoto, now()), photoAt: now() });
+      else if (removePhoto && profile.photo) { await removeAvatar(u.uid); Object.assign(patch, { photo: '', photoAt: 0 }); }
       const next = Object.keys(patch).length ? await saveProfile(adapter, u.uid, patch) : profile;   // saveProfile also writes the copy on this device: the sidebar, Menu and Settings follow it
-      if (oldDel && (newPhoto || removePhoto)) deleteImage(oldDel);   // the replaced photo leaves imgbb (best effort, not awaited)
       setSession({ user: { ...u, name: next.name || u.name, photo: next.photo || u.photo } });
       applyProfileLook(next); saved = true; onSaved(next); sheet && sheet.close();
     } catch (e) { toast(ERR[e && e.message] || 'Could not save the profile. Check your connection.', { type: 'error' }); busy = false; save.disabled = false; save.textContent = 'Save'; }

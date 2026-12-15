@@ -1,0 +1,92 @@
+# ============================================================
+# Linkivo: deploy to Firebase Hosting (project "linkivo") after every push to `main`. There is NO build step: the repository is the site.
+#
+#   git push to `main`           -> deploys automatically
+#   Actions tab -> Run workflow  -> manual deploy (optional short note)
+#
+# One-time setup (5 minutes): GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository secret
+#   FIREBASE_SERVICE_ACCOUNT = the whole JSON key of a service account that may deploy Hosting
+#   (Firebase console -> Project settings -> Service accounts -> create a key; give the account the role "Firebase Hosting Admin").
+# The key goes ONLY into that GitHub secret, never into the chat or the repository.
+# Derived from "@ Creator/reference/deploy-template.yml" (v2.7.0: no .env, no npm, no Vite; the private "@ Creator" folder is not in the repository).
+# ============================================================
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:                       # a push that ONLY changes these does not deploy
+      - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+    inputs:
+      note:
+        description: 'Short note for the deploy message (optional)'
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false             # never kill a running deploy; the next one waits
+
+permissions:
+  contents: read
+
+env:
+  FIREBASE_PROJECT: linkivo
+  FIREBASE_TOOLS: '15'                  # firebase-tools major version (needs Node 20 or newer)
+
+jobs:
+  deploy:
+    name: Deploy to Firebase Hosting
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the site files (nothing is built, so this only catches a broken push)
+        run: |
+          for f in index.html sw.js firebase.json app.json manifest.webmanifest; do test -f "$f" || { echo "::error::$f is missing"; exit 1; }; done
+          node -e "JSON.parse(require('fs').readFileSync('firebase.json','utf8')); JSON.parse(require('fs').readFileSync('app.json','utf8'))" || { echo "::error::firebase.json or app.json is not valid JSON"; exit 1; }
+          for f in $(find js -name '*.js'); do node --check "$f" || { echo "::error::syntax error in $f"; exit 1; }; done
+
+      - name: Build the deploy message
+        id: msg
+        env:
+          EVENT: ${{ github.event_name }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          NOTE: ${{ github.event.inputs.note }}
+          SHA: ${{ github.sha }}
+        run: |
+          VER="v$(node -p "require('./app.json').version")"
+          SHORT="${SHA::7}"
+          if [ "$EVENT" = "push" ]; then MSG="$(printf '%s' "$COMMIT_MSG" | head -n1 | cut -c1-110) · $VER · $SHORT"; else MSG="manual · ${NOTE:-redeploy} · $VER · $SHORT"; fi
+          MSG="$(printf '%s' "$MSG" | tr '\r\n\t' '   ' | cut -c1-140)"
+          echo "msg=$MSG" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Firebase Hosting
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MSG: ${{ steps.msg.outputs.msg }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then echo "::error::The GitHub secret FIREBASE_SERVICE_ACCOUNT is missing (see the first lines of this file)."; exit 1; fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes "firebase-tools@${FIREBASE_TOOLS}" deploy --only hosting --project "$FIREBASE_PROJECT" --non-interactive -m "$MSG"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+      - name: Summary
+        if: success()
+        env:
+          MSG: ${{ steps.msg.outputs.msg }}
+        run: |
+          { echo "### Deployed"; echo "- Message: \`$MSG\`"; echo "- Site: https://linkivo.web.app"; } >> "$GITHUB_STEP_SUMMARY"

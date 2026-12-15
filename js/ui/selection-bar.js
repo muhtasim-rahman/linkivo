@@ -13,7 +13,7 @@ import { prefs } from '../core/local-prefs.js';
 import { toast } from './toast.js';
 import { overlayCount, requestCloseAll } from '../core/overlay-registry.js';
 
-const MAX_TEXT = 4000, SETTLE_MS = 200;
+const MAX_TEXT = 4000;
 
 /** A selected text that is one web address (with or without the scheme) -> the address with a scheme; anything else -> ''. */
 export function looksLikeUrl(text) {
@@ -103,15 +103,19 @@ export function installSelectionBar({ navigate = () => {} } = {}) {
     requestAnimationFrame(() => el.classList.add('is-on'));
   }
 
-  const onChange = () => { clearTimeout(timer); const g = typeof getSelection === 'function' ? getSelection() : null; if (!g || g.isCollapsed) return hide(); timer = setTimeout(show, SETTLE_MS); };
-  const onDown = (e) => { if (bar && !(e.target.closest && e.target.closest('.selbar'))) hide(); };
+  // v2.7.0 (owner: "on PC the menu must not come by itself, only on right click"): a new selection shows nothing; input-guards asks for the bar on right click (lk:selmenu).
+  const onChange = () => { const g = typeof getSelection === 'function' ? getSelection() : null; if (!g || g.isCollapsed) hide(); else if (bar && g.toString().trim() !== shownFor) hide(); };
+  /** v2.7.0 (owner): doing anything else (a click, a button, a new tab or popup, another page) drops the selection. A text field keeps its own; Shift / Ctrl clicks may still extend. */
+  const drop = () => { const a = document.activeElement; if (a && /^(input|textarea)$/i.test(a.tagName)) return hide(); try { const g = getSelection(); if (g && !g.isCollapsed) g.removeAllRanges(); } catch { /* ignore */ } hide(); };
+  const onDown = (e) => { if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return; if (e.target.closest && e.target.closest('.selbar, input, textarea, [contenteditable="true"]')) return; drop(); };
   const onScroll = () => { if (bar) hide(); };
-  const onKey = (e) => { if (e.key === 'Escape') hide(); };
+  const onKey = (e) => { if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Meta|Alt|ContextMenu)$/.test(e.key)) return; if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') drop(); };
   const onMenu = (e) => { clearTimeout(timer); show(e.detail); };
   window.addEventListener('lk:selmenu', onMenu);
   document.addEventListener('selectionchange', onChange);
   document.addEventListener('pointerdown', onDown, true);
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   document.addEventListener('keydown', onKey);
-  return () => { window.removeEventListener('lk:selmenu', onMenu); document.removeEventListener('selectionchange', onChange); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('scroll', onScroll, true); document.removeEventListener('keydown', onKey); hide(); };
+  window.addEventListener('blur', drop); window.addEventListener('popstate', drop);
+  return () => { window.removeEventListener('lk:selmenu', onMenu); document.removeEventListener('selectionchange', onChange); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('scroll', onScroll, true); document.removeEventListener('keydown', onKey); window.removeEventListener('blur', drop); window.removeEventListener('popstate', drop); hide(); };
 }

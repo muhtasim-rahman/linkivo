@@ -9,7 +9,8 @@ import { registerVaultMoveJob } from '../features/vault/lock-job.js';   // v2.5.
 import { toast } from '../ui/toast.js';
 import { createLocalEngine } from '../engine/local-engine.js';
 import { createCloudEngine } from '../engine/cloud-engine.js';
-import { createRtdbAdapter } from '../engine/rtdb-adapter.js';
+import { createSupabaseAdapter } from '../engine/supabase-adapter.js';
+import { CACHE_DB } from './config.js';
 import { createJobQueue } from '../engine/job-queue.js';
 import { registerImportJobs, pruneJobs } from '../features/import/import-job.js';
 import { registerCheckJob } from '../features/check/check-job.js';
@@ -32,7 +33,7 @@ import { GUEST_DB } from '../engine/local-engine.js';
  *  is thrown away for an account (it is downloaded again) and refused for a guest. No key (lock off) = the normal plain database. */
 async function openSessionDb(session) {
   const box = getBox(); if (!box) return undefined;
-  const inner = await openDbSafe(session.mode === 'guest' ? GUEST_DB : `linkivo-${session.user.uid}`);
+  const inner = await openDbSafe(session.mode === 'guest' ? GUEST_DB : CACHE_DB(session.user.uid));
   return openEncryptedDb(inner, box, { discardUnreadable: session.mode !== 'guest' });
 }
 let engine = null, queue = null, scope = null, settingsSync = null, importLog = null, devices = null, history = null;
@@ -44,11 +45,12 @@ export async function initData(session) {
   try {
     const db = await openSessionDb(session);
     if (session.mode === 'guest') engine = await createLocalEngine({ db });
-    else { const firebase = await loadFirebase(); engine = await createCloudEngine({ uid: session.user.uid, adapter: createRtdbAdapter({ firebase }), db }); }
+    else { const firebase = await loadFirebase(); engine = await createCloudEngine({ uid: session.user.uid, adapter: createSupabaseAdapter({ firebase }), db }); }
     queue = createJobQueue({ db: engine.db, now: () => engine.now() });
     registerCheckJob({ queue, engine, check: checkLinks }); // v2.3.0: dead-link checker (must be registered before start() resumes jobs)
     bindVaultEngine(engine);   // v2.5.3: locked folders live in this engine while the vault is open
     registerVaultMoveJob({ queue, engine, getHistory: () => history });
+    engine.subscribe((e) => { if (e.type === 'write-rejected') toast('Some changes could not be saved to your account. They are still on this device.', { type: 'error' }); });
     engine.subscribe((e) => { if (e.type === 'vault-failed') { closeVaultLocal(); toast('Locked folders were closed because they could not be saved. Unlock again and retry.', { type: 'error' }); } });
     setMasterReader(session.mode === 'account' ? (key) => engine.adapter.get(`metaMaster/${key}`) : null);   // v2.6.1: an account reads single records of the shared list straight from the database (guests ask the Worker)
     registerImportJobs({ queue, engine, fetchMeta }); // v2.2.0: import and title-fetch handlers must exist before start() resumes interrupted jobs

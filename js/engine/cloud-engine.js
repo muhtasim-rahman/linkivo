@@ -11,6 +11,7 @@
  * API: createCloudEngine({ uid, adapter, db, sleep }) -> Promise<CloudEngine>   (cache loaded; sync runs in the background)
  *      engine.status() -> { kind, persistent, state: 'idle'|'syncing'|'offline'|'error', pending }   engine.flush()   engine.dispose()
  */
+import { CACHE_DB } from '../core/config.js';
 import { Engine } from './engine.js';
 import { attachVault, detachVault, lockFolders, unlockFolders, reconcileVault } from './vault-layer.js';
 import { sanitizePatch, LINK_META } from './schema.js';
@@ -29,7 +30,7 @@ export class CloudEngine extends Engine {
     this.adapter = adapter;
     this.syncState = 'idle';
     this.pending = 0;
-    this.since = { folders: 0, links: 0 };
+    this.since = { folders: null, links: null };   // v2.7.0: the server time of the last pull, per tree
     this.offs = [];
     this.seq = 0;
     this.retryTimer = null;
@@ -51,7 +52,7 @@ export class CloudEngine extends Engine {
 
   async _afterLoad() {
     const metas = await this.db.getAll('meta');
-    for (const m of metas) if (m.key.startsWith('since.')) this.since[m.key.slice(6)] = m.value;
+    for (const m of metas) if (m.key.startsWith('cursor.')) this.since[m.key.slice(7)] = m.value;
     this.purgeEpoch = (metas.find((m) => m.key === 'purgeEpoch') || {}).value ?? null;
     this.repaired = metas.some((m) => m.key === 'repair256');   // v2.5.6: the one-time clean-up of records that left this account's normal tree while this device was closed
     this.pending = (await this.db.getAll('outbox')).length;
@@ -173,6 +174,11 @@ export class CloudEngine extends Engine {
       if (this.pending === 0) this._setState('idle');
       return true;
     } catch (e) {
+      if (e && e.permanent) {   // v2.7.0: the database refuses this data itself: keep it on the device, tell the person once, never let it hold back later changes (no timer: it would fail again)
+        log.warn('cloud', 'write refused by the database', { reason: e.message, code: e.code });
+        if (!this._toldRejected) { this._toldRejected = true; this.bus.emit('event', { type: 'write-rejected', message: e.message }); }
+        return 'rejected';
+      }
       this._setState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
       log.warn('cloud', 'write queued for retry', { reason: e && e.message, code: e && e.code });
       this._scheduleRetry();
@@ -232,9 +238,10 @@ export class CloudEngine extends Engine {
     try {
       await this.flush(); // our own pending writes go out before remote data comes in
       for (const tree of TREES) {
-        const sub = await this.adapter.sync(`${tree}/${this.uid}`, this.since[tree] || 0, {
+        const sub = await this.adapter.sync(`${tree}/${this.uid}`, this.since[tree], {
           onUpsert: (id, val) => this._applyRemote(tree, id, val),
-          onRemove: (id) => this._applyRemoteRemoval(tree, id)
+          onRemove: (id) => this._applyRemoteRemoval(tree, id),
+          onCursor: (c) => { this.since[tree] = c; this.db.put('meta', { key: `cursor.${tree}`, value: c }).catch(() => {}); }
         });
         this.offs.push(sub.unsubscribe);
       }
@@ -257,7 +264,6 @@ export class CloudEngine extends Engine {
     const rec = { id, ...val };
     if (tree === 'folders') this.folders.set(id, rec); else this._indexLink(rec);
     this.db.putMany(tree, [rec]).catch(() => {});
-    if (val.up > (this.since[tree] || 0)) { this.since[tree] = val.up; this.db.put('meta', { key: `since.${tree}`, value: val.up }).catch(() => {}); }
     this._queueEvent(tree, id);
   }
 
@@ -283,6 +289,8 @@ export class CloudEngine extends Engine {
     for (const tree of TREES) {
       const keys = new Set(await this.adapter.shallowKeys(`${tree}/${this.uid}`));
       const map = tree === 'folders' ? this.folders : this.links;
+      // v2.7.0: a record that still waits in the outbox is not "gone": it has not reached the account yet
+      for (const item of await this.db.getAll('outbox')) for (const [path, v] of Object.entries(item.updates)) { const [t, , id] = path.split('/'); if (t === tree && v !== null) keys.add(id); }
       for (const id of [...map.keys()]) if (!keys.has(id)) this._applyRemoteRemoval(tree, id);
     }
   }
@@ -325,7 +333,7 @@ export class CloudEngine extends Engine {
 }
 
 export async function createCloudEngine({ uid, adapter, db, sleep }) {
-  const engine = new CloudEngine({ uid, adapter, db: db || (await openDbSafe(`linkivo-${uid}`)), sleep });
+  const engine = new CloudEngine({ uid, adapter, db: db || (await openDbSafe(CACHE_DB(uid))), sleep });
   await engine.init();
   return engine;
 }

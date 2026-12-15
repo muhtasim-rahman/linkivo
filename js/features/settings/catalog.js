@@ -13,6 +13,7 @@
  *      `onOn: 'clipboard'` on a switch runs a helper when the switch is turned ON by the user (needs a user gesture, e.g. the clipboard permission prompt).
  *      `tips` on an option: { value: 'text' } shown as a hover tooltip on that option (v2.1.3).
  */
+import { confirmDeleteDefault } from '../library/lib-prefs.js';
 import { KEYS, ACCENTS } from '../../core/appearance.js';
 import { isAdminAccount } from '../../core/admin.js';
 
@@ -66,7 +67,7 @@ export const CATALOG = [
   { id: 'showUrl', section: 'library', type: 'switch', key: 'lib.showUrl', label: 'Show the domain on links', desc: 'The site name under each link title.', default: true, keywords: ['domain', 'host', 'url'], since: '2.2.0' },
   { id: 'showPoints', section: 'library', type: 'switch', key: 'lib.showPoints', label: 'Show points on links', desc: 'The weight Random Discover uses. Useful while you tune it.', default: false, keywords: ['points', 'score', 'random'], since: '2.2.0' }   // v2.6.4 (owner): public, no longer an admin setting
 ,
-  { id: 'confirmDelete', section: 'library', type: 'switch', key: 'lib.confirmDelete', label: 'Type the name to delete a folder with links', desc: 'Off asks a simple yes or no. Deleted folders stay in the Recycle Bin for 15 days either way.', default: true, keywords: ['delete', 'confirm', 'safety'], since: '2.2.0' },
+  { id: 'confirmDelete', section: 'library', type: 'switch', key: 'lib.confirmDelete', label: 'Type the name to delete a folder with links', desc: 'Off asks a simple yes or no. With a PIN it starts off (turn it on for double protection). Deleted folders stay in the Recycle Bin for 15 days either way.', default: true, defaultFn: confirmDeleteDefault, keywords: ['delete', 'confirm', 'safety'], since: '2.2.0' },
   { id: 'goTarget', section: 'library', type: 'switch', key: 'lib.goTarget', label: 'Open the folder after Move or Copy', desc: 'After you move or copy links (from a link menu or a selection), Linkivo opens the folder they went to. Off keeps you where you are.', default: true, keywords: ['move', 'copy', 'folder', 'open', 'target'], since: '2.6.7' },
   { id: 'clipboard', section: 'library', type: 'switch', key: 'lib.clipboard', onOn: 'clipboard', label: 'Look in the clipboard for links', desc: 'Once your browser allows clipboard access, links you copied are suggested for import when the app opens, and fill the Add link field. Works in Chrome and Edge; other browsers cannot read the clipboard quietly.', default: true, keywords: ['paste', 'clipboard', 'quick add', 'import', 'suggestion'], since: '2.2.0' },
 
@@ -80,8 +81,8 @@ export const CATALOG = [
   { id: 'pvFab', section: 'preview', type: 'switch', key: 'preview.fab', label: 'Floating Open in new tab button', desc: 'A round button in the corner of the preview that opens the page in a new tab. Off by default.', default: false, keywords: ['preview', 'open', 'new tab', 'button', 'floating'], since: '2.6.4' },
   // ---- v2.6.12 (owner): Save for later (the old Read later) has its own switches. Off hides it everywhere; the two below only matter while it is on. ----
   { id: 'slOn', section: 'library', type: 'switch', key: 'saved.on', label: 'Save for later', desc: 'Keep links for later. Off hides it everywhere; your saved links are kept.', default: true, keywords: ['save', 'later', 'saved', 'read later', 'bookmark'], since: '2.6.12' },
-  { id: 'slAuto', section: 'library', type: 'switch', key: 'saved.autoRemove', label: 'Remove saved links after viewing', desc: 'A saved link leaves Saved for later once opened or shown. Needs Save for later on.', default: false, keywords: ['save', 'later', 'remove', 'viewed', 'auto'], since: '2.6.12' },
-  { id: 'slProfile', section: 'library', type: 'switch', key: 'saved.profile', label: 'Saved for later on Profile', desc: 'Show the Saved for later slider on Profile. Needs Save for later on.', default: true, keywords: ['save', 'later', 'profile', 'slider'], since: '2.6.12' },
+  { id: 'slAuto', section: 'library', type: 'switch', needs: { key: 'saved.on', default: true }, key: 'saved.autoRemove', label: 'Remove saved links after viewing', desc: 'A saved link leaves Saved for later once opened or shown. Needs Save for later on.', default: false, keywords: ['save', 'later', 'remove', 'viewed', 'auto'], since: '2.6.12' },
+  { id: 'slProfile', section: 'library', type: 'switch', needs: { key: 'saved.on', default: true }, key: 'saved.profile', label: 'Saved for later on Profile', desc: 'Show the Saved for later slider on Profile. Needs Save for later on.', default: true, keywords: ['save', 'later', 'profile', 'slider'], since: '2.6.12' },
   { id: 'pvRelThumbs', section: 'preview', type: 'switch', key: 'preview.relThumbs', label: 'Thumbnails in suggested links', desc: 'Suggested links show their picture; off shows the small site icon.', default: true, keywords: ['preview', 'related', 'thumbnails', 'suggested'], since: '2.6.8' },
   { id: 'pvRelated', section: 'preview', type: 'switch', key: 'preview.related', label: 'Show related links', desc: 'Wide screens only. Suggestions beside the preview, 20 at a time, with thumbnails when they are on.', default: true, keywords: ['preview', 'related', 'side', 'list'], since: '2.3.1' },
   // ! Removed in v2.6.8 (owner): the pvMicrolink switch (Microlink / thum.io only run on a button press now)

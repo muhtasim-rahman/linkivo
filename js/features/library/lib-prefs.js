@@ -4,6 +4,7 @@
  * API: LIB (pref keys)   DEFAULTS   pref(key)  setPref(key, value)
  */
 import { prefs } from '../../core/local-prefs.js';
+import { getLock } from '../../core/lock.js';
 
 export const LIB = {
   view: 'lib.view', gridCols: 'lib.gridCols', sort: 'lib.sort', fview: 'folder.view', fsort: 'folder.sort', showUrl: 'lib.showUrl', showPoints: 'lib.showPoints', showAdded: 'lib.showAdded',
@@ -19,3 +20,6 @@ export const DEFAULTS = {
 };
 export const pref = (key) => prefs.get(key, DEFAULTS[key]);
 export const setPref = (key, value) => prefs.set(key, value);
+/** v2.7.0 (owner): typing the folder name before a delete is ON by default only while the account has NO PIN (a PIN already guards the delete). A choice the person made wins. */
+export const confirmDeleteDefault = () => !getLock().hasPin;
+export const confirmDeleteOn = () => prefs.get(LIB.confirmDelete, confirmDeleteDefault()) === true;

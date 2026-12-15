@@ -15,7 +15,7 @@ import { confirmDialog } from '../../ui/confirm.js';
 import { plural } from '../../core/format.js';
 import { logActivity } from '../../core/activity.js';
 import { openFolderForm, openFolderPicker, openTextPrompt } from './pickers.js';
-import { pref, LIB } from './lib-prefs.js';
+import { pref, LIB, confirmDeleteOn } from './lib-prefs.js';
 import { requireSensitive } from '../../core/sensitive.js';
 import { vaultOn, getVault, closeVault } from '../../core/vault.js';
 import { getQueue, getHistory } from '../../core/app-data.js';
@@ -98,7 +98,7 @@ export async function removeLockAction(engine, router, f) {
 let folderDeleteAsked = false;   // v2.5.2: the PIN gate for deleting a folder is asked the FIRST time after logging in (the 5-minute window then covers the rest); a page reload counts as a new login
 export async function deleteFolder(engine, f) {
   if (!folderDeleteAsked) { if (!(await requireSensitive('delete-folder'))) return false; folderDeleteAsked = true; }
-  const needsName = (f.lc || 0) > 0 && pref(LIB.confirmDelete);
+  const needsName = (f.lc || 0) > 0 && confirmDeleteOn();
   const ok = needsName ? await typedConfirm(f) : await confirmDialog({ title: 'Delete this folder?', message: `"${f.name}" moves to the Recycle Bin for 15 days.`, confirmLabel: 'Delete folder', danger: true });
   if (!ok) return false;
   await engine.deleteFolders([f.id]);

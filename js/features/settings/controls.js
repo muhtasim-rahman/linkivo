@@ -45,7 +45,7 @@ function shell(entry, control, stack = false) {
 }
 
 export function renderControl(entry) {
-  const get = () => prefs.get(entry.key, entry.default);
+  const get = () => prefs.get(entry.key, entry.defaultFn ? entry.defaultFn() : entry.default);   // v2.7.0: a default may depend on the account
   // v2.5.7 (owner): a setting that changes while the page is open (it arrived from another device through settings sync, or from another tab) shows the new value at once, no reload.
   // The watcher removes itself when its row has left the page.
   const follow = (el, sync) => { const off = prefs.onChange(entry.key, () => { if (!el.isConnected) { off(); return; } sync(); }); return el; };

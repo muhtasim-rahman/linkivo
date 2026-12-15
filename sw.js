@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.6.13';
+const VERSION = '2.7.0';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -63,6 +63,7 @@ const PRECACHE = [
   '/assets/icons/icon-512.png',
   '/assets/icons/icon-maskable-512.png',
   // BEGIN GENERATED (node "@ Creator/tools/gen-precache.mjs")
+  '/css/admin/admin.css',
   '/css/components/buttons.css',
   '/css/components/feedback.css',
   '/css/components/forms.css',
@@ -94,6 +95,7 @@ const PRECACHE = [
   '/css/pages/settings.css',
   '/css/pages/share.css',
   '/css/pages/splash.css',
+  '/js/admin/admin.js',
   '/js/boot.js',
   '/js/core/accent-surfaces.js',
   '/js/core/activity.js',
@@ -102,6 +104,7 @@ const PRECACHE = [
   '/js/core/app-defaults.js',
   '/js/core/app-info.js',
   '/js/core/appearance.js',
+  '/js/core/avatar.js',
   '/js/core/back-logic.js',
   '/js/core/blur.js',
   '/js/core/clear-local.js',
@@ -173,8 +176,8 @@ const PRECACHE = [
   '/js/engine/local-engine.js',
   '/js/engine/picker.js',
   '/js/engine/points.js',
-  '/js/engine/rtdb-adapter.js',
   '/js/engine/schema.js',
+  '/js/engine/supabase-adapter.js',
   '/js/engine/vault-layer.js',
   '/js/features/auth/account-status.js',
   '/js/features/auth/action-page.js',
@@ -370,6 +373,7 @@ const PRECACHE = [
   '/js/ui/thumb.js',
   '/js/ui/toast.js',
   '/js/ui/tooltip.js',
+  '/js/ui/touch-range.js',
   '/js/ui/unlock-burst.js',
   '/js/ui/virtual-list.js',
   '/js/workers/parse.worker.js',
@@ -451,6 +455,7 @@ self.addEventListener('fetch', (event) => {
   if (isLib(url)) { event.respondWith(cacheFirst(request)); return; }
   if (url.origin !== self.location.origin) return;                 // Worker API, Firebase, anything else: straight to the network
   if (url.pathname === '/sw.js' || url.pathname.startsWith('/__/')) return;
+  if (/^\/admin(\.html)?\/?$/.test(url.pathname)) return;   // v2.7.0: the admin panel is its own page, always from the network (never the app shell)
   if (request.mode === 'navigate' && PUBLIC_PAGE.test(url.pathname)) { event.respondWith(publicPage(request, url)); return; }   // v2.5.4: Documentation, Privacy, Terms are their own pages, not the app shell
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, '/index.html').catch(async () => (await caches.match('/index.html')) || Response.error()));

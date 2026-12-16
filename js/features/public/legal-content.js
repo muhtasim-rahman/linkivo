@@ -9,7 +9,7 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.7.0';   // v2.7.0: the data moved to Supabase (the photo too); imgbb and the Realtime Database are gone from the text
+export const REVIEWED_FOR = '2.7.1';   // v2.7.0: the data moved to Supabase (the photo too); imgbb and the Realtime Database are gone from the text
 // ! old: export const REVIEWED_FOR = '2.6.13';   // v2.6.13: the setting that switched off the browser-side metadata services was removed (text updated); links of locked folders are not sent to them; a pending screenshot address is kept on the device for up to 10 minutes
 // ! old: export const REVIEWED_FOR = '2.6.12';   // v2.6.12: re-read; no new data is collected or shared (Save for later keeps the same link record plus a viewed mark `rlv`; the Linkivo backup you export now also holds the page data, History and your synced settings, which stays in YOUR file; the selection bar and the new settings are on the device / in your synced settings; nothing new goes to a third party)
 // ! old: export const REVIEWED_FOR = '2.6.11';   // v2.6.11: re-read; no new data is collected or shared (the progress chip position is a local setting on the device, the screenshot tab still uses the same two screenshot services and only on a click)

@@ -24,7 +24,7 @@ import { metaKey, masterAction, recordToResult, sharable } from './meta-key.js';
 // v2.6.0: 3 per call. The Worker gives every URL a bigger share of its 36 subrequests (12 instead of 5), so the crawler ladder can run to its end, and a call needs less CPU (free plan: 10 ms).
 export const META_BATCH = 3;
 /** The Worker version this app build expects. A lower number means the owner has not pasted the newest worker.js yet. */
-export const EXPECTED_WORKER = '2.7.0';   // v2.7.0: Supabase, /auth/sync, /admin/*. Before: '2.6.9'
+export const EXPECTED_WORKER = '2.7.1';   // v2.7.0: Supabase, /auth/sync, /admin/*. Before: '2.6.9'
 // ! old: export const EXPECTED_WORKER = '2.6.9';   // v2.6.1: Apps Script engine, the shared master list, /meta/contribute. Before: '2.6.0'
 // ! the older marker below is kept as history only:
 // const OLD_EXPECTED_WORKER = '2.6.0';   // v2.6.0: crawler ladder, dead services left out of the chain, login-wall titles. Before: '2.5.4'   // v2.5.4: auto lock allows 120 s (default). Before: 2.5.2   // v2.5.1: one Auto lock setting (`away`) and the re-delete block arrived in Worker 2.5.1. v2.5.0: PIN, sessions, account and cron routes arrived in Worker 2.5.0 (2.3.0 added /check)

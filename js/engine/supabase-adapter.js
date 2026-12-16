@@ -1,5 +1,5 @@
 /**
- * Linkivo — js/engine/supabase-adapter.js  (v2.7.0)
+ * Linkivo — js/engine/supabase-adapter.js  (v2.7.0, v2.7.1)
  * Purpose: the only door from the app to the account data (Supabase, plain fetch, no library). It keeps the path based interface the engine already uses:
  *          a path such as "links/<uid>/<id>" is understood by the database functions lv_write / lv_read / lv_changes / lv_ids (sql/v2.7.0.sql). One update() is one transaction.
  *          Sync has no push channel: changes are FETCHED on start, on focus, when the network comes back, shortly after a write and every 30 s while the app is on screen.
@@ -10,7 +10,7 @@
 import { SUPABASE_URL, SUPABASE_KEY, WORKER_URL } from '../core/config.js';
 import { log } from '../core/logger.js';
 
-const PULL_MS = 30000, AFTER_WRITE_MS = 1500;
+const PULL_MS = 30000, AFTER_WRITE_MS = 1500, SYNC_RETRY_MS = 60000;
 const synced = new Map();   // uid -> promise of the /auth/sync of this start
 
 /** An answer that is not OK, in the words the engine understands. `permanent` = sending the same data again can never work (bad value), so it must not block the queue. */
@@ -47,11 +47,17 @@ export function createSupabaseAdapter({ firebase, fetchFn = (...a) => fetch(...a
   async function token() {
     const user = auth.currentUser;
     if (!user) throw dbError(401, { message: 'Not signed in' });
-    if (!synced.has(user.uid)) synced.set(user.uid, syncAccount(user).catch((e) => { synced.delete(user.uid); log.warn('db', 'account sync not possible now', { message: e.message }); }));
-    await synced.get(user.uid);
+    // v2.7.1: a failed /auth/sync (old or unreachable Worker) is asked again after a minute, not before every read and write
+    if (!synced.has(user.uid)) synced.set(user.uid, syncAccount(user).then(() => true, (e) => {
+      const t = setTimeout(() => synced.delete(user.uid), SYNC_RETRY_MS); if (t && t.unref) t.unref();
+      log.warn('db', 'account sync not possible now', { message: e.message }); return false;
+    }));
+    const connected = await synced.get(user.uid);
     if (!user.getIdTokenResult) return user.getIdToken();
     const got = await user.getIdTokenResult();
     if (got.claims && got.claims.role === 'authenticated') return got.token;
+    // without the claim the database sees a visitor and refuses everything: do not send; the change waits in the outbox
+    if (!connected) throw dbError(401, { message: 'The account is not connected to the database yet' });
     return (await user.getIdTokenResult(true)).token;   // the claim was just set: a fresh token carries it
   }
   async function rpc(name, args) {

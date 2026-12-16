@@ -37,3 +37,7 @@
 @media (max-width: 560px) { .adm-num:nth-child(n+2) { border-left: 0; padding-left: 0; } .adm-who { justify-content: flex-start; } }
 @media (prefers-reduced-motion: no-preference) { .adm-wrap > * { animation: adm-in .32s ease-out both; } .adm-wrap > *:nth-child(2) { animation-delay: .04s; } .adm-wrap > *:nth-child(3) { animation-delay: .08s; } }
 @keyframes adm-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* v2.7.1: the not-found answer */
+.adm-home { display: inline-flex; align-items: center; min-height: 44px; }
+.adm-ref { font-size: .75rem; opacity: .55; }

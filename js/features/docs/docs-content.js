@@ -4,7 +4,7 @@
  * v2.6.3 (owner): kept in step with the app. REVIEWED_FOR below is the release whose changes were checked against this text; @ Creator/tools/check.mjs fails when it is not the current version.
  * API: TOPICS -> [{ id, title, icon, lead, parts: [{ h, p?, items? }] }]   findTopic(id)
  */
-export const REVIEWED_FOR = '2.7.0';   // v2.7.0: re-read; no feature wording changed (the data moved to Supabase behind the scenes)
+export const REVIEWED_FOR = '2.7.1';   // v2.7.0: re-read; no feature wording changed (the data moved to Supabase behind the scenes)
 // ! old: export const REVIEWED_FOR = '2.6.13';   // v2.6.13: folder filter, screenshot in the background, viewed rule, blur on by default, preview and search keys, zoom, text menu
 // ! old: export const REVIEWED_FOR = '2.6.12';   // v2.6.12: Save for later (was Read later), selected-text bar, accent themes for every accent, preview bar and video player, backup holds page data, pull to refresh on more pages
 // ! old: export const REVIEWED_FOR = '2.6.11';   // v2.6.11: draggable progress chip, same-folder copy question, Keep in a folder chips, merge choices, click-to-start screenshots, Random chips and Options, theme switch in the account menu, Library header

@@ -16,7 +16,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { encodeKey } from './settings-sync.js';
 import { log } from './logger.js';
 
-export const DEFAULTS_NODE = 'appDefaults';
+export const DEFAULTS_NODE = 'appDefaults', LOCKS_NODE = 'appLocks', LOCKS_CACHE = 'defaults.locks';
 export const DEFAULTS_CACHE = 'app.defaults';
 const EXCLUDED_SECTIONS = new Set(['security', 'account', 'admin', 'danger', 'app', 'advanced']);
 const TIMEOUT_MS = 5000;
@@ -43,20 +43,29 @@ export function cleanDefaults(raw, catalog) {
   return out;
 }
 
+/** v2.7.2: the locked setting keys, from the encoded names an admin stored. Only settings that may have a server default can be locked. Pure. */
+export function cleanLocks(raw, catalog) {
+  if (!Array.isArray(raw)) return [];
+  const table = new Map(eligibleEntries(catalog).map((e) => [encodeKey(e.key), e.key]));
+  return [...new Set(raw.map((k) => table.get(k)).filter(Boolean))];
+}
+
 /** Early start (before the first screen): use what the last visit saved. Needs no catalog, because only cleaned data was ever saved. */
 export function applyCachedDefaults(store = prefs) {
-  try { const c = store.get(DEFAULTS_CACHE, null); if (c && typeof c === 'object' && !Array.isArray(c)) store.setDefaults(c); } catch (e) { log.warn('app-defaults', 'cached defaults ignored', e); }
+  try { const c = store.get(DEFAULTS_CACHE, null); if (c && typeof c === 'object' && !Array.isArray(c)) store.setDefaults(c); const l = store.get(LOCKS_CACHE, null); if (Array.isArray(l)) store.setLocks(l); } catch (e) { log.warn('app-defaults', 'cached defaults ignored', e); }
 }
 
 /** Reads the node (a plain public GET, no account needed, so guests get it too), cleans it, saves it and applies it. Never throws; a failure keeps what is cached. */
-export async function refreshServerDefaults({ catalog, fetchFn = (typeof fetch === 'function' ? fetch : null), store = prefs, url = `${SUPABASE_URL}/rest/v1/app_config?key=eq.${DEFAULTS_NODE}&select=value` } = {}) {
+export async function refreshServerDefaults({ catalog, fetchFn = (typeof fetch === 'function' ? fetch : null), store = prefs, url = `${SUPABASE_URL}/rest/v1/app_config?key=in.(${DEFAULTS_NODE},${LOCKS_NODE})&select=key,value` } = {}) {
   if (!fetchFn || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { ok: false, count: 0 };
   const ctl = typeof AbortController === 'function' ? new AbortController() : null, timer = setTimeout(() => ctl && ctl.abort(), TIMEOUT_MS);
   try {
     const res = await fetchFn(url, { cache: 'no-store', headers: { apikey: SUPABASE_KEY }, ...(ctl ? { signal: ctl.signal } : {}) });
     if (!res.ok) throw new Error(`defaults read failed (${res.status})`);
-    const body = await res.json(), clean = cleanDefaults(Array.isArray(body) ? body[0] && body[0].value : body, catalog);
-    store.set(DEFAULTS_CACHE, clean); store.setDefaults(clean);
+    const body = await res.json(), rows = Array.isArray(body) ? body : [{ key: DEFAULTS_NODE, value: body }];
+    const dRow = rows.find((r) => r && (!r.key || r.key === DEFAULTS_NODE)), lRow = rows.find((r) => r && r.key === LOCKS_NODE);
+    const clean = cleanDefaults(dRow && dRow.value, catalog), locks = cleanLocks(lRow && lRow.value, catalog);
+    store.set(DEFAULTS_CACHE, clean); store.set(LOCKS_CACHE, locks); store.setDefaults(clean); if (store.setLocks) store.setLocks(locks);   // v2.7.2: admin locks
     return { ok: true, count: Object.keys(clean).length };
   } catch (e) { log.warn('app-defaults', 'server defaults not refreshed', { message: e && e.message }); return { ok: false, count: 0 }; }
   finally { clearTimeout(timer); }

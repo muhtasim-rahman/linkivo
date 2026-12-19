@@ -35,7 +35,8 @@ import { clipTitle } from '../../core/page-meta.js';
 import { bulk, linkMenuItems, copyText, pointsStepper, SAVE_ON, SAVE_OFF } from '../library/link-actions.js';
 import { viewOnOpen, endPreviewVisit } from '../library/saved-later.js';
 import { relatedBlock, noteOpened, noteClosed } from './preview-related.js';   // v2.6.2; v2.6.12: noteOpened / noteClosed keep the links of this visit out of Suggested (mostly)
-import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2
+import { flagsOf } from '../../core/sensitive-lists.js';
+import { motionOk } from '../../ui/motion.js';   // v2.7.2   // v2.6.2
 import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks, tabLabel } from './preview-model.js';
 import { buildPanel } from './preview-tabs.js';
 import { ensureMeta, fetchStatus } from './preview-meta.js';   // v2.5.7: wantsMicrolink is no longer used here (no automatic refetch)
@@ -217,13 +218,13 @@ export async function mount(container, ctx) {
     const more = h('button', { type: 'button', class: 'pv-act', 'aria-label': 'More actions', 'aria-haspopup': 'menu', 'data-tip': 'More' }, icon('more-h', { size: 22 }));
     more.addEventListener('click', () => {
       const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 600px)').matches;   // save for later and edit link are in the bar from this width
-      const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', 'Fetch details', ...(wide ? [...(savedOn() ? [SAVE_ON, SAVE_OFF] : []), 'Edit link'] : [])]);   // 'Fetch details' of the shared menu is replaced by this page's own (below)
+      const SHOWN = new Set(['Add to favourites', 'Remove from favourites', 'Points', 'Copy URL', 'Fetch details', 'Blur', 'Unblur', 'Move to folder', 'Copy to folder',   /* v2.7.2 (owner): Blur / Unblur left the three-dot (the cover has "See anyway" and "Blur again"); copy / move to a folder belong to the Library */ ...(wide ? [...(savedOn() ? [SAVE_ON, SAVE_OFF] : []), 'Edit link'] : [])]);   // 'Fetch details' of the shared menu is replaced by this page's own (below)
       // ! Removed in v2.6.8 (owner): the Microlink and thum.io lines left this menu. thum.io is a button in the Screenshot tab, Microlink a button in the Details tab.
       let items = linkMenuItems({ engine, link: link() }).filter((it) => !SHOWN.has(it.label));
       // v2.5.0 (owner review): the Random preview keeps what helps while you browse (block from Random, tags, save for later, check, delete, and a way to the folder) and drops the
       // organising actions (pin, move, copy to a folder), which belong to the Library. The normal Preview keeps the full list.
       if (emb && emb.src === 'random') {
-        const DROP = new Set(['Pin to top', 'Unpin', 'Move to folder', 'Copy to folder']), block = items.find((it) => /Random$/.test(it.label));
+        const DROP = new Set(['Pin to top', 'Unpin']), block = items.find((it) => /Random$/.test(it.label));
         // v2.6.2 (owner): blocking the link that is open in Random moves on to the next random link
         if (block && emb.onBlocked && block.label === 'Block from Random') { const orig = block.onSelect; block.onSelect = async () => { await orig(); const x = link(); if (x && x.bl) emb.onBlocked(); }; }
         const l1 = link(), where = l1 && l1.fid && engine.getFolder(l1.fid) ? { label: 'Show in its folder', icon: 'folder-open', onSelect: () => { if (emb.beforeFolder) emb.beforeFolder(); router.navigate(`/folder/${encodeURIComponent(l1.fid)}?show=${encodeURIComponent(l1.id)}`); } } : null;   // v2.6.3 (owner): the folder scrolls to this link and marks it for 5 seconds; v2.6.7: Back returns to this Random link
@@ -284,14 +285,44 @@ export async function mount(container, ctx) {
     panelNode = built; panel.replaceChildren(built.el);
     panel.setAttribute('aria-label', tabLabel(t, link()));
     root.dataset.tab = t;
-    paintVeil();
+    edgeStrips(); paintVeil();
   }
   /** v2.6.2 (owner): "Blur sensitive content" in the preview = a cover over the main body of the tab (icon, text, See anyway). The page underneath loads exactly as always; nothing is zoomed.
    *  One "See anyway" removes the cover from every tab of that link. Details and Suggested have no pictures, so they are never covered (Details holds "Not a sensitive URL"). */
+  // ---- v2.7.2 (owner): on a touch screen a sideways swipe on the tab body (or the tab row) moves to the next / previous tab and the new tab slides in from that side.
+  //      A zoomed picture, a slider, a field or a scrolling row keeps its own swipe. The live page (an iframe) gets two slim edge strips, since its touches never reach this page.
+  function swipeTabs(dir, fromX) {
+    const ids = [...TABS.filter((x) => avail().includes(x)), ...(relTab() ? ['related'] : [])], i = ids.indexOf(tab), to = ids[i + dir];
+    if (!to) return false;
+    choose(to, true);
+    if (motionOk() && panel.animate) panel.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0.2 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    tabsEl.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: motionOk() ? 'smooth' : 'auto' });
+    void fromX; return true;
+  }
+  function attachSwipe(el) {
+    if (typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return () => {};
+    let s = null;
+    const stop = (t) => !!t.closest && !!t.closest('input, textarea, select, video, audio, [data-noswipe], .pv-imgwrap.is-pinched, .pv-reblur');
+    const scrollsSideways = (t) => { for (let n = t; n && n !== el; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true; } return false; };
+    const down = (e) => { if (e.touches.length !== 1 || stop(e.target) || scrollsSideways(e.target)) { s = null; return; } const t = e.touches[0]; s = { x: t.clientX, y: t.clientY, at: Date.now(), on: false }; };
+    const move = (e) => { if (!s) return; if (e.touches.length !== 1) { s = null; return; } const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y; if (!s.on && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) s.on = true; };
+    const up = (e) => { if (!s) return; const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y, fast = Date.now() - s.at < 600; const go = s.on && Math.abs(dx) > (fast ? 48 : 90) && Math.abs(dx) > Math.abs(dy) * 1.6; s = null; if (go) swipeTabs(dx < 0 ? 1 : -1); };
+    el.addEventListener('touchstart', down, { passive: true }); el.addEventListener('touchmove', move, { passive: true }); el.addEventListener('touchend', up, { passive: true }); el.addEventListener('touchcancel', () => { s = null; }, { passive: true });
+    return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', up); };
+  }
+  const detachSwipe = [attachSwipe(panel), attachSwipe(tabsEl)];
+  const edgeStrips = () => {
+    panel.querySelectorAll('.pv-edge').forEach((n) => n.remove());
+    if (!panel.querySelector('iframe') || !matchMedia('(pointer: coarse)').matches) return;
+    for (const side of ['l', 'r']) { const strip = h('div', { class: `pv-edge is-${side}`, 'aria-hidden': 'true' }); panel.appendChild(strip); detachSwipe.push(attachSwipe(strip)); }
+  };
+
   function paintVeil() {
-    panel.querySelector('.pv-veil')?.remove();
+    panel.querySelector('.pv-veil')?.remove(); panel.querySelector('.pv-reblur')?.remove();
     const l = link();
-    if (!l || tab === 'details' || tab === 'related' || document.documentElement.dataset.blur !== 'on' || revealedUrls.has(l.url) || !flagsOf(l)) return;
+    if (!l || tab === 'details' || tab === 'related' || document.documentElement.dataset.blur !== 'on' || !flagsOf(l)) return;
+    // v2.7.2 (owner): after "See anyway" a small "Blur again" button covers the picture again; the choice only lasts for this visit
+    if (revealedUrls.has(l.url)) { panel.appendChild(h('button', { type: 'button', class: 'pv-reblur', 'aria-label': 'Blur this page again', on: { click: () => { revealedUrls.delete(l.url); paintVeil(); } } }, icon('eye-off', { size: 16 }), h('span', { text: 'Blur again' }))); return; }
     panel.appendChild(h('div', { class: 'pv-veil', role: 'group', 'aria-label': 'Sensitive content' },
       h('div', { class: 'pv-veil-in' }, icon('eye-off', { size: 34 }), h('strong', { text: 'Sensitive content' }), h('p', { text: 'This link may show adult or violent material. Nothing is blocked.' }),
         h('button', { type: 'button', class: 'btn btn-primary', text: 'See anyway', on: { click: () => { revealedUrls.add(l.url); paintVeil(); } } }))));
@@ -351,5 +382,5 @@ export async function mount(container, ctx) {
   load();
 
   return () => { setTimeout(() => { if (!/^\/(link\/|random)/.test(location.pathname)) endPreviewVisit(); }, 0); noteClosed(); disposed = true; clearInterval(popTimer); delete document.documentElement.dataset.popupWin; window.removeEventListener('lk:sens', paintVeil); revealedUrls.clear(); document.removeEventListener('keydown', onKey);   // v2.6.5 (owner): "See anyway" lasts for this visit only; opening the link again covers it again until it is marked "Do not blur"
-    setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measureAll); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+    setInRandom(false); off(); offFetch(); delete document.documentElement.dataset.pv; document.documentElement.removeAttribute('data-pv-full'); ro && ro.disconnect(); removeEventListener('resize', measureAll); sideWide.removeEventListener && sideWide.removeEventListener('change', onSideMq); for (const v of ['--pv-bar-h', '--pv-float-h']) document.documentElement.style.removeProperty(v); detachTabs(); detachSwipe.forEach((f) => f()); document.removeEventListener('fullscreenchange', onFsChange); panelNode?.dispose?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 }

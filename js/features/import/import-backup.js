@@ -41,5 +41,7 @@ export async function runRestore({ engine, queue, backup, state }) {
   if (!plan.items.length && !plan.updates.length) { toast(plan.skipped ? 'Everything in this backup is already saved.' : 'The backup has no links to restore.'); return null; }
   let fid = plan.folderIds[0];
   if (!fid) { const f = await engine.createFolder({ name: 'Imported links', color: '#2563eb', icon: 'import', order: engine.listFolders().length }); fid = f.id; }
+  const locked = backup.folders.filter((f) => f.wasLocked);   // v2.7.2 (owner): say that they have to be locked again by hand
+  if (locked.length) toast(`${plural(locked.length, 'folder')} in this backup had been locked. ${locked.length === 1 ? 'It is' : 'They are'} restored as normal ${locked.length === 1 ? 'folder' : 'folders'}: use the folder menu to lock ${locked.length === 1 ? 'it' : 'them'} again.`, { sticky: true });
   return startImport({ queue, engine, items: plan.items, fid, updates: plan.updates, folderIds: plan.folderIds, title: `Restoring ${plural(plan.items.length + plan.updates.length, 'link')}`, options: { perItemFolder: true, kind: 'native', enrich: false, meta: plan.meta, dedupe: state.duplicates !== 'both' } });
 }

@@ -17,7 +17,7 @@ export const FORMAT_VERSION = 1;
 // v2.6.12 (owner: "is the export really a full backup?"): the audit found that `pb` (best points), `fl` (content flags) and the new `rlv` (viewed after saving) were not exported, and that `linkMeta` (thumbnail, screenshot, video, audio address,
 // long description, site, author...) and `history` stayed EMPTY because export-engine never passed them. Both are filled now (export-engine.js collectExtras) and restored on import (import-backup.js).
 const LINK_FIELDS = ['fid', 'url', 'host', 'title', 'desc', 'kw', 'pt', 'pb', 'oc', 'lo', 'pn', 'fv', 'bl', 'rl', 'rlv', 'dd', 'tags', 'fl', 'ts', 'up'];
-const FOLDER_FIELDS = ['name', 'color', 'icon', 'order', 'pinned', 'ts', 'up'];
+const FOLDER_FIELDS = ['name', 'color', 'icon', 'order', 'pinned', 'ts', 'up', 'wasLocked'];   // v2.7.2: `wasLocked` = it was in the vault when exported (restored as a normal folder, with a reminder)
 const pick = (rec, keys) => { const o = { id: rec.id }; for (const k of keys) if (rec[k] !== undefined && rec[k] !== null) o[k] = rec[k]; return o; };
 
 /** Small, readable identification mark: a 32-bit FNV-1a hash of the facts that must not change silently (not a security feature). */

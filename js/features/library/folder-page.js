@@ -119,7 +119,7 @@ export async function mount(container, ctx) {
   // ---- static parts ---------------------------------------------------------------------------------------------------
   // v2.6.7 (owner): the folder is renamed INLINE: a small pencil after the title swaps the title for an input in the same place (Enter or a tap elsewhere saves, Esc cancels). The menu item is gone.
   const title = h('h1', { class: 'page-title fp-name' }), sub = h('p', { class: 'fp-sub', 'aria-live': 'polite' }), tile = h('span', { class: 'fp-tile' });
-  const renameInput = h('input', { class: 'input fp-rename', type: 'text', maxlength: '80', 'aria-label': 'Folder name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', hidden: true });
+  const renameInput = h('input', { class: 'input fp-rename', type: 'text', maxlength: '80', placeholder: 'Folder name', 'aria-label': 'Folder name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', hidden: true });
   const editBtn = h('button', { type: 'button', class: 'btn-icon fp-edit', 'aria-label': 'Rename folder', 'data-tip': 'Rename folder' }, icon('edit', { size: 16 }));
   // v2.6.10: the pencil is a child of the title (so it follows the last letter, also on a second line). When the 2-line clamp would hide it (a very long name) it is parked beside the title.
   // A title that wraps gets `is-wrap` (css shrinks it a little on phones). Measured with the class removed first, so the result never flips between frames.

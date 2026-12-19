@@ -31,6 +31,8 @@ import { onRandomOpen } from '../../engine/points.js';
 import { buildFilterPanel, loadFilters, saveFilters, poolCount, liveFilters, resetFilters } from './random-filters.js';
 import { createSelect } from '../../ui/select.js';
 import { settingsShortcut } from '../../ui/settings-shortcut.js';
+import { createThumb } from '../../ui/thumb.js';   // v2.7.2
+import { flagsOf } from '../../core/sensitive-lists.js';
 import { createMiniCard } from './mini-card.js';   // v2.5.6: the thin Surprise bar on phones
 
 const MODE_LABEL = { balanced: 'Balanced', points: 'Points only', equal: 'Equal chance', underdog: 'Low points first', fresh: 'Never opened first' };
@@ -124,8 +126,17 @@ export async function mount(container, ctx) {
   const liveKeys = ['random.mode', 'random.avoid', 'random.auto', 'random.gamma', 'random.skipDead', 'random.drift'];
   let liveT = 0; const offLive = liveKeys.map((k) => prefs.onChange(k, () => { clearTimeout(liveT); liveT = setTimeout(() => { paintQuick(); paintCard(); }, 60); }));
   function paintRecent() {
+    // v2.7.2 (owner: a better, collapsible list): a header that opens and closes the list (remembered), a picture, the title on up to two lines, the site, and the newest pick marked.
     recent.hidden = !picked.length;
-    recent.replaceChildren(h('h2', { class: 'rnd-panel-h', text: 'Picked this time' }), h('ol', { class: 'rnd-rec' }, picked.slice(0, 6).map((p) => h('li', null, h('button', { type: 'button', class: 'rnd-rec-b', title: p.title, on: { click: () => openPreview(p.id) } }, h('span', { class: 'rnd-rec-t', text: p.title }), h('span', { class: 'rnd-rec-h', text: p.host }))))));
+    const open = prefs.get('random.recentOpen', true) !== false, eng = getEngine();
+    const head = h('button', { type: 'button', class: 'rnd-rec-head', 'aria-expanded': String(open), 'aria-controls': 'rnd-rec-list', on: { click: () => { prefs.set('random.recentOpen', !(prefs.get('random.recentOpen', true) !== false)); paintRecent(); } } },
+      h('span', { class: 'rnd-rec-ht', text: 'Picked this time' }), h('span', { class: 'rnd-rec-n', text: String(picked.length) }), icon('chevron-down', { size: 18 }));
+    const rows = picked.slice(0, 10).map((p, i) => { const l = eng && eng.getLink ? eng.getLink(p.id) : null;
+      return h('li', null, h('button', { type: 'button', class: 'rnd-rec-b', title: p.title, on: { click: () => openPreview(p.id) } },
+        createThumb({ engine: eng, id: p.id, host: p.host, url: l ? l.url : '', favicon: l ? l.favicon : undefined, variant: 'row', fl: l ? flagsOf(l) : '' }),
+        h('span', { class: 'rnd-rec-tx' }, h('span', { class: 'rnd-rec-t', text: p.title }), h('span', { class: 'rnd-rec-h', text: i === 0 ? `${p.host} · latest` : p.host })))); });
+    recent.classList.toggle('is-closed', !open);
+    recent.replaceChildren(head, h('ol', { class: 'rnd-rec', id: 'rnd-rec-list', hidden: !open }, rows));
   }
   function openOptions() {
     if (optSheet) return;

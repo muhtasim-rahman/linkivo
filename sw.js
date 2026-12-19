@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.7.1';
+const VERSION = '2.7.2';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -96,6 +96,11 @@ const PRECACHE = [
   '/css/pages/share.css',
   '/css/pages/splash.css',
   '/js/admin/admin.js',
+  '/js/admin/api.js',
+  '/js/admin/kit.js',
+  '/js/admin/sections-a.js',
+  '/js/admin/sections-b.js',
+  '/js/admin/sections-c.js',
   '/js/boot.js',
   '/js/core/accent-surfaces.js',
   '/js/core/activity.js',
@@ -141,6 +146,7 @@ const PRECACHE = [
   '/js/core/microlink.js',
   '/js/core/nav-bridge.js',
   '/js/core/nav-stack.js',
+  '/js/core/notice.js',
   '/js/core/overlay-registry.js',
   '/js/core/page-meta.js',
   '/js/core/page-state.js',
@@ -160,6 +166,7 @@ const PRECACHE = [
   '/js/core/settings-sync.js',
   '/js/core/shortcuts.js',
   '/js/core/sync-choice.js',
+  '/js/core/tag-merge.js',
   '/js/core/undo-stack.js',
   '/js/core/update.js',
   '/js/core/url-tools.js',
@@ -179,6 +186,7 @@ const PRECACHE = [
   '/js/engine/schema.js',
   '/js/engine/supabase-adapter.js',
   '/js/engine/vault-layer.js',
+  '/js/engine/words.js',
   '/js/features/auth/account-status.js',
   '/js/features/auth/action-page.js',
   '/js/features/auth/auth-service.js',
@@ -331,7 +339,9 @@ const PRECACHE = [
   '/js/main.js',
   '/js/notfound.js',
   '/js/public.js',
+  '/js/slow-start.js',
   '/js/ui/admin-badge.js',
+  '/js/ui/admin-entry.js',
   '/js/ui/auto-motion.js',
   '/js/ui/browser-history-note.js',
   '/js/ui/confirm.js',
@@ -462,4 +472,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(networkFirst(request));
+});
+
+// v2.7.2: a tap on the backup reminder notification opens (or focuses) the app
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => { const c = list.find((w) => 'focus' in w); return c ? c.focus() : self.clients.openWindow('/'); }));
 });

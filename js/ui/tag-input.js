@@ -43,7 +43,7 @@ export function createTagInput({ value = '', placeholder = 'Type a tag and press
   function remove(i) { const [gone] = list.splice(i, 1); say(''); paint(); changed(); input.focus({ preventScroll: true }); return gone; }
   function edit(i, chip) {
     const old = list[i]; if (old == null) return;
-    const ed = h('input', { class: 'tagin-edit', type: 'text', value: old, maxlength: String(TAG_MAX_LEN), 'aria-label': `Edit tag ${old}`, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    const ed = h('input', { class: 'tagin-edit', type: 'text', value: old, maxlength: String(TAG_MAX_LEN), placeholder: 'Tag', 'aria-label': `Edit tag ${old}`, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' });
     ed.style.width = `${Math.max(4, old.length + 1)}ch`;
     let closed = false;
     const finish = (save) => {

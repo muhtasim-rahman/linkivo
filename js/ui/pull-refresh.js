@@ -19,6 +19,7 @@
  */
 import { h } from '../core/dom.js';
 import { hardLayerCount } from '../core/nav-stack.js';   // v2.6.5
+import { toast } from './toast.js';
 import { log } from '../core/logger.js';
 
 // v2.6.4: a LONGER pull is needed so a small drag no longer refreshes by accident; v2.6.7: 140 -> 180. v2.6.9: the reload height is ONE fixed number above it (95), the hold timer is gone.
@@ -39,6 +40,9 @@ export const restY = (inset = 0) => indicatorY(REFRESH_AT, inset);
 /** What a release does at pull distance `d`: nothing yet ('pull'), refresh the page ('refresh') or reload the app ('reload', only when the reload stage is on). */
 export const pullStage = (d, reloadOn = true) => (reloadOn && d >= RELOAD_AT ? 'reload' : d >= REFRESH_AT ? 'refresh' : 'pull');
 /** The one muted line under the indicator: it only appears once a release would refresh, and only when a further stage exists. */
+/** v2.7.2: after this long a refresh asks whether to reload instead. */
+export const SLOW_MS = 15000;
+
 export function stageHint(stage, reloadOn = true, d = Infinity) {
   if (!reloadOn || stage === 'pull') return '';
   if (stage === 'reload') return 'Release to reload the app';
@@ -120,8 +124,11 @@ export function initPullRefresh({ scroller, onRefresh, onReload = () => location
     }
     resetStage();
     place(restY(inset), { animate: true });          // v2.6.12: settle where the full ring was (never lower than the pull); the ring spins right there. ! old: place(REST + inset - CHIP) = a fixed spot below it
+    let ask = null;
+    const slow = setTimeout(() => { ask = toast('Refreshing is taking a while. Reload the app?', { sticky: true, action: { label: 'Reload', onClick: onReload } }); }, SLOW_MS);   // v2.7.2 (owner)
+    if (slow && typeof slow.unref === 'function') slow.unref();
     try { await onRefresh(); } catch (e) { log.warn('pull-refresh', 'refresh failed', e); } // never an unhandled rejection from a touch handler
-    finally { busy = false; leave(); }
+    finally { clearTimeout(slow); ask?.(); busy = false; leave(); }
   }
   place(HIDDEN);
   scroller.addEventListener('touchstart', onStart, { passive: true });

@@ -18,7 +18,7 @@ export function dbError(status, body = {}) {
   const e = new Error(body.message || `database request failed (${status})`);
   e.status = status;
   e.code = status === 401 || status === 403 || body.code === '42501' ? 'PERMISSION_DENIED' : body.code || `HTTP_${status}`;
-  e.permanent = /^(22|23|P0)/.test(String(body.code || '')) || status === 413;
+  e.permanent = /^(22|23|42(?!501)|P0|PGRST[12])/.test(String(body.code || '')) || status === 413;   // v2.7.2: a request the database can never accept (PGRST1xx/2xx, unknown column 42703, ...) must not block the queue; 42501 (no permission) is retried
   return e;
 }
 
@@ -111,6 +111,7 @@ export function createSupabaseAdapter({ firebase, fetchFn = (...a) => fetch(...a
   return {
     now: () => Date.now() + offset,
     async update(updates) {
+      if (!updates || !Object.keys(updates).length) return;   // v2.7.2: never post an empty write
       await rpc('lv_write', { p_updates: updates });
       if (subs.size) { clearTimeout(soonTimer); soonTimer = setTimeout(pull, AFTER_WRITE_MS); if (soonTimer && soonTimer.unref) soonTimer.unref(); }
     },

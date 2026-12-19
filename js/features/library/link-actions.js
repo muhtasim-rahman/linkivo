@@ -6,6 +6,7 @@
  * API: linkMenuItems({ engine, link }) -> menu items       bulk = { ... }  each (engine, ids) -> Promise
  *      openLink(link)  copyText(text)  patchWithUndo(engine, ids, patchOf, message)  normalizeTags(text)
  */
+import { tagsForEdit } from '../../core/tag-merge.js';   // v2.7.2
 import { savedOn } from './saved-prefs.js';
 import { toast } from '../../ui/toast.js';
 import { h } from '../../core/dom.js';
@@ -117,7 +118,7 @@ export const bulk = {
   },
   async editTags(engine, ids) {
     const l = engine.getLink(ids[0]); if (!l) return 0;
-    const text = await openTagsSheet({ title: 'Edit tags', value: l.tags || '', confirmLabel: 'Save' });
+    const text = await openTagsSheet({ title: 'Edit tags', value: tagsForEdit(l), confirmLabel: 'Save' });
     if (text == null) return 0;
     return patchWithUndo(engine, ids, () => ({ tags: normalizeTags(text) || null }), () => 'Tags saved.', { quiet: false });
   },
@@ -135,10 +136,10 @@ export const bulk = {
     return new Promise((resolve) => {
       let done = 0;
       const title = h('input', { class: 'input', value: l.title || '', placeholder: l.host || 'Title', maxlength: '300', 'aria-label': 'Title', autocomplete: 'off' });
-      const url = h('input', { class: 'input', value: l.url, maxlength: '2048', inputmode: 'url', 'aria-label': 'Address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+      const url = h('input', { class: 'input', value: l.url, maxlength: '2048', inputmode: 'url', placeholder: 'https://example.com/page', 'aria-label': 'Address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
       // v2.3.0: the same sheet now also edits the description and the tags (Preview > Details > Edit link)
       const desc = h('textarea', { class: 'input', rows: '3', maxlength: '300', value: l.desc || '', 'aria-label': 'Description', placeholder: 'Add a short note about this link' });
-      const tags = createTagInput({ value: l.tags || '', label: 'Tags' });   // v2.6.7: the same tag editor as Add tags
+      const tags = createTagInput({ value: tagsForEdit(l), label: 'Tags' });   // v2.7.2 (owner): older links show the keywords their page declared   // v2.6.7: the same tag editor as Add tags
       const note = h('p', { class: 'help is-error', role: 'alert' });
       const save = async () => {
         const nextUrl = url.value.trim(); const parsed = parseUrl(nextUrl, { assumeHttps: true });
@@ -205,7 +206,7 @@ export function pointsStepper(engine, id, { compact = false, link = null } = {})
   const root = h('div', { class: ['pts', compact && 'is-compact'], role: 'group', 'aria-label': 'Points' }, minus, mid, plus);
   const editNumber = () => {
     const l = (engine.getLink && engine.getLink(id)) || link; if (!l || l.bl) return;
-    const input = h('input', { class: 'pts-in', type: 'text', inputmode: 'numeric', maxlength: '4', autocomplete: 'off', 'aria-label': 'Points, 1 to 1000', value: String(P.pointsOf(l)) });
+    const input = h('input', { class: 'pts-in', type: 'text', inputmode: 'numeric', maxlength: '4', autocomplete: 'off', placeholder: '1 to 1000', 'aria-label': 'Points, 1 to 1000', value: String(P.pointsOf(l)) });
     let closed = false;
     const finish = async (save) => {
       if (closed) return; closed = true;

@@ -44,7 +44,16 @@ function shell(entry, control, stack = false) {
     h('span', { class: 'row-end' }, control));
 }
 
+/** v2.7.2: a setting an admin fixed for everyone stays visible but can not be changed. */
 export function renderControl(entry) {
+  const row = renderControlOwn(entry);
+  if (prefs.isLocked && prefs.isLocked(entry.key) && row && row.classList) {
+    row.classList.add('is-locked'); row.setAttribute('aria-disabled', 'true');
+    const main = row.querySelector('.row-main'); if (main) main.appendChild(h('span', { class: 'set-locknote', text: 'Set by Linkivo for everyone' }));
+  }
+  return row;
+}
+function renderControlOwn(entry) {
   const get = () => prefs.get(entry.key, entry.defaultFn ? entry.defaultFn() : entry.default);   // v2.7.0: a default may depend on the account
   // v2.5.7 (owner): a setting that changes while the page is open (it arrived from another device through settings sync, or from another tab) shows the new value at once, no reload.
   // The watcher removes itself when its row has left the page.

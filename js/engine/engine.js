@@ -51,8 +51,8 @@ export class Engine {
 
   // ---- lifecycle ---------------------------------------------------------------------------------------------------
   async init() {
-    for (const f of await this.db.getAll('folders')) this.folders.set(f.id, f);
-    for (const l of await this.db.getAll('links')) this._indexLink(l);
+    for (const f of await this.db.getAll('folders')) if (f && typeof f.name === 'string') this.folders.set(f.id, f);   // v2.7.2: a damaged record never takes a whole page down
+    for (const l of await this.db.getAll('links')) if (l && typeof l.url === 'string') this._indexLink(l);
     for (const s of await this.db.getAll('settings')) this.settings.set(s.key, s.value);
     await this._afterLoad();
     this.ready = true;
@@ -66,7 +66,7 @@ export class Engine {
   // ---- reads -------------------------------------------------------------------------------------------------------
   listFolders({ deleted = false } = {}) {
     return [...this.folders.values()].filter((f) => !!f.del === deleted)
-      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name));
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.order || 0) - (b.order || 0) || String(a.name || '').localeCompare(String(b.name || '')));
   }
   getFolder(id) { return this.folders.get(id) || null; }
   listLinks({ fid = null, deleted = false } = {}) {

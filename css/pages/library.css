@@ -16,7 +16,7 @@
 .fp-search > svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--sub); pointer-events: none; }
 .fp-search .input { padding-left: 38px; }
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s3); }
-@media (max-width: 599px) { .lib-head { margin-bottom: var(--s2); } .lib-grid:not(.is-list) { gap: 8px 10px; } }   /* v2.6.5 (owner item 1): phone grid view: a SMALL gap above and between folders */   /* v2.6.3: folder-shaped cards (see .fd below) */
+@media (max-width: 599px) { .lib-head { margin-bottom: var(--s2); } .lib-grid:not(.is-list) { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px 10px; } }   /* v2.7.2 (owner): a phone fits TWO folders per row (168px cards gave one on a 360px screen) */   /* v2.6.5 (owner item 1): phone grid view: a SMALL gap above and between folders */   /* v2.6.3: folder-shaped cards (see .fd below) */
 /* ---- v2.6.3 (owner): folders that look like folders. --fc is the folder color (the accent when the folder has none). Grid = .fd, list = .fd-row. ---- */
 .fcard-wrap { position: relative; }
 .fcard { color: var(--text); text-decoration: none; position: relative; display: block; }
@@ -332,8 +332,8 @@ html.is-dragsel, html.is-dragsel * { user-select: none !important; -webkit-user-
 /* v2.6.13 (owner, photo): the "Remove viewed links" popup (saved-later.js) had no styles at all */
 .sv { display: grid; gap: 10px; }
 .sv .help, .sv-sum { margin: 0; }
-.sv-sum { font-weight: 600; font-size: 14px; }
-.sv-tools { display: flex; justify-content: flex-end; }
+.sv-sum { font-weight: 600; font-size: 13px; color: var(--sub); }
+.sv-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); } .sv-tools .btn { flex: none; }
 .sv-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-group); overflow: hidden auto; max-height: min(46dvh, 420px); }
 .sv-list li + li { border-top: 1px solid var(--line); }
 .sv-row { display: grid; grid-template-columns: 20px 46px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

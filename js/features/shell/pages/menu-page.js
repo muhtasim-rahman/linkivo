@@ -12,7 +12,8 @@ import { icon } from '../../../ui/icons.js';
 import { loadCss } from '../../../core/css-loader.js';
 import { prefs } from '../../../core/local-prefs.js';
 import { KEYS } from '../../../core/appearance.js';
-import { profileCard, logoutButton } from '../shell-parts.js';   // v2.3.0: avatar and logOut moved into the shared profileCard and logoutButton
+import { profileCard, logoutButton } from '../shell-parts.js';
+import { adminEntry } from '../../../ui/admin-entry.js';   // v2.7.2   // v2.3.0: avatar and logOut moved into the shared profileCard and logoutButton
 import { installCard } from '../install-card.js';
 import { binCard } from '../bin-card.js';
 import { unlockCard } from '../../vault/unlock-card.js';   // v2.5.3
@@ -45,7 +46,7 @@ export async function mount(container, ctx = {}) {
   container.appendChild(h('div', { class: 'page page-enter' },
     h('header', { class: 'page-head menu-head' }, h('h1', { class: 'page-title', text: 'Menu' }), h('div', { class: 'page-actions' }, lockButton(), jobsButton({ queue: getQueue(), engine: getEngine() }), h('a', { class: 'btn-icon', href: '/settings', 'aria-label': 'Settings', 'data-tip': 'Settings' }, icon('settings', { size: 22 })))),   // v2.2.4: gear = all settings
     h('div', { class: 'menu-list' },
-      profileCard(ctx.router),   // v2.3.0: shared with the wide Settings page
+      profileCard(ctx.router), adminEntry(),   // v2.7.2: for admins only   // v2.3.0: shared with the wide Settings page
       installCard(),
       unlockCard(),   // v2.5.3: Locked folders: Unlock / Lock now (nothing for guests or when the code is not set)
       h('section', { class: 'menu-quick', 'aria-labelledby': 'menu-quick-h' },

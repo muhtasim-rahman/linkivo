@@ -70,13 +70,13 @@ export function openRemoveViewed({ engine }) {
     function paint() {
       for (const l of all) { const b = rows.get(l.id), on = picked.has(l.id); toggleClass(b, 'is-on', on); b.setAttribute('aria-checked', String(on)); }
       const chosen = all.filter((l) => picked.has(l.id)), s = summary(chosen);
-      fadeText(sum, chosen.length ? `${plural(chosen.length, 'viewed link')} selected of ${all.length}. Removing them from Saved for later takes back ${s.points} points. The links stay in their folders.` : 'Nothing selected.');
+      fadeText(sum, chosen.length ? `${chosen.length} of ${all.length} selected \u00b7 takes back ${s.points} points` : 'Nothing selected');
       fadeText(allBtn, picked.size === all.length ? 'Unselect all' : 'Select all');
       if (go) go.disabled = !chosen.length;
     }
     let go = null, done = 0;
     allBtn.addEventListener('click', () => { if (picked.size === all.length) picked.clear(); else for (const l of all) picked.add(l.id); paint(); });
-    const body = h('div', { class: 'sv' }, h('p', { class: 'help', text: `${plural(all.length, 'saved link')} ${all.length === 1 ? 'was' : 'were'} viewed after saving.` }), sum, h('div', { class: 'sv-tools' }, allBtn), list);
+    const body = h('div', { class: 'sv', title: 'The links stay in their folders.' }, h('div', { class: 'sv-tools' }, sum, allBtn), list);   // v2.7.2 (owner): one compact line (the summary and Select all) instead of two paragraphs
     const sheet = openSheet({ title: 'Remove viewed links', body, wide: false,
       actions: [{ label: 'Cancel', variant: 'quiet' }, { label: 'Remove', variant: 'danger', closes: false, onClick: async () => {
         const ids = all.filter((l) => picked.has(l.id)).map((l) => l.id); if (!ids.length) return;

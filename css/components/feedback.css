@@ -13,6 +13,7 @@
 .empty-art { display: block; width: 112px; height: 86px; margin-bottom: var(--s2); background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat; }
 .empty-title { font: 650 var(--fs-lg) / 1.2 var(--font-brand); }
 .empty-text { color: var(--sub); }
+.empty-why { max-width: 100%; font-size: var(--fs-xs); color: var(--sub); } .empty-why summary { cursor: pointer; min-height: 44px; display: grid; place-items: center; } .empty-why code { display: block; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); text-align: left; }
 .empty-actions { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: center; margin-top: var(--s2); }
 
 /* ring progress (the brand ring doing real work) */
@@ -151,11 +152,12 @@ html[data-pv] .task-chip { display: none; }
 .sk-card { display: grid; gap: 9px; align-content: start; height: 200px; padding: 0 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); overflow: hidden; }
 .sk-card > .skel:not(.sk-cover) { margin-inline: var(--s3); }
 .sk-cover { height: 104px; border-radius: 0; }
-.sk-grid.is-folder { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.sk-grid.is-folder { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }   /* v2.7.2: the same columns as the real Library grid */
 .sk-folder { position: relative; height: 104px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
 .sk-fback { position: absolute; inset: 0 0 auto 0; height: 22px; border-radius: 0; }
 .sk-ftext { position: absolute; inset: 40px var(--s3) auto; display: grid; gap: 8px; }
-@media (max-width: 479px) { .sk-grid { grid-template-columns: 1fr; } .sk-grid.is-folder { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 479px) { .sk-grid { grid-template-columns: 1fr; } }
+@media (max-width: 599px) { .sk-grid.is-folder { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px 10px; } }   /* v2.7.2: two folders per row on a phone, like the real grid */
 /* v2.6.9 (owner): a fixed header gets a soft fade below it, only while it is stuck (the page is scrolled): js/ui/sticky-fade.js toggles .is-stuck */
 
 /* ---- v2.6.11 (owner): the progress chip can be dragged. Once moved (.is-moved) it is placed by left/top only: no bottom/right, so the bottom bar, the dock and the keyboard never move it. ---- */
@@ -173,3 +175,9 @@ html[data-pv] .task-chip { display: none; }
 /* v2.6.13 (owner): pause / resume pressed but not done yet */
 .chip-ctl.is-busy svg { visibility: hidden; }
 .chip-ctl.is-busy::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: lk-spin 700ms linear infinite; }
+
+/* ---- v2.7.2: admin notices (js/core/notice.js) ---- */
+.lk-notice { position: fixed; z-index: 800; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 16px)); display: flex; align-items: center; gap: var(--s2); padding: 4px 4px 4px var(--s4); border-radius: var(--r-group); background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-left: 4px solid var(--accent); box-shadow: var(--shadow-float); font-size: var(--fs-sm); }
+.lk-notice.is-warn { border-left-color: #e0902b; } .lk-notice-t { flex: 1; padding: var(--s2) 0; user-select: text; -webkit-user-select: text; }
+.lk-notice-x { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--sub); font-size: 24px; cursor: pointer; border-radius: 50%; }
+.lk-maint { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: var(--s6); background: var(--bg); color: var(--text); text-align: center; } .lk-maint-in { display: grid; gap: var(--s3); max-width: 420px; justify-items: center; } .lk-maint h1 { margin: 0; font-family: var(--font-brand); font-size: var(--fs-xl); } .lk-maint p { margin: 0; color: var(--sub); user-select: text; -webkit-user-select: text; }

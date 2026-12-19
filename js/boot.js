@@ -35,36 +35,8 @@ import { refreshServerDefaults } from './core/app-defaults.js';   // v2.5.6
 import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
 import { subscribeVault, closeStaleVaultSession } from './core/vault.js';   // v2.5.5
 
-/**
- * v2.4.2: safety net for the start screen. If the app is still not on screen after 10 s (a service that never answers, a blocked file), a small card appears over the splash instead of leaving the person looking at it for ever.
- * v2.6.12 (owner, three fixes):
- *   1. the card has a third button, "Use offline": start the app now with what is on this device instead of waiting for the network (see boot() / offlineSession);
- *   2. the card never stays behind: it disappears by itself when the app has started (even late) and when the connection comes back (then the start is tried again once); a small close icon in its corner is the manual way;
- *   3. it is a plain DOM card on purpose (it must work when nothing else loaded).
- */
-const offlineWish = (() => { let go = null; const promise = new Promise((res) => { go = res; }); return { promise, go: () => go && go() }; })();
-function startWatchdog() {
-  let card = null;
-  const dismiss = () => { clearInterval(poll); window.removeEventListener('online', onOnline); if (card) { card.remove(); card = null; } };
-  const onOnline = () => { const was = !!card; dismiss(); if (was && document.documentElement.dataset.boot !== 'ok') location.reload(); };   // the connection is back: the card goes and the start is tried once more
-  const poll = setInterval(() => { if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) dismiss(); }, 400);
-  const t = setTimeout(() => {
-    if (document.documentElement.dataset.boot === 'ok' || document.documentElement.dataset.locked) return dismiss();   // v2.5.0: waiting at the lock screen is not a slow start
-    log.error('boot', 'start took more than 10 seconds');
-    card = document.createElement('div');
-    card.setAttribute('role', 'alert');
-    card.style.cssText = 'position:fixed;inset:auto 16px 24px;z-index:99999;max-width:440px;margin:0 auto;padding:14px 44px 14px 16px;border-radius:16px;background:#fff;color:#111;box-shadow:0 8px 30px rgba(0,0,0,.25);font:500 14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;gap:10px';
-    const msg = document.createElement('span'); msg.textContent = navigator.onLine === false ? 'You seem to be offline, so Linkivo cannot finish starting.' : 'Linkivo is taking longer than usual to start.';
-    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
-    const mk = (label, primary, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = `min-height:44px;padding:0 16px;border-radius:12px;border:${primary ? '0' : '1px solid #c9d1de'};background:${primary ? '#2563eb' : '#fff'};color:${primary ? '#fff' : '#111'};font:600 14px system-ui,sans-serif;cursor:pointer`; b.addEventListener('click', fn); return b; };
-    const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Close this message'); x.textContent = '\u00d7'; x.style.cssText = 'position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;background:none;color:#555;font:400 26px/1 system-ui,sans-serif;cursor:pointer';
-    x.addEventListener('click', dismiss);
-    row.append(mk('Reload', true, () => location.reload()), mk('Use offline', false, () => { dismiss(); offlineWish.go(); }));
-    card.append(msg, row, x); document.body.appendChild(card);
-    window.addEventListener('online', onOnline);
-  }, 10000);   // v2.6.13 (owner): the network notice when the skeleton is still not replaced
-  return () => { clearTimeout(t); };   // the card (if shown) stays until the app has started, the connection returns or it is closed
-}
+/** v2.7.2: the slow-start popup lives in js/slow-start.js (shown after 15 s). Its "Use offline" button raises `linkivo:use-offline`; this promise is what boot() waits for beside the sign-in service. */
+const offlineWish = new Promise((res) => window.addEventListener('linkivo:use-offline', () => res(), { once: true }));
 
 /** v2.6.12: what "Use offline" starts when the sign-in service never answered: this device's last account (its copy of the data is on the device) or, with none, the login page in its offline state. A guest never waits for the service. */
 function offlineSession() {
@@ -77,9 +49,9 @@ function offlineSession() {
 const POPUP = typeof location !== 'undefined' && /(^|[?&])popup=1(&|$)/.test(location.search || '') && /^\/link\//.test(location.pathname || '');
 
 export async function boot() {
-  const stopWatchdog = startWatchdog();
+  document.documentElement.dataset.offlineOk = '1';   // v2.7.2: the slow-start popup may offer "Use offline" now
   if (!POPUP) initUpdates({ isBusy: () => !!(getQueue() && getQueue().isBusy()), onAvailable: (v) => import('./features/shell/update-prompt.js').then((m) => m.showUpdatePrompt(v)) });
-  await Promise.race([initAuth(), offlineWish.promise.then(offlineSession)]);   // v2.6.12: "Use offline" on the slow-start card does not wait for the sign-in service any more
+  await Promise.race([initAuth(), offlineWish.then(offlineSession)]);   // v2.6.12: "Use offline" on the slow-start card does not wait for the sign-in service any more
 
   let router = null, shell = null, checkedUid = null, destroyChip = null, lastKey = '';
   const keyOf = (s) => `${s.mode}:${s.user ? s.user.uid : ''}:${s.status}`;
@@ -155,6 +127,8 @@ export async function boot() {
   let defaultsAt = 0;
   const loadDefaults = async () => { defaultsAt = Date.now(); try { const { CATALOG } = await import('./features/settings/catalog.js'); await refreshServerDefaults({ catalog: CATALOG }); } catch (e) { log.warn('boot', 'server defaults failed', e); } };
   setTimeout(loadDefaults, 1500);
+  // v2.7.2 (owner): the admin's announcement bar and maintenance mode (public, guests too)
+  if (!POPUP) setTimeout(() => { import('./core/notice.js').then((m) => m.startNotices()).catch((e) => log.warn('boot', 'notices failed', e)); }, 2500);
   // v2.6.2 (owner): the sensitive-content lists (domains, words) and the shared "not sensitive" whitelist, in the background, at most every 12 hours; the built-in lists work without them
   setTimeout(() => { import('./core/sensitive-lists.js').then((m) => { m.refreshLists(); m.refreshSafe(); }).catch((e) => log.warn('boot', 'sensitive lists failed', e)); }, 4000);
   // v2.6.3 (owner): the person's own "blur / do not blur this link" choices live in the account: read them once the library is up (a guest keeps them on the device)
@@ -162,7 +136,7 @@ export async function boot() {
   setTimeout(() => { import('./core/app-data.js').then(async (d) => { const e = d.getEngine && d.getEngine(); if (e && e.uid && e.adapter) { const m = await import('./core/sensitive-reports.js'); await m.loadOverrides({ adapter: e.adapter, uid: e.uid }); } }).catch((e) => log.warn('boot', 'personal sensitive choices failed', e)); }, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - defaultsAt > 30 * 60 * 1000) loadDefaults(); });
   router.on('mounted', () => {
-    document.documentElement.dataset.boot = 'ok'; stopWatchdog(); endSplash();
+    document.documentElement.dataset.boot = 'ok'; endSplash();
     if (POPUP) return;   // v2.6.10: nothing below belongs in the small preview window
     // v2.5.4 (owner): a brand-new account first gets the welcome flow (profile, then the intro video), and only after it the offer to move guest links
     if (getSession().mode === 'account') import('./features/profile/welcome-flow.js').then((w) => w.maybeWelcome({ getEngine, getSession })).catch(() => {}).then(() => import('./features/auth/guest-transfer.js')).then((m) => m.offerGuestTransfer()).catch(() => {});   // v2.5.1: offer to move the guest links into the account (once per sign-in)

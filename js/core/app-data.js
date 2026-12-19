@@ -26,14 +26,15 @@ import { createHistory } from './history.js';   // v2.4.1
 import { isAdminView } from './admin.js';
 import { getBox } from './lock.js';   // v2.5.0
 import { openDbSafe } from '../engine/idb.js';
-import { openEncryptedDb } from '../engine/encrypted-db.js';
+import { openEncryptedDb, openPlainDb } from '../engine/encrypted-db.js';
 import { GUEST_DB } from '../engine/local-engine.js';
 
 /** v2.5.0: while the app lock is on (and unlocked) the copy on this device is opened through the encrypted wrapper. A plain copy is encrypted in place, a copy made with another PIN
  *  is thrown away for an account (it is downloaded again) and refused for a guest. No key (lock off) = the normal plain database. */
 async function openSessionDb(session) {
-  const box = getBox(); if (!box) return undefined;
+  const box = getBox();
   const inner = await openDbSafe(session.mode === 'guest' ? GUEST_DB : CACHE_DB(session.user.uid));
+  if (!box) return openPlainDb(inner, { account: session.mode !== 'guest' });   // v2.7.2: a sealed copy left from a lock that is off now must not be read as it is
   return openEncryptedDb(inner, box, { discardUnreadable: session.mode !== 'guest' });
 }
 let engine = null, queue = null, scope = null, settingsSync = null, importLog = null, devices = null, history = null;

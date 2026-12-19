@@ -31,7 +31,7 @@ const RESTORE_FIELDS = ['url', 'host', 'title', 'desc', 'kw', 'pt', 'pb', 'oc', 
 
 export async function planRestore(engine, backup, { folderMode = 'merge', duplicates = 'skip' } = {}) {
   const t = engine.now();
-  const byName = new Map(engine.listFolders().filter((f) => !f.lk).map((f) => [f.name.trim().toLowerCase(), f.id]));
+  const byName = new Map(engine.listFolders().filter((f) => !f.lk).map((f) => [String(f.name || '').trim().toLowerCase(), f.id]));
   const folderMap = new Map(); const createdFolders = [];
   for (const f of backup.folders) {
     const key = f.name.trim().toLowerCase();

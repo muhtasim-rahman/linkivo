@@ -1,8 +1,8 @@
 {
   "name": "Linkivo",
   "tagline": "Manage your links",
-  "version": "2.7.1",
-  "buildDate": "2026-12-16",
+  "version": "2.7.2",
+  "buildDate": "2026-12-18",
   "stage": "partial",
   "developer": {
     "name": "Muhtasim Rahman",

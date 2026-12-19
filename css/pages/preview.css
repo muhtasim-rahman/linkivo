@@ -96,7 +96,6 @@
 /* v2.6.8: Screenshot tab buttons, Details buttons with a spinner, the Microlink line */
 .pv-shot-actions, .pv-det-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s3); }
 .pv-ml { display: inline-flex; flex-direction: column; gap: 2px; align-items: flex-start; }
-.btn.is-loading svg { animation: lk-spin 900ms linear infinite; }
 .pv-bar .pts { justify-self: center; align-self: center; }   /* v2.6.12: ! old: grid-column: span 2 */
 
 /* Suggested links: the side column (wide) and the last tab (phone, tablet) share one look */
@@ -263,3 +262,11 @@ html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n { display: none !
 .pv-imgwrap.can-zoom .pv-img { cursor: zoom-in; transition: transform 200ms var(--ease); }
 .pv-imgwrap.is-zoomed { overflow: hidden; }
 .pv-imgwrap.is-zoomed .pv-img { cursor: zoom-out; transform: scale(2.4); }
+
+/* ---- v2.7.2 (owner) ---- */
+.pv-panel { touch-action: pan-y; }                                   /* a sideways swipe on the tab body switches tab (preview-page.js); pinch zoom is handled on the picture */
+.pv-imgwrap.can-pinch { touch-action: pan-y; } .pv-imgwrap.can-pinch .pv-img { will-change: transform; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pv-imgwrap.is-pinched { overflow: hidden; touch-action: none; }
+.pv-edge { position: absolute; top: 0; bottom: 0; width: 22px; z-index: 3; touch-action: pan-y; } .pv-edge.is-l { left: 0; } .pv-edge.is-r { right: 0; }
+.pv-reblur { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 4; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); font: 600 var(--fs-sm) var(--font-ui); cursor: pointer; }
+.pv-rel-rand[aria-disabled] { opacity: 0.35; pointer-events: none; }

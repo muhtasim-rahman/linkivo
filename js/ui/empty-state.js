@@ -3,7 +3,7 @@
  * Purpose: designed empty and error states (every list has one: RULES section 5). The small ring drawings are SVG files
  *          under assets/art, each arranged differently so empty pages do not look copy-pasted.
  * API: emptyState({ art, title, text, actions:[{label, href, onClick, primary}] }) -> Element
- *      renderLoadError(container, retry)      ART_VARIANTS
+ *      renderLoadError(container, retry, error)      isStaleFileError(error)      ART_VARIANTS
  */
 import { h } from '../core/dom.js';
 
@@ -25,10 +25,16 @@ export function emptyState({ art: variant = 'library', title, text = '', actions
       : h('button', { type: 'button', class: ['btn', a.primary && 'btn-primary'], text: a.label, on: { click: a.onClick } }))));
 }
 
-export function renderLoadError(container, retry) {
-  container.replaceChildren(h('div', { class: 'page' }, emptyState({
+/** v2.7.2: true for "the app's own files do not fit together" (a half-updated cache): only fresh files can fix that, so the router reloads them once by itself. */
+export const isStaleFileError = (e) => !!e && (e.name === 'SyntaxError' || /dynamically imported module|importing a module script failed|does not provide an export|error loading dynamically/i.test(String(e.message || '')));
+
+/** v2.7.2 (owner: the message gave no clue): it now shows what failed (selectable, so it can be sent) and can reload the app's files. */
+export function renderLoadError(container, retry, error) {
+  const box = emptyState({
     art: 'error', title: 'This page did not load',
-    text: 'Check your connection, then try again. If it keeps happening, reload the app.',
-    actions: [{ label: 'Try again', primary: true, onClick: retry }]
-  })));
+    text: 'Try again. If it keeps happening, reload the app files: your saved links stay.',
+    actions: [{ label: 'Try again', primary: true, onClick: retry }, { label: 'Reload app files', onClick: () => { import('../core/update.js').then((m) => m.clearCachesAndReload()).catch(() => location.reload()); } }]
+  });
+  if (error) box.appendChild(h('details', { class: 'empty-why' }, h('summary', { text: 'What went wrong' }), h('code', { text: `${error.name || 'Error'}: ${String(error.message || error).slice(0, 300)}` })));
+  container.replaceChildren(h('div', { class: 'page' }, box));
 }

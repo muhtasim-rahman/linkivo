@@ -14,6 +14,8 @@
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { openMenu } from '../../ui/popover.js';
+import { openAdminPanel } from '../../ui/admin-entry.js';   // v2.7.2
+import { isAdminAccount } from '../../core/admin.js';
 import { prefs } from '../../core/local-prefs.js';
 import { resolvedTheme } from '../../core/appearance.js';
 import { maskEmail } from '../../core/mask.js';
@@ -89,6 +91,7 @@ export function mountShell({ router }) {
     menuHandle = openMenu(anchor, [
       { label: 'Profile', icon: 'user', onSelect: () => router.navigate('/profile') },
       { label: 'Settings', icon: 'settings', onSelect: () => router.navigate('/settings') },
+      ...(isAdminAccount() ? [{ label: 'Admin panel', icon: 'shield', onSelect: openAdminPanel }] : []),   // v2.7.2
       ...(getSession().mode === 'account' ? [{ label: 'Switch account', icon: 'users', onSelect: () => import('./switch-account.js').then((m) => m.openSwitchAccount(router)) }] : []),   // v2.3.1
       // v2.6.11 (owner): the light / dark switch lives in this menu now (it was a row in the sidebar). The label and icon show what a click will switch TO.
       { label: resolvedTheme() === 'dark' ? 'Light mode' : 'Dark mode', icon: resolvedTheme() === 'dark' ? 'sun' : 'moon', onSelect: toggleTheme },

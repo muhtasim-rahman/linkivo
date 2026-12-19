@@ -5,6 +5,7 @@
  *          (private mode, disabled cookies) so the app never crashes because of it.
  * API: prefs / sessionPrefs : get(key, fallback) set(key, value) remove(key) has(key) keys(prefix)
  *      removePrefix(prefix) onChange(key, fn) -> off   persistent (boolean)
+ *      v2.7.2: setLocks(keys) -> [changed keys]   isLocked(key) -> boolean   (an admin's "locked" settings: always the server default)
  *      setDefaults(obj) -> [changed keys]   v2.5.6: server-side default settings (js/core/app-defaults.js). They answer get() ONLY while the person has no stored value of their own,
  *      so a setting they changed always wins; has() / keys() still mean "stored on this device" (settings sync uploads only those).
  */
@@ -18,6 +19,7 @@ function makeStore(kind) {
   } catch { backend = null; }
   const mem = new Map();
   const watchers = new Map(); // key -> Set<fn>
+  let locked = new Set();   // v2.7.2: keys an admin fixed for everyone (they answer with the server default whatever is stored, and can not be changed)
   let defaults = new Map();   // v2.5.6: values that only apply while nothing is stored for the key
 
   const notify = (key, value) => { const set = watchers.get(key); if (set) for (const fn of set) { try { fn(value); } catch { /* ignore */ } } };
@@ -26,6 +28,7 @@ function makeStore(kind) {
     persistent: !!backend,
     get(key, fallback = null) {
       try {
+        if (locked.has(key) && defaults.has(key)) return defaults.get(key);
         const raw = backend ? backend.getItem(NS + key) : mem.get(NS + key) ?? null;
         if (raw == null) return defaults.has(key) ? defaults.get(key) : fallback;   // v2.5.6: the account owner's default, else the one the caller gave
         return JSON.parse(raw);
@@ -43,7 +46,14 @@ function makeStore(kind) {
       for (const k of changed) notify(k, api.get(k, null));
       return changed;
     },
+    /** v2.7.2: replace the locked keys (only keys that also have a server default count). Returns the keys whose effective value changed. */
+    setLocks(keys = []) {
+      const next = new Set(Array.isArray(keys) ? keys : []), changed = [...new Set([...locked, ...next])].filter((k) => !(locked.has(k) && next.has(k)));
+      locked = next; for (const k of changed) notify(k, api.get(k, null)); return changed;
+    },
+    isLocked: (key) => locked.has(key) && defaults.has(key),
     set(key, value) {
+      if (locked.has(key) && defaults.has(key)) return;   // v2.7.2: fixed by an admin
       const raw = JSON.stringify(value);
       try { backend ? backend.setItem(NS + key, raw) : mem.set(NS + key, raw); } catch { mem.set(NS + key, raw); }
       notify(key, value);

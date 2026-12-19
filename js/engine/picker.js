@@ -19,6 +19,7 @@
  * Filters: { folders: { [fid]: 'low'|'normal'|'high' } (empty = every folder), include: [host], exclude: [host], tags: [tag], onlyFav, onlyLiked,
  *            minPts, maxPts, skipDisliked, skipDead, unseenOnly }
  */
+import { wordsOf } from './words.js';   // v2.7.2
 import { START, MIN, MAX, pointsOf } from './points.js';
 
 const H = 3600e3, D = 24 * H;
@@ -39,7 +40,7 @@ export function mulberry32(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-export const emptyFilters = () => ({ folders: {}, include: [], exclude: [], tags: [], onlyFav: false, onlyLiked: false, minPts: MIN, maxPts: MAX, skipDisliked: false, skipDead: true, unseenOnly: false });
+export const emptyFilters = () => ({ folders: {}, include: [], exclude: [], tags: [], gtags: [],   /* v2.7.2: tags generated from titles and descriptions */ onlyFav: false, onlyLiked: false, minPts: MIN, maxPts: MAX, skipDisliked: false, skipDead: true, unseenOnly: false });
 
 const hostKey = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
 const tagsOf = (l) => `${l.tags || ''},${l.kw || ''}`.toLowerCase().split(',').map((t) => t.trim()).filter(Boolean);   // v2.4.3: the page's own keywords (kw) count as tags
@@ -53,6 +54,7 @@ export function isCandidate(l, f) {
   if (f.include && f.include.length && !f.include.map(hostKey).includes(host)) return false;
   if (f.exclude && f.exclude.length && f.exclude.map(hostKey).includes(host)) return false;
   if (f.tags && f.tags.length) { const have = tagsOf(l); if (!f.tags.some((t) => have.includes(String(t).toLowerCase()))) return false; }
+  if (f.gtags && f.gtags.length) { const have = wordsOf(l); if (!f.gtags.some((t) => have.includes(String(t).toLowerCase()))) return false; }
   if (f.onlyFav && !l.fv) return false;
   const p = pointsOf(l);
   if (f.onlyLiked && !(p > START)) return false;
@@ -130,6 +132,7 @@ export function describeFilterChips(f, nameOf = (x) => x, exists = () => true) {
   if (f.include && f.include.length) out.push({ key: 'include', label: `Only ${f.include.length === 1 ? f.include[0] : f.include.length + ' sites'}` });
   if (f.exclude && f.exclude.length) out.push({ key: 'exclude', label: `Not ${f.exclude.length === 1 ? f.exclude[0] : f.exclude.length + ' sites'}` });
   if (f.tags && f.tags.length) out.push({ key: 'tags', label: `Tags: ${f.tags.slice(0, 2).join(', ')}${f.tags.length > 2 ? '...' : ''}` });
+  if (f.gtags && f.gtags.length) out.push({ key: 'gtags', label: `Words: ${f.gtags.slice(0, 2).join(', ')}${f.gtags.length > 2 ? '...' : ''}` });
   if (f.onlyFav) out.push({ key: 'onlyFav', label: 'Favourites only' });
   if (f.onlyLiked) out.push({ key: 'onlyLiked', label: 'Liked only' });
   if ((f.minPts ?? MIN) > MIN || (f.maxPts ?? MAX) < MAX) out.push({ key: 'points', label: `Points ${f.minPts ?? MIN} to ${f.maxPts ?? MAX}` });
@@ -141,7 +144,7 @@ export function describeFilterChips(f, nameOf = (x) => x, exists = () => true) {
 /** v2.6.11: switch ONE filter off (what the cross on a chip does). Edits the object in place. Unknown keys change nothing. */
 export function clearFilter(f, key) {
   if (key === 'folders') f.folders = {};
-  else if (key === 'include' || key === 'exclude' || key === 'tags') f[key] = [];
+  else if (key === 'include' || key === 'exclude' || key === 'tags' || key === 'gtags') f[key] = [];
   else if (key === 'points') { f.minPts = MIN; f.maxPts = MAX; }
   else if (['onlyFav', 'onlyLiked', 'skipDisliked', 'unseenOnly'].includes(key)) f[key] = false;
   return f;

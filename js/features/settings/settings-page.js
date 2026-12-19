@@ -21,6 +21,7 @@ import { renderControl } from './controls.js';
 import { renderCustom } from './custom-rows.js';
 import { installCard } from '../shell/install-card.js';
 import { profileCard, logoutButton } from '../shell/shell-parts.js';
+import { adminEntry } from '../../ui/admin-entry.js';   // v2.7.2
 import { binCard } from '../shell/bin-card.js';
 import { unlockCard } from '../vault/unlock-card.js';   // v2.5.3
 import { historyCard } from '../shell/history-card.js';   // v2.4.2
@@ -58,7 +59,7 @@ export async function mount(container, ctx) {
   drawNav();
 
   // v2.2.2 (owner): on wide screens the install card and a Recycle Bin card sit at the very top (phones have both in the Menu page)
-  const topCards = h('div', { class: 'set-top' }, profileCard(ctx.router), installCard(), unlockCard(), historyCard(), duplicatesCard(), binCard());   // v2.6.12 (owner): Find duplicate links at the top of the PC Settings page too, like the mobile Menu page   // v2.3.0 (owner): the profile card is first, above the install card
+  const topCards = h('div', { class: 'set-top' }, profileCard(ctx.router), adminEntry(), installCard(), unlockCard(), historyCard(), duplicatesCard(), binCard());   // v2.6.12 (owner): Find duplicate links at the top of the PC Settings page too, like the mobile Menu page   // v2.3.0 (owner): the profile card is first, above the install card
   function renderSections() {
     body.replaceChildren(topCards, ...visibleSections().map((s) => {
       const group = h('div', { class: 'group' });

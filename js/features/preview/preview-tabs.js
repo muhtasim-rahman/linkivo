@@ -67,6 +67,7 @@ function imageTab(src, alt, extra = null, fl = '') {
 }
 /** v2.6.13 (owner): on a mouse screen a click on the picture zooms in, the next click (or Esc, preview-page.js) zooms out; the zoomed part follows the pointer. Phones keep their own pinch zoom. */
 function attachZoom(wrap, img) {
+  if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return attachPinch(wrap, img);   // v2.7.2 (owner): two fingers zoom on a phone too
   if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   let zoomed = false;
   const pct = (v) => `${Math.min(100, Math.max(0, v * 100))}%`;
@@ -76,6 +77,31 @@ function attachZoom(wrap, img) {
   img.addEventListener('click', (e) => set(!zoomed, e));
   wrap.addEventListener('mousemove', (e) => { if (zoomed) follow(e); });
   wrap.addEventListener('lk:unzoom', () => set(false));
+}
+/** v2.7.2 (owner): pinch to zoom (1x to 5x) around the fingers, one finger moves a zoomed picture, a double tap zooms in / back. The page's own tab swipe is off while the picture is zoomed. */
+export function attachPinch(wrap, img) {
+  let sc = 1, tx = 0, ty = 0, g = null, lastTap = 0;
+  const apply = (smooth = false) => { img.style.transition = smooth ? 'transform 180ms var(--ease)' : 'none'; img.style.transformOrigin = '50% 50%'; img.style.transform = sc === 1 && !tx && !ty ? '' : `translate(${tx}px, ${ty}px) scale(${sc})`; wrap.classList.toggle('is-pinched', sc > 1.02); wrap.style.touchAction = sc > 1.02 ? 'none' : ''; };
+  const limit = () => { const mx = (img.offsetWidth * sc - wrap.clientWidth) / 2, my = (img.offsetHeight * sc - wrap.clientHeight) / 2; tx = Math.max(-Math.max(0, mx), Math.min(Math.max(0, mx), tx)); ty = Math.max(-Math.max(0, my), Math.min(Math.max(0, my), ty)); };
+  const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) });
+  const centre = () => { const r = wrap.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  wrap.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) { const m = mid(e.touches), c = centre(); g = { kind: 'pinch', d0: m.d, s0: sc, qx: (m.x - c.x - tx) / sc, qy: (m.y - c.y - ty) / sc }; }
+    else if (e.touches.length === 1 && sc > 1.02) { g = { kind: 'pan', x: e.touches[0].clientX, y: e.touches[0].clientY, tx, ty }; }
+    else if (e.touches.length === 1) {
+      const now = Date.now(), t = e.touches[0];
+      if (now - lastTap < 300) { const c = centre(); if (sc > 1.02) { sc = 1; tx = ty = 0; } else { sc = 2.5; tx = (c.x - t.clientX) * 1.5; ty = (c.y - t.clientY) * 1.5; limit(); } apply(true); lastTap = 0; } else lastTap = now;
+      g = null;
+    }
+  }, { passive: true });
+  wrap.addEventListener('touchmove', (e) => {
+    if (!g) return;
+    if (g.kind === 'pinch' && e.touches.length === 2) { e.preventDefault(); const m = mid(e.touches), c = centre(); sc = Math.max(1, Math.min(5, g.s0 * (m.d / (g.d0 || 1)))); tx = m.x - c.x - g.qx * sc; ty = m.y - c.y - g.qy * sc; limit(); apply(); }
+    else if (g.kind === 'pan' && e.touches.length === 1) { e.preventDefault(); tx = g.tx + (e.touches[0].clientX - g.x); ty = g.ty + (e.touches[0].clientY - g.y); limit(); apply(); }
+  }, { passive: false });
+  wrap.addEventListener('touchend', (e) => { if (e.touches.length === 0) { if (sc < 1.05) { sc = 1; tx = ty = 0; apply(true); } g = null; } else if (e.touches.length === 1 && sc > 1.02) g = { kind: 'pan', x: e.touches[0].clientX, y: e.touches[0].clientY, tx, ty }; }, { passive: true });
+  wrap.addEventListener('lk:unzoom', () => { sc = 1; tx = ty = 0; apply(true); });
+  wrap.classList.add('can-pinch');
 }
 const photoTab = ({ link, meta }) => ({ el: h('div', { class: 'pv-tabbody' }, imageTab(photoSource(link, meta), link.title || 'Page image', null, link.fl)) });   // v2.6.9: a picture file shows itself
 /** v2.6.11: load a picture off-screen and report its size (or that it failed), so the tab can tell the mShots placeholder from a real screenshot. */

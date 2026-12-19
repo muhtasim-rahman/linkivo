@@ -83,7 +83,6 @@ export const CATALOG = [
   { id: 'slOn', section: 'library', type: 'switch', key: 'saved.on', label: 'Save for later', desc: 'Keep links for later. Off hides it everywhere; your saved links are kept.', default: true, keywords: ['save', 'later', 'saved', 'read later', 'bookmark'], since: '2.6.12' },
   { id: 'slAuto', section: 'library', type: 'switch', needs: { key: 'saved.on', default: true }, key: 'saved.autoRemove', label: 'Remove saved links after viewing', desc: 'A saved link leaves Saved for later once opened or shown. Needs Save for later on.', default: false, keywords: ['save', 'later', 'remove', 'viewed', 'auto'], since: '2.6.12' },
   { id: 'slProfile', section: 'library', type: 'switch', needs: { key: 'saved.on', default: true }, key: 'saved.profile', label: 'Saved for later on Profile', desc: 'Show the Saved for later slider on Profile. Needs Save for later on.', default: true, keywords: ['save', 'later', 'profile', 'slider'], since: '2.6.12' },
-  { id: 'pvRelThumbs', section: 'preview', type: 'switch', key: 'preview.relThumbs', label: 'Thumbnails in suggested links', desc: 'Suggested links show their picture; off shows the small site icon.', default: true, keywords: ['preview', 'related', 'thumbnails', 'suggested'], since: '2.6.8' },
   { id: 'pvRelated', section: 'preview', type: 'switch', key: 'preview.related', label: 'Show related links', desc: 'Wide screens only. Suggestions beside the preview, 20 at a time, with thumbnails when they are on.', default: true, keywords: ['preview', 'related', 'side', 'list'], since: '2.3.1' },
   // ! Removed in v2.6.8 (owner): the pvMicrolink switch (Microlink / thum.io only run on a button press now)
   // ! Removed in v2.6.8 (owner): the pvThum switch (Microlink / thum.io only run on a button press now)
@@ -97,7 +96,7 @@ export const CATALOG = [
   // ! Removed in v2.6.8 (owner): the rndMicrolink switch (Microlink / thum.io only run on a button press now)
   // ! Removed in v2.6.8 (owner): the rndThum switch (Microlink / thum.io only run on a button press now)
   { id: 'histKeep', section: 'history', type: 'custom', custom: 'historyKeep', key: 'history.keep', label: 'Keep history for', default: '7d', keywords: ['history', 'time', 'delete', 'clear', 'days'], since: '2.4.1' },
-  { id: 'uiThumbs', section: 'library', type: 'switch', key: 'ui.thumbs', label: 'Show thumbnails in lists', desc: 'Folders, Favourites, History, Search and Profile show the page picture, else a screenshot of the page, else the site icon. Screenshots are loaded only for rows you scroll to. Off: the site icon only.', default: true, keywords: ['thumbnail', 'picture', 'image', 'favicon', 'screenshot', 'list', 'cards'], since: '2.4.4' },
+  { id: 'uiThumbs', section: 'library', type: 'switch', key: 'ui.thumbs', label: 'Show thumbnails for URLs', desc: 'Folders, Favourites, History, Search, Suggested links and Profile show the page picture, else a screenshot of the page, else the site icon. Screenshots are loaded only for rows you scroll to. Off: the site icon only.', default: true, keywords: ['thumbnail', 'picture', 'image', 'favicon', 'screenshot', 'list', 'cards'], since: '2.4.4' },
   { id: 'profileThumbs', section: 'history', type: 'switch', key: 'profile.thumbs', label: 'Show thumbnails in Profile', desc: 'The Profile sliders (Top favourites, Recently opened) show a thumbnail or screenshot instead of the site icon. Needs "Show thumbnails in lists" (Library and links) to be on as well.', default: true, keywords: ['profile', 'thumbnail', 'history', 'picture', 'slider'], since: '2.4.3' },
   { id: 'histWhere', section: 'history', type: 'seg', key: 'history.where', label: 'Where history is kept', desc: 'This device keeps it private to this browser. Account shows the same list on every device you sign in on (guests always use this device). Each place has its own list.', default: 'local', options: opt(['local', 'This device'], ['account', 'My account']), keywords: ['history', 'sync', 'local', 'cloud'], since: '2.4.1' },
   // v2.4.2 (owner): the "Open History" row is gone from this section (History has its own page and entries in the Menu and Profile).
@@ -111,7 +110,7 @@ export const CATALOG = [
   { id: 'impClean', section: 'data', type: 'switch', key: 'import.clean', label: 'Remove tracking parameters', desc: 'Drops utm_*, fbclid, gclid and similar from imported addresses.', default: false, keywords: ['import', 'utm', 'tracking', 'privacy'], since: '2.2.0' },
   { id: 'impEnrich', section: 'data', type: 'switch', key: 'import.enrich', label: 'Fetch titles after importing', desc: 'Reads each page title and description through the metadata service while Linkivo is open. If you close Linkivo first, it continues the next time you open it.', default: true, keywords: ['import', 'metadata', 'title'], since: '2.2.0' },
   { id: 'impAutoClear', section: 'data', type: 'switch', key: 'import.autoClear', label: 'Auto delete recent imports', desc: 'Removes entries of the Recent imports list that are older than 3 days. Your imported links are never touched.', default: true, keywords: ['import', 'history', 'recent', 'log', 'clear', 'delete', '3 days'], since: '2.2.3' },
-  { id: 'backupRemind', local: true, section: 'data', type: 'seg', key: 'backup.remind', label: 'Backup reminder', desc: 'A reminder when the app opens if you have not made a Linkivo backup for this long. Once a day at most. Guests too: your links live only on this device.', default: '30', options: opt(['off', 'Off'], ['7', 'Weekly'], ['14', '2 weeks'], ['30', 'Monthly']), keywords: ['backup', 'remind', 'reminder', 'export', 'save', 'copy'], since: '2.5.3' },
+  { id: 'backupRemind', local: true, section: 'data', type: 'seg', key: 'backup.remind', label: 'Backup reminder', desc: 'Off by default. A reminder when the app opens (and a notification, if you allow them) when you have not made a Linkivo backup for this long. Once a day at most. Guests too: your links live only on this device.', default: 'off', options: opt(['off', 'Off'], ['7', 'Weekly'], ['14', '2 weeks'], ['30', 'Monthly'], ['90', '3 months'], ['180', '6 months'], ['365', 'Yearly']), keywords: ['backup', 'remind', 'reminder', 'export', 'save', 'copy'], since: '2.5.3' },
   { id: 'impSpeed', section: 'data', type: 'seg', key: 'import.speed', label: 'Import speed', desc: 'Fast writes more groups of 100 links at once. Gentle is kinder to a weak connection.', default: 'normal', options: opt(['gentle', 'Gentle'], ['normal', 'Normal'], ['fast', 'Fast']), keywords: ['import', 'speed', 'parallel'], since: '2.2.0' },
   { id: 'exportData', section: 'data', type: 'custom', custom: 'exportData', label: 'Export library', keywords: ['export', 'backup', 'download', 'json', 'csv', 'excel'], since: '2.2.0' },
   { id: 'recycleBin', section: 'data', type: 'custom', custom: 'recycleBin', top: true, label: 'Recycle Bin', keywords: ['deleted', 'restore', 'trash', 'bin'], since: '2.2.0' },
@@ -136,7 +135,6 @@ export const CATALOG = [
 
   // ---- Advanced
   { id: 'worker', section: 'advanced', type: 'custom', custom: 'worker', label: 'Metadata service', keywords: ['worker', 'cloudflare', 'status'], since: '2.1.0' },
-  { id: 'tester', section: 'advanced', type: 'custom', custom: 'tester', label: 'Metadata tester', keywords: ['metadata', 'title', 'favicon', 'test urls'], since: '2.1.0' },
   { id: 'debugLog', section: 'advanced', type: 'custom', custom: 'debug', label: 'Debug log', keywords: ['logs', 'errors'], since: '2.1.0' },
   // ---- Danger zone (v2.2.3, owner request): the important actions live here because the Advanced section will be removed later. v2.3.0 order (owner): log out, clear app cache, reset all settings, clear local storage data, delete account
   { id: 'logout', section: 'danger', type: 'custom', custom: 'logout', label: 'Log out', keywords: ['sign out', 'leave', 'guest'], since: '2.2.3' },
@@ -153,7 +151,7 @@ export const LAYOUT = {
   library: ['libView', 'folderView', 'libSort', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'goTarget', 'confirmDelete', 'slOn', 'slAuto', 'slProfile'],   // v2.6.13 (owner): the Save for later settings were hidden the same way
   search: ['searchRecent', 'searchPages'],
   random: ['rndRemember'],   // v2.6.4 (owner): pick mode, avoid recent and skip dead live in the Random page itself, so they are not repeated here
-  preview: ['pvTab', 'pvFab', 'pvRelated', 'pvRelThumbs'],
+  preview: ['pvTab', 'pvFab', 'pvRelated'],
   history: ['histWhere', 'histKeep'],   // v2.6.4 (owner): Show thumbnails in Profile left the page
   account: ['accountInfo', 'syncPick', 'sync'],
   security: ['appLock', 'gateMode', 'shareMeta', 'shareVault'],
@@ -161,7 +159,7 @@ export const LAYOUT = {
   admin: ['pvAdmin'],
   danger: ['logout', 'clearCache', 'reset', 'clearLocal', 'deleteAccount'],
   app: ['appDetails'],
-  advanced: ['worker', 'tester', 'debugLog']
+  advanced: ['worker', 'debugLog']
 };
 (function applyLayout() {
   const pos = new Map(); let n = 0;

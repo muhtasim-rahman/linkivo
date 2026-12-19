@@ -4,7 +4,7 @@
  *          "Save / update password" popup for the person's Google or account login, and a "yes" replaced the real account password. Two fixes together:
  *          1) a hidden USERNAME field with a name of its own sits in front of such a field, so the manager ties anything it saves to "Linkivo secret", never to the account email;
  *          2) the field itself says "do not save, do not autofill" (autocomplete new-password / off plus the ignore hints of the common managers).
- * API: secretUser(label?) -> Element (hidden)      markSecret(input, { kind: 'new' | 'once' }) -> input      secretGroup(...nodes) -> Element (hidden username + the nodes)
+ * API: secretName(fileName) -> string   SECRET_PREFIX   secretUser(label?) -> Element (hidden)      markSecret(input, { kind: 'new' | 'once' }) -> input      secretGroup(...nodes) -> Element (hidden username + the nodes)
  */
 import { h } from '../core/dom.js';
 
@@ -21,5 +21,9 @@ export function markSecret(input, { kind = 'once' } = {}) {
   input.setAttribute('autocapitalize', 'off'); input.setAttribute('spellcheck', 'false');
   return input;
 }
+
+/** v2.7.2 (owner: several exports overwrote one saved entry): the user name of a saved backup passphrase names the file. The login page ignores entries that start with this. */
+export const SECRET_PREFIX = 'backup: ';
+export const secretName = (fileName) => `${SECRET_PREFIX}${String(fileName || '').trim().slice(0, 60)}`;
 
 export const secretGroup = (...nodes) => h('div', { class: 'secret-group' }, secretUser(), ...nodes);

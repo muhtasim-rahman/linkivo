@@ -3,7 +3,8 @@
  * Purpose: turns a scope ("whole library", selected folders, selected links, Favourites) into export items from the engine's in-memory
  *          index (so it works offline and for guests), then builds the chosen format. The Recycle Bin is never exported; vault data is
  *          not part of v2.2.0 (the vault arrives in v2.5.0).
- * Scope: { type: 'all' | 'folders' | 'links' | 'favourites' | 'saved', fids?: string[], lids?: string[] }
+ * Scope: { type: 'all' | 'folders' | 'links' | 'favourites' | 'saved', fids?: string[], lids?: string[], locked?: string[] }
+ * v2.7.2 (owner): locked folders stay out unless the person picked them in the export popup (`scope.locked`, only possible while the vault is open). They are marked `wasLocked` in a backup.
  * v2.6.9 (owner: an EXACT preview with "..." limits): previewText() takes the links the way the export will (filtered, sorted), makes the real text of the first few, cuts it at a line and
  *          character limit and ends it with "..." when something is cut; the note says how much of the file the preview is. previewFrameSize() gives the sheet size of the page formats.
  * API: previewHtml({ engine, scope, formatId, options }) -> Promise<string|null>  (v2.2.1: the designed page formats show a live miniature)
@@ -21,17 +22,18 @@ export const NATIVE_ID = 'linkivo';
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 export function collect(engine, scope = { type: 'all' }) {
-  const folders = engine.listFolders().filter((f) => !f.lk);   // v2.5.3: locked folders are never written into a file (a file would be an unlocked copy)
+  const lockedPick = new Set(scope.locked || []);
+  const folders = engine.listFolders().filter((f) => !f.lk || lockedPick.has(f.id)).map((f) => (f.lk ? { ...f, wasLocked: true } : f));   // v2.5.3: a locked folder is never written by accident; v2.7.2: only when picked on purpose
   const order = new Map(folders.map((f, i) => [f.id, i]));
-  let links = engine.listLinks().filter((l) => !l.lk);
+  let links = engine.listLinks().filter((l) => !l.lk || lockedPick.has(l.fid));
   let label = 'library';
-  if (scope.type === 'folders') { const set = new Set(scope.fids || []); links = links.filter((l) => set.has(l.fid)); label = set.size === 1 ? slug(engine.getFolder([...set][0])?.name) || 'folder' : 'folders'; }
+  if (scope.type === 'folders') { const set = new Set([...(scope.fids || []), ...lockedPick]); links = links.filter((l) => set.has(l.fid)); label = set.size === 1 ? slug(engine.getFolder([...set][0])?.name) || 'folder' : 'folders'; }
   else if (scope.type === 'links') { const set = new Set(scope.lids || []); links = links.filter((l) => set.has(l.id)); label = 'selected'; }
   else if (scope.type === 'favourites') { links = links.filter((l) => l.fv); label = 'favourites'; }
   else if (scope.type === 'saved') { links = links.filter((l) => l.rl); label = 'saved for later'; }   // v2.6.12
   links = [...links].sort((a, b) => (order.get(a.fid) ?? 1e9) - (order.get(b.fid) ?? 1e9) || a.ts - b.ts);
   const used = new Set(links.map((l) => l.fid));
-  const outFolders = scope.type === 'all' ? folders : folders.filter((f) => used.has(f.id) || (scope.type === 'folders' && (scope.fids || []).includes(f.id)));
+  const outFolders = scope.type === 'all' ? folders : folders.filter((f) => used.has(f.id) || (scope.type === 'folders' && ((scope.fids || []).includes(f.id) || lockedPick.has(f.id))));
   const name = (fid) => engine.getFolder(fid)?.name || '';
   const items = links.map((l) => ({ id: l.id, title: l.title || '', url: l.url, host: l.host || '', desc: l.desc || '', kw: l.kw || '', tags: l.tags || '', folder: name(l.fid), fid: l.fid, added: l.ts, points: l.pt ?? 100, fv: !!l.fv, rl: !!l.rl, bl: !!l.bl, pn: !!l.pn }));
   return { folders: outFolders, links, items, label };

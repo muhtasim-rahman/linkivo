@@ -1,7 +1,7 @@
 /**
  * Linkivo — js/ui/toast.js  (v2.1.0, reworked v2.3.2)
  * Purpose: minimal toasts (DESIGN section 4): one line, never more than two on screen, optional action (Undo).
- * API: toast(message, { type: 'info'|'error', action: { label, onClick }, duration, points, many, lead }) -> dismiss()
+ * API: toast(message, { type: 'info'|'error', action: { label, onClick }, duration, points, many, lead, sticky }) -> dismiss()
  *      v2.6.9: `lead` is an element shown at the start of the toast (the unlock padlock plays inside it, ui/unlock-burst.js); it is only used by a toast that is created, never by a counted repeat.
  *      v2.3.1: `points` (a number) adds a small diamond icon and the new points value after the text.
  *      v2.3.2 (owner): the SAME message shown again while its toast is still on screen does not add a second toast: the first one gets a count in brackets
@@ -20,7 +20,7 @@ export const TOAST_DEFAULT_MS = 2000;   // v2.5.1 (owner): default 2 s (was 2.5 
 const SWIPE_X = 70, SWIPE_Y = 36;
 export const toastMs = () => { const v = Number(prefs.get('toast.duration', TOAST_DEFAULT_MS)); return v >= 500 && v <= 30000 ? v : TOAST_DEFAULT_MS; };
 
-export function toast(message, { type = 'info', action = null, duration = null, points = null, many = false, lead = null } = {}) {
+export function toast(message, { type = 'info', action = null, duration = null, points = null, many = false, lead = null, sticky = false } = {}) {
   const host = document.getElementById('toast-host');
   if (!host) return () => {};
   // v2.6.5 (owner: a toast set to 1 s stayed much longer). Two causes: about 20 callers passed their own long duration, and every Undo toast stayed 5 s at least.
@@ -52,13 +52,14 @@ export function toast(message, { type = 'info', action = null, duration = null, 
   // v2.6.8 (owner): while the pointer is on a toast (or a button inside it has the keyboard focus) its timer AND its ring stand still; when it leaves, the time that was left runs on.
   let paused = 0, t0 = 0, left = 0;
   const arm = (ms) => {
+    if (sticky) { ringC.style.animation = 'none'; return; }   // v2.7.2: a question that waits for an answer (no timer)
     clearTimeout(timer); left = ms; t0 = Date.now();
     el.style.setProperty('--life', `${ms}ms`); ringC.style.animation = 'none'; void ringC.getBoundingClientRect(); ringC.style.animation = '';   // restart the ring with the new time
     if (paused) { ringC.style.animationPlayState = 'paused'; return; }
     timer = setTimeout(dismiss, ms);
   };
-  const hold = () => { if (paused++ > 0) return; clearTimeout(timer); left = Math.max(400, left - (Date.now() - t0)); ringC.style.animationPlayState = 'paused'; };
-  const letGo = () => { if (paused === 0 || --paused > 0) return; t0 = Date.now(); ringC.style.animationPlayState = 'running'; clearTimeout(timer); timer = setTimeout(dismiss, left); };
+  const hold = () => { if (sticky || paused++ > 0) return; clearTimeout(timer); left = Math.max(400, left - (Date.now() - t0)); ringC.style.animationPlayState = 'paused'; };
+  const letGo = () => { if (sticky || paused === 0 || --paused > 0) return; t0 = Date.now(); ringC.style.animationPlayState = 'running'; clearTimeout(timer); timer = setTimeout(dismiss, left); };
   el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { el._hov = true; hold(); } });
   el.addEventListener('pointerleave', () => { if (el._hov) { el._hov = false; letGo(); } });
   el.addEventListener('focusin', () => { if (!el._foc) { el._foc = true; hold(); } });

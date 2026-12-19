@@ -208,9 +208,9 @@ html[data-kb='open'] .task-chip.is-moved { opacity: 1; pointer-events: auto; tra
 /* v2.6.7: the hidden username in front of a passphrase / PIN field (ui/secret-field.js); only the browser's password manager looks at it */
 .secret-user { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
 
-/* v2.6.8: a button that is working (Stop on a job, Fetch details): a spinning icon, no clicks */
+/* v2.6.8: a button that is working: no clicks. v2.7.2 (owner: the Google mark was turning beside the spinner): only the ring of buttons.css turns; icons are hidden, not spun */
 .btn.is-loading { pointer-events: none; opacity: 0.75; }
-.btn.is-loading svg { animation: lk-spin 900ms linear infinite; }
+.btn.is-loading svg { visibility: hidden; }
 .jobs-note { margin: 0; font-size: var(--fs-sm); color: var(--sub); }
 
 /* v2.7.0 (owner: highlighted rows had square sides inside a rounded list): the first and last row of a rounded group take the group's corners, so hover, active and keyboard focus follow the shape. */

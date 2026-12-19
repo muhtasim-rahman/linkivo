@@ -21,8 +21,6 @@
 .splash-tag { font: 400 clamp(0.8rem, 3.2vw, 0.95rem) var(--font-brand); color: var(--sub); min-height: 1.4em; }
 .splash-dots { min-height: 14px; opacity: 0; transition: opacity 200ms; }
 .splash-dots.show { opacity: 1; }
-.splash-fail { max-width: 32ch; text-align: center; color: var(--sub); display: grid; gap: 12px; justify-items: center; }
-.splash-fail .btn { text-decoration: none; }
 
 /* base state: drawn parts hidden until the timeline (or the finished state) shows them */
 .sp-ring { stroke-dasharray: 1; stroke-dashoffset: 1; fill-opacity: 0; }
@@ -70,10 +68,9 @@
 html[data-splash='none'] .sp-app { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-t); background: var(--bg); }
 html[data-splash='none'] .sp-orb, html[data-splash='none'] .sp-expand { display: none; }
 html[data-splash='none'] .splash-stage { position: relative; z-index: 1; }
-html[data-splash='none'] .splash-stage > :not(.splash-fail) { display: none; }
+html[data-splash='none'] .splash-stage { display: none; }
 html[data-splash='none'] .splash-ver { display: none; }
 .splash[data-mode='none'].out { animation: none; opacity: 0; transition: opacity 180ms var(--ease); }
-.splash-fail:not([hidden]) { padding: 16px; border-radius: var(--r-group); background: var(--bg); }
 .sp-app i, .spa-top { display: block; border-radius: var(--r-control); background: color-mix(in srgb, var(--text) 7%, transparent); animation: spa-pulse 1.3s ease-in-out infinite alternate; }
 .spa-side { display: none; }
 .spa-main { flex: 1; min-height: 0; overflow: hidden; width: 100%; max-width: var(--w-normal); margin: 0 auto; padding: 16px; display: grid; gap: 14px; align-content: start; }

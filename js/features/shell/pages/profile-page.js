@@ -8,6 +8,7 @@
  *          Wide screens: profile card and highlights stay on the left, everything else scrolls on the right. Phones: one calm column.
  * Page module: mount(container, ctx) -> unmount        refresh() (pull to refresh)        Route flag: refresh
  */
+import { adminEntry } from '../../../ui/admin-entry.js';   // v2.7.2
 import { softIn } from '../../../ui/motion.js';
 import { savedOnProfile } from '../../library/saved-prefs.js';
 import { flagsOf } from '../../../core/sensitive-lists.js';   // v2.6.2
@@ -202,7 +203,7 @@ export async function mount(container, ctx) {
   const switchSlot = h('span', { class: 'pf2-switch' });   // v2.4.4 (owner): the account switch icon is in the Profile header too
   if (!guest) import('../switch-account.js').then((m) => switchSlot.appendChild(m.switchButton(ctx.router))).catch(() => {});
   const page = h('div', { class: 'page pf2 page-enter' }, h('header', { class: 'pf2-bar' }, h('span', { class: 'pf2-bar-t', text: 'Profile' }), h('span', { class: 'pf2-bar-act' }, switchSlot, settingsShortcut('account', 'Account settings'))),
-    h('div', { class: 'pf2-grid' }, h('div', { class: 'pf2-left' }, hero, highlights),
+    h('div', { class: 'pf2-grid' }, h('div', { class: 'pf2-left' }, hero, adminEntry(), highlights),
       h('div', { class: 'pf2-main' }, favBox, savedBox, recentBox, h('section', { class: 'pf2-sec', 'aria-labelledby': 'pf2-explore-h' }, h('h2', { class: 'pf2-h', id: 'pf2-explore-h', text: 'Explore' }), h('div', { class: 'pf2-tiles' }, tiles)), dataBox, shareCard, logout)));
   container.appendChild(page);
   paintHero(); paintHighlights(); paintData(); paintSliders();

@@ -193,7 +193,12 @@ export async function extendSession() {
 export async function enableLock(pin) {
   const s = store.get();
   if (s.scope === 'guest') { const salt = newSalt(); box = await deriveBox(pin, salt); prefs.set(GUEST, { salt, verifier: box.verifier, away: s.away, att: 0, until: 0 }); rememberPinLen(pin); store.set({ enabled: true, hasPin: true, open: true }); setBox(box); return; }
-  if (!s.hasPin) await securePost('/pin/set', { pin, enable: true }); else { await securePost('/pin/verify', { pin, scope: 'app' }); await securePost('/lock/config', { app: true }); }
+  if (!s.hasPin) await securePost('/pin/set', { pin, enable: true });
+  else {
+    // v2.7.2: the account says it has a PIN but the server holds none (the PIN that was lost by the migration bug): the PIN typed now becomes the PIN
+    try { await securePost('/pin/verify', { pin, scope: 'app' }); await securePost('/lock/config', { app: true }); }
+    catch (e) { if (!e || (e.code !== 'no_pin' && e.message !== 'no_pin')) throw e; await securePost('/pin/set', { pin, enable: true }); }
+  }
   const nb = await deriveBox(pin, accountSalt(s.uid)); prefs.set(verKey(s.uid), nb.verifier); rememberPinLen(pin); store.set({ enabled: true, hasPin: true, open: true, offline: false }); setBox(nb);
 }
 export async function disableLock(pin) {

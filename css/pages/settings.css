@@ -242,3 +242,6 @@
 .rz-grip { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-group) var(--r-group); background: var(--surface-2); color: var(--sub); cursor: ns-resize; touch-action: none; transition: background-color var(--t-micro) var(--ease), color var(--t-micro) var(--ease); }
 .rz-grip:focus-visible, .rz.is-dragging .rz-grip { background: var(--accent-soft); color: var(--accent-text); outline-offset: -2px; }
 .rz.is-dragging { user-select: none; }
+
+/* v2.7.2: a setting an admin fixed for everyone */
+.row.is-locked .row-end { opacity: 0.5; pointer-events: none; } .set-locknote { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--accent-text); }

@@ -21,7 +21,8 @@ import { closeAllOverlays } from './overlay-registry.js';   // v2.5.2: the lock 
 import { createEmitter } from './events.js';
 import { pageMeta, applyPageMeta } from './page-meta.js';
 import { log } from './logger.js';
-import { canLeavePage } from './leave-guard.js';   // v2.6.7
+import { canLeavePage } from './leave-guard.js';
+import { prefs } from './local-prefs.js';   // v2.6.7
 
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
@@ -175,8 +176,12 @@ export function createRouter({ routes, container, getSession, isWide = () => fal
     } catch (e) {
       log.error('router', 'page failed to load', { path, error: e });
       if (mySeq === seq) {
-        const { renderLoadError } = await import('../ui/empty-state.js');
-        renderLoadError(container, () => go(path, { from, force: true }));
+        const { renderLoadError, isStaleFileError } = await import('../ui/empty-state.js');
+        if (isStaleFileError(e) && navigator.onLine !== false && Date.now() - Number(prefs.get('boot.recovered', 0)) > 600000) {   // v2.7.2: once per 10 minutes at most
+          prefs.set('boot.recovered', Date.now());
+          const { clearCachesAndReload } = await import('./update.js'); await clearCachesAndReload(); return;
+        }
+        renderLoadError(container, () => go(path, { from, force: true }), e);
         bus.emit('mounted', { route, params, path, failed: true });
       }
     }

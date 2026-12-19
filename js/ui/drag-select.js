@@ -10,6 +10,7 @@
  *          (`area`), on the empty page background itself, or on the `.page` column's own blank space (never on a header, a toolbar or a control); (2) Alt + drag UNSELECTS the rows it touches
  *          (`remove: true` in onUpdate); Ctrl / Shift / Cmd still add.
  * API: attachDragSelect({ area, outer?, host(), scroller, hitTest(clientRect) -> id[], canStart?(event), onStart?({ remove }), onUpdate(ids, { additive, remove }), onEnd?({ moved, cancelled }) }) -> detach()
+ *      v2.7.2: rampStep(state, { y, top, bottom, dt }) -> { state, speed } (slow start, faster while held at the edge, eases out)
  *      Pure, tested: normRect(a, b) -> { left, top, right, bottom }      rectsTouch(a, b) -> boolean      edgeSpeed(y, top, bottom, zone = 48, max = 22) -> px per frame (negative = up)
  */
 export const normRect = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
@@ -20,28 +21,47 @@ export function edgeSpeed(y, top, bottom, zone = 48, max = 22) {
   return 0;
 }
 
+/** v2.7.2 (owner): the edge scroll starts slow, speeds up the longer the finger stays near the top / bottom edge, and eases back to a stop when it moves toward the middle (no sudden halt).
+ *  Pure: step(state, { y, top, bottom, dt }) -> { state, speed } (px per frame, negative = up). state = { heat 0..1, dir -1|0|1 }. */
+export const RAMP = { zone: 56, minPx: 1.5, maxPx: 26, upMs: 1500, downMs: 650 };
+export function rampStep(state, { y, top, bottom, dt }) {
+  const s = state || { heat: 0, dir: 0 }, z = RAMP.zone;
+  const dir = y < top + z ? -1 : y > bottom - z ? 1 : 0;
+  let { heat, dir: held } = s;
+  if (dir) { if (dir !== held) heat = Math.min(heat, 0.25); held = dir; heat = Math.min(1, heat + dt / RAMP.upMs); }
+  else heat = Math.max(0, heat - dt / RAMP.downMs);
+  const depth = dir ? Math.min(1, (dir < 0 ? top + z - y : y - (bottom - z)) / z) : 1;
+  const eased = heat * heat * (3 - 2 * heat);   // smooth in and out
+  const speed = heat <= 0 ? 0 : held * (RAMP.minPx + (RAMP.maxPx - RAMP.minPx) * eased) * (0.65 + 0.35 * depth);
+  return { state: { heat, dir: heat <= 0 ? 0 : held }, speed };
+}
+
 const SKIP = 'button, input, textarea, select, summary, label, .lcheck, .lopen, .lmore, .icon-btn, .btn, .chip, .pager, [role="checkbox"], [role="menuitem"], [data-nodrag]';
 
 export function attachDragSelect({ area, outer = null, host, scroller, hitTest, canStart = () => true, onStart = () => {}, onUpdate, onEnd = () => {} }) {
   const fine = () => typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
   const root = outer || area;   // v2.6.10: the presses are listened for on the wider element
+  let ramp = { heat: 0, dir: 0 }, lastT = 0;
   let down = null, active = false, box = null, raf = 0, last = { x: 0, y: 0 }, anchor = null, additive = false, remove = false, hostEl = null;
 
   const toLocal = (cx, cy) => { const r = hostEl.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; };
   function paint() {
     raf = 0; if (!active) return;
-    const sr = scroller.getBoundingClientRect(), sp = edgeSpeed(last.y, sr.top, sr.bottom);
+    const sr = scroller.getBoundingClientRect(), t = performance.now(), dt = lastT ? Math.min(50, t - lastT) : 16; lastT = t;
+    const stepped = rampStep(ramp, { y: last.y, top: sr.top, bottom: sr.bottom, dt }); ramp = stepped.state;
+    const sp = stepped.speed;   // v2.7.2: was edgeSpeed(last.y, sr.top, sr.bottom), a fixed speed by depth only
     if (sp) scroller.scrollTop += sp;
     const hr = hostEl.getBoundingClientRect(), a = { x: hr.left + anchor.x, y: hr.top + anchor.y };   // the anchor stays on the same row while the page scrolls
     const r = normRect(a, last);
     box.style.cssText = `left:${r.left - hr.left}px;top:${r.top - hr.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`;
     onUpdate(hitTest({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }), { additive, remove });
-    if (sp) raf = requestAnimationFrame(paint);
+    if (sp || ramp.heat > 0) raf = requestAnimationFrame(paint);   // keeps running while the speed fades out
   }
   const queue = () => { if (!raf) raf = requestAnimationFrame(paint); };
 
   function begin(e) {
     hostEl = host(); if (!hostEl) { down = null; return; }
+    ramp = { heat: 0, dir: 0 }; lastT = 0;
     active = true; anchor = toLocal(down.x, down.y); additive = !!(down.ctrl || down.shift || down.meta); remove = !!down.alt;   // v2.6.10: Alt = unselect
     box = document.createElement('div'); box.className = 'dsel'; box.setAttribute('aria-hidden', 'true'); hostEl.appendChild(box);
     document.documentElement.classList.add('is-dragsel');

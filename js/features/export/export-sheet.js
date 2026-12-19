@@ -12,7 +12,7 @@
 import { backupSettings } from './backup-settings.js';   // v2.6.12
 import { getHistory } from '../../core/app-data.js';
 import { h } from '../../core/dom.js';
-import { secretUser, markSecret } from '../../ui/secret-field.js';   // v2.6.7
+import { secretUser, markSecret, secretName } from '../../ui/secret-field.js';   // v2.6.7
 import { setDetails } from '../../ui/motion.js';   // v2.6.10: animated accordion
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
@@ -28,6 +28,8 @@ import { passphraseProblem } from './backup-crypto.js';
 import { markBackupDone } from './backup-reminder.js';
 import { NATIVE_ID, collect, runExport, previewExport, previewHtml, previewText, previewFrameSize } from './export-engine.js';   // v2.6.9: previewText (exact, with ...), previewFrameSize (the sheet)
 import { pref, setPref, LIB } from '../library/lib-prefs.js';
+import { getVault, vaultOn } from '../../core/vault.js';   // v2.7.2
+import { ensureVaultOpen } from '../vault/vault-unlock.js';
 
 export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -71,6 +73,10 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
   let { links, folders } = collect(engine, scope);
   const allFolders = scope.type === 'all' ? engine.listFolders().filter((f) => !f.lk) : [];   // v2.5.3: locked folders are never exported   // v2.2.3: the folder chips exist only when the whole library is the scope
   const picked = new Set(allFolders.map((f) => f.id));
+  // v2.7.2 (owner): locked folders are not searched by default. The list row asks for the vault code; with an open vault they are listed at once. None is ticked until tapped.
+  const canLocked = scope.type === 'all' && vaultOn(), lockedPicked = new Set();
+  let showLocked = canLocked && getVault().open;
+  const lockedList = () => (showLocked && getVault().open ? engine.listFolders().filter((f) => f.lk) : []);
   if (!links.length && scope.type !== 'folders' && scope.type !== 'all') { toast('There are no links to export.'); return; }
   const all = [NATIVE, ...FORMATS];
   let fmtId = NATIVE_ID;   // v2.6.8 (owner): the popup ALWAYS opens on the Linkivo backup (it used to reopen on the last format; the choice is still remembered for the options but not for the start)
@@ -90,17 +96,29 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
   const secret = { on: false };
   const pass1 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Passphrase', placeholder: 'Passphrase (8 or more characters)' }), pass2 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Repeat passphrase', placeholder: 'Repeat passphrase' });
   const secretErr = h('p', { class: 'help is-error', role: 'alert', 'aria-live': 'polite' });
-  const secretFields = h('div', { class: 'ex-secret-fields', hidden: true }, secretUser(), markSecret(pass1, { kind: 'new' }), markSecret(pass2, { kind: 'new' }),   // v2.6.7 (owner): a hidden username keeps the browser from offering to update the ACCOUNT password
+  const user = secretUser();
+  const secretFields = h('div', { class: 'ex-secret-fields', hidden: true }, user, markSecret(pass1, { kind: 'new' }), markSecret(pass2, { kind: 'new' }),   // v2.6.7 (owner): a hidden username keeps the browser from offering to update the ACCOUNT password
     secretErr, h('p', { class: 'help is-warn', role: 'note', text: 'The file is encrypted on this device. Linkivo cannot recover a lost passphrase, so remember it or keep it somewhere safe.' }));
   const secretBox = h('div', { class: 'ex-secret', hidden: true }, h('label', { class: 'ex-toggle' }, h('input', { type: 'checkbox', on: { change: (e) => { secret.on = e.target.checked; secretFields.hidden = !secret.on; secretErr.textContent = ''; if (secret.on) pass1.focus(); } } }), h('span', { text: 'Protect with a passphrase' })), secretFields);
   const wipeSecret = () => { pass1.value = ''; pass2.value = ''; };
   const folderBox = h('div', { class: 'ex-folders', role: 'group', 'aria-label': 'Folders to export', hidden: allFolders.length < 2 });
+  const lockedBox = h('div', { class: 'ex-locked', hidden: !canLocked });
+  function paintLocked() {
+    if (!canLocked) return;
+    const list = lockedList(), open = showLocked && getVault().open;
+    if (!open) { lockedBox.replaceChildren(h('button', { type: 'button', class: 'row ex-lockrow', on: { click: async () => { const gate = await ensureVaultOpen({ title: 'Enter your code to show locked folders' }); if (gate.ok) { showLocked = true; recollect(); } } } }, h('span', { class: 'row-ic' }, icon('lock', { size: 18 })), h('span', { class: 'row-main' }, h('span', { class: 'row-label', text: 'Search locked folders' })), h('span', { class: 'row-end' }, icon('chevron-right', { size: 16 })))); return; }
+    if (!list.length) { lockedBox.replaceChildren(h('p', { class: 'help', text: 'There are no locked folders.' })); return; }
+    lockedBox.replaceChildren(h('span', { class: 'ex-label', text: 'Locked folders' }),
+      h('div', { class: 'ex-folders' }, list.map((f) => { const on = lockedPicked.has(f.id); return h('button', { type: 'button', class: ['chip', on && 'is-on'], 'aria-pressed': String(on), on: { click: () => { if (on) lockedPicked.delete(f.id); else lockedPicked.add(f.id); recollect(); } } }, icon('lock', { size: 14 }), f.name, h('span', { class: 'chip-n', text: String(f.lc || 0) })); })),
+      lockedPicked.size > 0 && h('p', { class: 'help is-warn', role: 'note', text: 'Locked folders are readable inside the file, so protect it with a passphrase. After an import they are normal folders: lock them again by hand.' }));
+  }
   const paintScope = () => scopeRow.replaceChildren(h('span', { class: 'ex-chip' }, icon('folder', { size: 16 }), plural(folders.length, 'folder')), h('span', { class: 'ex-chip' }, icon('link', { size: 16 }), plural(links.length, 'link')));
   /** Pure-ish: every folder selected = the whole library; fewer = just those folders. */
   function recollect() {
-    scope = picked.size === allFolders.length ? { type: 'all' } : { type: 'folders', fids: [...picked] };
+    const locked = lockedList().filter((f) => lockedPicked.has(f.id)).map((f) => f.id);
+    scope = { ...(picked.size === allFolders.length ? { type: 'all' } : { type: 'folders', fids: [...picked] }), ...(locked.length ? { locked } : {}) };
     ({ links, folders } = collect(engine, scope));
-    paintScope(); paintFolders();
+    paintScope(); paintFolders(); paintLocked();
     go.textContent = goLabel(); go.disabled = !links.length && fmtId !== NATIVE_ID; preview();
   }
   function paintFolders() {
@@ -165,6 +183,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
       if (bad) { secretErr.textContent = bad; return; }
     }
     go.disabled = true; go.textContent = 'Preparing...';
+    if (fmtId === NATIVE_ID && secret.on) user.value = secretName(fileName.trim() || `linkivo-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`);   // v2.7.2: one entry per file in the password manager
     if (cur().copy) {   // v2.6.1: the Copy card: same text as the Text format, to the clipboard, nothing is downloaded
       try {
         // the clipboard write must START inside this tap (Safari), so the text is passed as a promise, not awaited first
@@ -190,8 +209,8 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
     previewBox.replaceChildren(h('p', { class: 'help', text: 'The browser blocked the clipboard. Select the text below and copy it.' }), ta);
     ta.focus(); ta.select();
   }
-  const body = h('div', { class: 'form ex' }, scopeRow, folderBox, nativeTile, grid, previewBox, secretBox, optsBox, h('div', { class: 'imp-foot' }, h('button', { type: 'button', class: 'btn', on: { click: () => sheet.close() } }, 'Cancel'), go));
+  const body = h('div', { class: 'form ex' }, scopeRow, folderBox, lockedBox, nativeTile, grid, previewBox, secretBox, optsBox, h('div', { class: 'imp-foot' }, h('button', { type: 'button', class: 'btn', on: { click: () => sheet.close() } }, 'Cancel'), go));
   const sheet = openSheet({ title, wide: true, body, actions: [], onClose: wipeSecret });
-  paintScope(); if (allFolders.length > 1) paintFolders();
+  paintScope(); if (allFolders.length > 1) paintFolders(); paintLocked();
   paint();
 }

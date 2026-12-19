@@ -166,6 +166,8 @@ export class CloudEngine extends Engine {
   }
 
   async _sendOutboxItem(item) {
+    // v2.7.2: an entry with nothing to send (damaged) is dropped: it used to be posted as an empty call, answered 404 every 30 s and held back every later write
+    if (!item || !item.updates || typeof item.updates !== 'object' || !Object.keys(item.updates).length) { await this.db.deleteMany('outbox', [item.id]); this.pending = Math.max(0, this.pending - 1); return true; }
     try {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
       await this._withRetry(() => this.adapter.update(item.updates));
@@ -290,7 +292,7 @@ export class CloudEngine extends Engine {
       const keys = new Set(await this.adapter.shallowKeys(`${tree}/${this.uid}`));
       const map = tree === 'folders' ? this.folders : this.links;
       // v2.7.0: a record that still waits in the outbox is not "gone": it has not reached the account yet
-      for (const item of await this.db.getAll('outbox')) for (const [path, v] of Object.entries(item.updates)) { const [t, , id] = path.split('/'); if (t === tree && v !== null) keys.add(id); }
+      for (const item of await this.db.getAll('outbox')) for (const [path, v] of Object.entries(item.updates || {})) { const [t, , id] = path.split('/'); if (t === tree && v !== null) keys.add(id); }
       for (const id of [...map.keys()]) if (!keys.has(id)) this._applyRemoteRemoval(tree, id);
     }
   }

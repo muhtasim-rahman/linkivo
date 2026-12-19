@@ -209,7 +209,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
         if (file.size < 200e6) {
           const head = await file.slice(0, 600).text();
           if (/^\s*\{/.test(head) && (head.includes('linkivo-backup') || head.includes('"Linkivo"'))) {
-            const r = await readBackupAny(await file.text());
+            const r = await readBackupAny(await file.text(), { name: file.name });
             if (r.cancelled) { entry.status = 'empty'; entry.warnings.push(`${file.name}: not opened.`); paintFiles(); continue; }
             if (r.ok) { st.backup = { name: file.name, backup: r.backup }; entry.status = 'backup'; backup.show(file.name, r.backup); paintFiles(); paintOpts(); rebuild(); continue; }
             entry.warnings.push(`${file.name}: ${r.error}`);

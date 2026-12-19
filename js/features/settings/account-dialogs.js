@@ -26,7 +26,7 @@ export function passwordProblem(next, again, old) {
 }
 
 function field(label, { type = 'password', autocomplete = 'off', value = '' } = {}) {
-  const input = h('input', { class: 'input', type, autocomplete, value, spellcheck: 'false', 'aria-label': label });
+  const input = h('input', { class: 'input', type, autocomplete, value, spellcheck: 'false', placeholder: label, 'aria-label': label });
   const eye = type === 'password' ? h('button', { type: 'button', class: 'btn-icon is-sm', 'aria-label': `Show ${label.toLowerCase()}`, on: { click: () => { const on = input.type === 'password'; input.type = on ? 'text' : 'password'; eye.replaceChildren(icon(on ? 'eye-off' : 'eye', { size: 18 })); } } }, icon('eye', { size: 18 })) : null;
   return { input, el: h('label', { class: 'acc-field' }, h('span', { class: 'acc-label', text: label }), h('span', { class: 'input-wrap' }, input, eye)) };
 }

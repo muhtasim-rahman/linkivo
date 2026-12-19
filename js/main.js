@@ -43,6 +43,5 @@ startFloatScroll();
 startAutoMotion();
 import('./boot.js').then((m) => m.boot()).catch((e) => {
   log.error('boot', 'the app could not start', e);
-  const fail = document.getElementById('splash-fail');
-  if (fail) fail.hidden = false;
+  window.dispatchEvent(new CustomEvent('linkivo:start-failed'));   // v2.7.2: js/slow-start.js shows the one popup
 });

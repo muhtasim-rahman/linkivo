@@ -18,6 +18,7 @@ import { cleanTracking } from '../../core/url-tools.js';
 import { logActivity } from '../../core/activity.js';
 import { log } from '../../core/logger.js';
 import { isWeak } from '../../core/meta-fallback.js';
+import { mergeTags } from '../../core/tag-merge.js';   // v2.7.2
 
 export const SPEEDS = { gentle: 2, normal: 4, fast: 6 };
 const CHUNK = 100;
@@ -30,7 +31,10 @@ export function metaPatch(link, r) {
   const title = typeof r.title === 'string' ? r.title.trim() : '';
   if (title && !link.tEdit && (!r.partial || !link.title)) patch.title = title.slice(0, 300);
   if (r.desc && !link.desc) patch.desc = String(r.desc).slice(0, 300);
-  if (r.kw && !link.kw) patch.kw = String(Array.isArray(r.kw) ? r.kw.join(', ') : r.kw).slice(0, 200);
+  if (r.kw && !link.kw) {
+    patch.kw = String(Array.isArray(r.kw) ? r.kw.join(', ') : r.kw).slice(0, 200);
+    const tags = mergeTags(link.tags, r.kw); if (tags && tags !== (link.tags || '')) patch.tags = tags;   // v2.7.2 (owner): the page's own keywords fill the Tags field at fetch time; they can be edited or removed there
+  }
   if (typeof r.fl === 'string' && /^[av]{1,2}$/.test(r.fl) && r.fl !== link.fl) patch.fl = r.fl;   // v2.6.1: content flags travel with a partial answer too (a blocked adult site is still marked)
   for (const k of Object.keys(patch)) if (patch[k] === link[k]) delete patch[k];
   return Object.keys(patch).length ? patch : null;

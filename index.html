@@ -157,10 +157,6 @@
       <div class="splash-word wordmark" id="sp-word" aria-hidden="true"><span class="t-char">l</span><span class="t-char idot-wrap">ı<i class="idot"></i></span><span class="t-char">n</span><span class="t-char">k</span><span class="t-char idot-wrap">ı<i class="idot"></i></span><span class="t-char">v</span><span class="t-char">o</span></div>
       <div class="splash-tag" id="sp-tag" aria-hidden="true">Manage your links</div>
       <div class="dots splash-dots" id="splash-dots" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="splash-fail" id="splash-fail" hidden>
-        <p>Linkivo could not start. Check your connection and try again.</p>
-        <a class="btn btn-primary" href="/" data-native>Reload</a>
-      </div>
     </div>
   </div>
 
@@ -171,16 +167,7 @@
       <p style="margin:0"><a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy</a> &middot; <a href="https://github.com/muhtasim-rahman/linkivo">Source code</a></p>
     </div>
   </noscript>
-  <script>
-    // Safety net: if the app script fails to load (a missing file answered with index.html) or boot takes too long,
-    // show a visible way out instead of a blank screen. main.js sets data-boot="ok" when the first page is ready.
-    (function () {
-      var root = document.documentElement;
-      function fail() { if (root.dataset.boot === 'ok') return; var f = document.getElementById('splash-fail'); if (f) f.hidden = false; }
-      window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') fail(); }, true);
-      setTimeout(fail, 15000);
-    })();
-  </script>
+  <script src="/js/slow-start.js"></script>
   <script type="module" src="/js/features/splash/splash-start.js"></script>
   <script type="module" src="/js/main.js"></script>
 </body>

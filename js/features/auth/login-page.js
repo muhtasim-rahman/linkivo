@@ -10,6 +10,7 @@
  */
 import { h } from '../../core/dom.js';
 import { icon, googleMark } from '../../ui/icons.js';
+import { SECRET_PREFIX } from '../../ui/secret-field.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
 import { loadCss } from '../../core/css-loader.js';
@@ -45,9 +46,13 @@ export async function mount(container) {
   const title = h('h1', { class: 'auth-title' });
   const sub = h('p', { class: 'auth-sub' });
   const alertBox = h('div', { class: 'alert is-error', role: 'alert', hidden: true });
-  const email = h('input', { class: 'input', id: 'auth-email', type: 'email', name: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', placeholder: 'you@example.com', required: true });
+  const email = h('input', { class: 'input', id: 'auth-email', type: 'email', name: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', placeholder: 'you@example.com', required: true });
   if (prefill && prefill.email) email.value = prefill.email;   // v2.3.1
   const pass = h('input', { class: 'input', id: 'auth-pass', type: 'password', name: 'password', autocomplete: 'current-password', placeholder: 'Password', required: true });
+  // v2.7.2 (owner): a passphrase saved for a BACKUP file is not a login. If the browser fills one in here, both fields are emptied again.
+  const dropBackupFill = () => { if (email.value.startsWith(SECRET_PREFIX) || email.value === 'Linkivo secret') { email.value = ''; pass.value = ''; } };
+  for (const type of ['input', 'change']) email.addEventListener(type, dropBackupFill);
+  for (const ms of [300, 1000, 2500]) setTimeout(dropBackupFill, ms);
   const eye = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Show password', on: { click: () => { const show = pass.type === 'password'; pass.type = show ? 'text' : 'password'; eye.replaceChildren(icon(show ? 'eye-off' : 'eye')); eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); } } }, icon('eye'));
   const passHelp = h('p', { class: 'help', hidden: true, text: 'At least 6 characters. A verification email is sent after you sign up.' });
   const agree = h('input', { type: 'checkbox', id: 'auth-agree' });

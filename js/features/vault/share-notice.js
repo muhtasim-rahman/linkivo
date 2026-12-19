@@ -65,15 +65,15 @@ export async function resumeShareVaultPrompt() {
 
 export function askKeepSharing() {
   return new Promise((resolve) => {
-    let kept = false;
+    let off = false;   // v2.7.2 (owner): only the "Turn off anyway" button turns it off; closing the popup any other way keeps it on
     openSheet({
       title: 'Keep sharing page details on?',
       body: h('div', { class: 'share-notice' },
         h('p', { text: 'We strongly recommend keeping this on. It helps everyone load links faster, and it works because people share anonymously.' }),
         h('p', { text: 'Your links stay completely secure. No personal data is shared, and nobody can see the details of a link unless they already have that exact link.' }),
         h('p', { class: 'help' }, h('a', { href: '/privacy', class: 'link-btn', text: 'Learn more' }))),
-      actions: [{ label: 'Turn off anyway', variant: 'quiet' }, { label: 'Keep it on', variant: 'primary', onClick: () => { prefs.set('meta.share', true); kept = true; } }],
-      onClose: () => resolve(kept)
+      actions: [{ label: 'Turn off anyway', variant: 'quiet', onClick: () => { off = true; } }, { label: 'Keep it on', variant: 'primary' }],
+      onClose: () => { if (!off) prefs.set('meta.share', true); resolve(!off); }
     });
   });
 }

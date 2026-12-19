@@ -9,7 +9,7 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.7.1';   // v2.7.0: the data moved to Supabase (the photo too); imgbb and the Realtime Database are gone from the text
+export const REVIEWED_FOR = '2.7.2';   // v2.7.0: the data moved to Supabase (the photo too); imgbb and the Realtime Database are gone from the text
 // ! old: export const REVIEWED_FOR = '2.6.13';   // v2.6.13: the setting that switched off the browser-side metadata services was removed (text updated); links of locked folders are not sent to them; a pending screenshot address is kept on the device for up to 10 minutes
 // ! old: export const REVIEWED_FOR = '2.6.12';   // v2.6.12: re-read; no new data is collected or shared (Save for later keeps the same link record plus a viewed mark `rlv`; the Linkivo backup you export now also holds the page data, History and your synced settings, which stays in YOUR file; the selection bar and the new settings are on the device / in your synced settings; nothing new goes to a third party)
 // ! old: export const REVIEWED_FOR = '2.6.11';   // v2.6.11: re-read; no new data is collected or shared (the progress chip position is a local setting on the device, the screenshot tab still uses the same two screenshot services and only on a click)
@@ -75,7 +75,9 @@ export const PRIVACY = {
       'Locked folders live under their own path in the database that needs a separate server session. They lock again when the app locks; where the app lock is off on a device they lock on a reload and after 15 minutes without use. While they are locked they are not in memory, in the stored copy on the device, in search, in exports or in the history list. Opening a link from a locked folder is listed in History only while the folders stay unlocked, in memory, and is gone when they lock again.',
       'The app lock has one server session for your account. Locking on one device (the Lock now button, or its Auto lock time) ends that session, so your other devices lock at their next check. The lock screen says why it locked.',
       'A guest\'s PIN is checked on the device only, so a guest who forgets it has to erase the device data.',
-      'Honest limit: Linkivo protects you against other people and other apps, not against the person who operates the database. The project owner has technical access to the project in the Firebase console, as any project owner has. Linkivo has no screen where one person can read another person\'s links.'] },
+      'Honest limit: Linkivo protects you against other people and other apps, not against the person who operates the database. The project owner has technical access to the project in the Supabase and Firebase consoles, as any project owner has. Linkivo has no screen where one person can read another person\'s links.',
+      'Administrators: a few trusted people can open an admin panel. They are checked in two separate lists and with a separate PIN. The panel shows counts, account e-mail addresses with their dates, the reports people sent (the cleaned address, the reason and the message), the shared page details and the settings of the service. It never shows anyone\'s links, folders, history or locked folders. Every change an administrator makes is written to an audit log that is kept for the last 500 changes.',
+      'Backup reminder: if you pick a backup reminder and allow notifications, Linkivo shows a notification on this device when a backup is due. It is made on the device; no address or token for notifications is sent to a server.'] },
 
     { id: 'shared-details', h: 'Sharing page details anonymously', p: [
       'To load links faster for everyone, the page details Linkivo finds for a link (title, description, tags, pictures, and a mark if the page says it is adult or violent) are kept once in a shared list. This is anonymous: a record holds no account, no folder, no device and not even the link address. It is found with a one-way code made from the address, so only a person who already has that exact link can look it up. Nobody can browse the list.',
@@ -166,7 +168,7 @@ export const TERMS = {
 
     { id: 'free', h: 'Free, as it is, and not always available', items: [
       'Linkivo is free. There is no paid plan and no ads.',
-      'It runs on the free plans of Firebase and Cloudflare, which have limits and can change. The service can be slow, limited or unavailable, and some features (for example fetching titles for very many links) can stop when a free limit is reached.',
+      'It runs on the free plans of Firebase, Supabase and Cloudflare, which have limits and can change. The service can be slow, limited or unavailable, and some features (for example fetching titles for very many links) can stop when a free limit is reached.',
       'Linkivo is provided "as it is", without a promise that it will always work, be free of mistakes, or keep running. Features can change or be removed.'] },
 
     { id: 'account', h: 'Your account', items: [

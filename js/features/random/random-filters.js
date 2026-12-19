@@ -11,6 +11,7 @@
  *      buildFilterPanel({ engine, filters, onChange }) -> { el, refresh() }
  */
 import { h } from '../../core/dom.js';
+import { generatedTags } from '../../engine/words.js';   // v2.7.2
 import { prefs } from '../../core/local-prefs.js';
 import { icon } from '../../ui/icons.js';
 import { openMenu } from '../../ui/popover.js';
@@ -30,14 +31,14 @@ export function loadFilters(prefs, { folder = null } = {}) {
   const s = prefs.get(KEY, null);
   if (!s || typeof s !== 'object') return f;
   for (const [fid, w] of Object.entries(s.folders || {})) if (['low', 'normal', 'high'].includes(w)) f.folders[fid] = w;
-  for (const k of ['include', 'exclude', 'tags']) f[k] = Array.isArray(s[k]) ? s[k].filter((x) => typeof x === 'string').slice(0, 30) : [];
+  for (const k of ['include', 'exclude', 'tags', 'gtags']) f[k] = Array.isArray(s[k]) ? s[k].filter((x) => typeof x === 'string').slice(0, 30) : [];
   for (const k of ['onlyFav', 'onlyLiked', 'skipDisliked', 'unseenOnly']) f[k] = s[k] === true;
   f.minPts = Math.max(MIN, num(s.minPts, MIN)); f.maxPts = Math.min(MAX, num(s.maxPts, MAX));
   return f;
 }
 export function saveFilters(prefs, f) {
   if (prefs.get('random.remember', true) === false) { prefs.remove(KEY); return; }
-  prefs.set(KEY, { folders: f.folders, include: f.include, exclude: f.exclude, tags: f.tags, onlyFav: f.onlyFav, onlyLiked: f.onlyLiked, skipDisliked: f.skipDisliked, unseenOnly: f.unseenOnly, minPts: f.minPts, maxPts: f.maxPts });
+  prefs.set(KEY, { folders: f.folders, include: f.include, exclude: f.exclude, tags: f.tags, gtags: f.gtags, onlyFav: f.onlyFav, onlyLiked: f.onlyLiked, skipDisliked: f.skipDisliked, unseenOnly: f.unseenOnly, minPts: f.minPts, maxPts: f.maxPts });
 }
 /** v2.7.0 (owner: "the folder count was wrong and Clear all did not reset it"): a saved filter can keep ids of folders that are deleted, merged away or locked in the vault.
  *  Every count, chip and pick uses THIS copy, which holds only folders that are really there now. The saved filter is not touched, so a locked folder's choice comes back after an unlock. */
@@ -94,7 +95,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   const f = filters;
   const counter = h('div', { class: 'rf-count', role: 'status', 'aria-live': 'polite' });
   const foldersEl = h('div', { class: 'rf-folders', role: 'group', 'aria-label': 'Folders' });
-  const ui = { allFolders: false, folderQ: '', allSites: false, siteQ: '', siteMode: 'include', allTags: false, tagQ: '' };
+  const ui = { genShown: 20, allFolders: false, folderQ: '', allSites: false, siteQ: '', siteMode: 'include', allTags: false, tagQ: '' };
   const changed = () => { paintAll(); onChange(f); };
   const live = () => { const there = new Set(engine.listFolders().filter((x) => !x.del).map((x) => x.id)); return liveFilters(f, (fid) => there.has(fid)); };   // v2.7.0: the filter with vanished folders left out
 
@@ -156,6 +157,9 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   // ---- sites and tags ------------------------------------------------------------------------------------------------------------------
   const sitesHead = h('div'), sitesBody = h('div', { class: 'rf-choice' }), tagsHead = h('div'), tagsBody = h('div', { class: 'rf-choice' });
   const siteChips = h('div', { class: 'rf-chips' }), tagChips = h('div', { class: 'rf-chips' });
+  const genHead = h('div', { class: 'rf-gen-head' }, h('span', { class: 'rf-gen-t', text: 'From titles and descriptions' }), h('span', { class: 'rf-gen-s', text: 'Words that appear in at least 4 links' })), genChips = h('div', { class: 'rf-chips' });
+  const genMore = h('button', { type: 'button', class: 'rf-more', on: { click: () => { ui.genShown = ui.genShown >= 50 ? 20 : 50; paintTags(); } } });
+  const genBox = h('div', { class: 'rf-gen', hidden: true }, h('hr', { class: 'rf-div' }), genHead, genChips, genMore);
   const siteNone = h('p', { class: 'rf-none' }), tagNone = h('p', { class: 'rf-none' });
   /** One round favicon before the site name (owner). A site whose icon does not load simply shows no icon. */
   const favImg = (host) => { const i = h('img', { class: 'rf-fav', src: faviconUrl(host), alt: '', width: '16', height: '16', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => { i.style.visibility = 'hidden'; }); return i; };
@@ -187,7 +191,7 @@ export function buildFilterPanel({ engine, filters, onChange }) {
   }
   function paintTags() {
     const links = scopeLinks(engine.listLinks(), live().folders), ranked = rankCounts(links, tagKeys);   // v2.6.10: only the picked folders
-    tagsHead.replaceChildren(head('Tags', f.tags.length, () => { f.tags.length = 0; changed(); }));
+    tagsHead.replaceChildren(head('Tags', f.tags.length + f.gtags.length, () => { f.tags.length = 0; f.gtags.length = 0; changed(); }));
     const items = visibleChoices(ranked, f.tags, { top: TOP_TAGS, all: ui.allTags, q: ui.tagQ });
     const stateOf = (k) => (f.tags.includes(k) ? 'in' : '');
     const tap = (k, st) => { const i = f.tags.indexOf(k); if (st && i >= 0) f.tags.splice(i, 1); else if (!st) f.tags.push(k); changed(); };
@@ -195,7 +199,13 @@ export function buildFilterPanel({ engine, filters, onChange }) {
     chipsView(tagChips, items, stateOf, tap, false);
     tagNone.textContent = ranked.length ? 'No tag matches.' : 'Tags appear here once you tag links or the page declares keywords.'; tagNone.hidden = items.length > 0;
     tagMore.hidden = !(!ui.tagQ && ranked.length > TOP_TAGS); tagMore.textContent = ui.allTags ? 'Show fewer' : `See more (${ranked.length - TOP_TAGS})`;
-    if (!tagsBody.firstChild) fill(tagsBody, tagTools, tagChips, tagNone, tagMore);
+    // v2.7.2 (owner): the real tags above; below a divider the words of titles and descriptions that many links share (4 or more links; 20 first, then up to 50)
+    const q = ui.tagQ.trim().toLowerCase(), own = new Set(ranked.map(([k]) => k));
+    const gen = generatedTags(links, { exclude: own }).filter(([w]) => !q || w.includes(q) || f.gtags.includes(w));
+    const shownGen = [...new Set([...f.gtags.filter((w) => gen.some(([g]) => g === w)), ...gen.slice(0, ui.genShown).map(([w]) => w)])].map((w) => [w, (gen.find(([g]) => g === w) || [w, 0])[1]]);
+    chipsView(genChips, shownGen, (k) => (f.gtags.includes(k) ? 'in' : ''), (k, st) => { const i = f.gtags.indexOf(k); if (st && i >= 0) f.gtags.splice(i, 1); else if (!st) f.gtags.push(k); changed(); }, false);
+    genBox.hidden = !gen.length; genMore.hidden = gen.length <= 20; genMore.textContent = ui.genShown >= 50 ? 'Show fewer' : `Show ${Math.min(50, gen.length) - 20} more`;
+    if (!tagsBody.firstChild) fill(tagsBody, tagTools, tagChips, tagNone, tagMore, genBox);
   }
 
   const foldersHead = h('div');

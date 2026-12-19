@@ -10,6 +10,7 @@ import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
 import { registerDropTarget } from '../../ui/global-drop.js';   // v2.6.9
 import { toast } from '../../ui/toast.js';
+import { log } from '../../core/logger.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getQueue } from '../../core/app-data.js';
 import { readBackupAny } from './backup-open.js';
@@ -37,7 +38,7 @@ export async function openRestorePopup({ engine, router = null, file = null }) {
       note.textContent = ''; backup = null; panel.hide(); go.disabled = true;
       if (f.size > 200e6) { note.textContent = 'This file is too large to be a Linkivo backup.'; return; }
       try {
-        const r = await readBackupAny(await f.text());
+        const r = await readBackupAny(await f.text(), { name: f.name });
         if (r.cancelled) return;
         if (!r.ok) { note.textContent = /JSON/.test(r.error || '') ? 'This is not a Linkivo backup. To import other files, use Import links.' : r.error; return; }
         backup = r.backup; panel.show(f.name, backup); go.disabled = false; drop.hidden = true;
@@ -46,7 +47,7 @@ export async function openRestorePopup({ engine, router = null, file = null }) {
     async function start() {
       if (!backup || busy) return;
       busy = true; go.disabled = true;
-      try { job = await runRestore({ engine, queue, backup, state: panel.state }); if (job) sheet.close(); } catch { toast('The restore could not start.', { type: 'error' }); }
+      try { job = await runRestore({ engine, queue, backup, state: panel.state }); if (job) sheet.close(); } catch (e) { log.error('restore', 'could not start', e); toast(`The restore could not start: ${String((e && e.message) || e).slice(0, 120)}`, { type: 'error' }); }
       busy = false; go.disabled = !backup;
     }
     const sheet = openSheet({ title: 'Restore a Linkivo backup', body: h('div', { class: 'form' }, drop, input, panel.el, note, other, h('div', { class: 'imp-foot' }, go)), actions: [],   // v2.2.2: the link is small and left aligned, the button stays alone in the footer

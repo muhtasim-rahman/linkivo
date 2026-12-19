@@ -28,7 +28,7 @@ export function relatedBlock(engine, link, { limit = 20, collapse = null } = {})
   const compute = () => reorderForTrail(relatedLinks(relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks(), link, shown + 40), trail, roll).slice(0, shown);
   const item = (x) => {
     // v2.6.8 (owner): a thumbnail instead of the small site icon (Settings > Preview > Thumbnails in suggested links)
-    const fav = prefs.get('preview.relThumbs', true) !== false && thumbsOn()
+    const fav = thumbsOn()   // v2.7.2 (owner): the separate switch is gone; "Show thumbnails for URLs" decides
       ? h('span', { class: 'pv-side-thumb', 'aria-hidden': 'true' }, createThumb({ engine, id: x.id, host: x.host, url: x.url, variant: 'sm', fl: flagsOf(x) })   /* v2.6.12 (owner): a sensitive link's thumbnail in Suggested is blurred like everywhere else (it was the one place that did not pass the flags) */)
       : null;
     if (fav) return h('li', null, h('a', { href: `/link/${encodeURIComponent(x.id)}`, class: 'pv-side-item', 'data-replace': 'true' }, fav,
@@ -43,10 +43,15 @@ export function relatedBlock(engine, link, { limit = 20, collapse = null } = {})
   const toggle = collapse ? h('button', { type: 'button', class: 'btn-icon pv-side-toggle', 'aria-expanded': String(!!collapse.open), 'aria-label': collapse.open ? 'Hide suggested links' : 'Show suggested links', 'data-tip': collapse.open ? 'Hide suggested links' : 'Show suggested links', on: { click: collapse.onToggle } }, icon('panel', { size: 20 })) : null;
   const root = h('div', { class: 'pv-rel' });
   const scopeBtn = (v, label) => h('button', { type: 'button', class: ['chip', relScope === v && 'is-on'], 'aria-pressed': String(relScope === v), on: { click: () => { if (relScope !== v) { relScope = v; paint(); } } } }, label);
+  /** v2.7.2 (owner): an icon-only button opens ONE random link: from this folder while \"This folder\" is chosen, else from every folder. It is a link, so the router handles it like any suggestion. */
+  const poolForRandom = () => (relScope === 'folder' ? engine.listLinks().filter((x) => x.fid === link.fid) : engine.listLinks()).filter((x) => x.id !== link.id && !x.del && !x.bl);
+  const randomBtn = h('a', { class: 'btn-icon pv-rel-rand', href: '#', role: 'button', 'data-replace': 'true', 'aria-label': 'Open a random link', 'data-tip': 'Random link' }, icon('random', { size: 20 }));
+  randomBtn.addEventListener('click', (e) => { const pool = poolForRandom(); if (!pool.length) { e.preventDefault(); return; } randomBtn.setAttribute('href', `/link/${encodeURIComponent(pool[Math.floor(Math.random() * pool.length)].id)}`); });
   function paint() {
     const rel = compute();
+    randomBtn.toggleAttribute('aria-disabled', !poolForRandom().length);
     root.replaceChildren(
-      h('div', { class: 'pv-side-top' }, h('h2', { class: 'pv-side-h' }, h('span', { class: 'pv-side-h-t', text: 'Suggested links' }), h('span', { class: 'pv-side-n', text: String(rel.length) })), toggle),
+      h('div', { class: 'pv-side-top' }, h('h2', { class: 'pv-side-h' }, h('span', { class: 'pv-side-h-t', text: 'Suggested links' }), h('span', { class: 'pv-side-n', text: String(rel.length) })), randomBtn, toggle),
       h('div', { class: 'pv-rel-scope', role: 'group', 'aria-label': 'Suggest links from' }, scopeBtn('all', 'All folders'), scopeBtn('folder', 'This folder')),
       rel.length ? h('ul', { class: 'pv-side-list' }, rel.map(item)) : h('p', { class: 'muted', text: relScope === 'folder' ? 'No other links in this folder yet.' : 'Nothing suggested yet. Links from the same folder, site or with the same tags show up here.' }),
       rel.length >= shown && shown < 100 ? h('button', { type: 'button', class: 'btn btn-sm pv-rel-more', on: { click: () => { shown = Math.min(100, shown + 20); paint(); } } }, icon('plus', { size: 16 }), 'Show 20 more') : null);

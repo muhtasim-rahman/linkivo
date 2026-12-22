@@ -12,6 +12,8 @@
  *          can be checked OFFLINE (the Worker is not reachable): the app then runs on the stored copy only (`offline: true` = no server session yet) and asks for the PIN again once
  *          the connection is back, to open the server session and sync.
  *          The key lives in memory only. State: { scope, ready, enabled, hasPin, vaultSep, hideVault, away, open }.
+ * v2.7.3: turning the lock off DELETES the PIN (the Worker does it for accounts), so `hasPin` is false afterwards and the next turn-on starts with a new PIN.
+ * v2.7.3: reloadLockSettings also adopts a lock turned on/off on another device (onRemoteLockOff(fn) tells the data layer to restart); unlock() accepts "no PIN" (turned off elsewhere).
  * API: loadLock(session, adapter) -> state   getLock() subscribeLock(fn)   isLocked() getBox()
  *      unlock(pin)   verifyPin(pin)   lockNow()   extendSession()   enableLock(pin)   disableLock(pin) -> oldBox   changePin(current, next) -> { oldBox, newBox }   resetPin(next)   setAutoLock(min)
  *      resetLock()   eraseGuestLock()   (errors from the Worker carry code / retryAfter / attemptsLeft; a wrong guest PIN throws the same shape)
@@ -93,6 +95,9 @@ export async function loadLock(session, adapter = null) {
  * the app started, so a change made on another device was not seen here until a full reload. This reads them again (pull-to-refresh, and when the tab comes back to the front) and updates ONLY these fields; the lock
  * itself (locked or open) is never touched. Offline or slow: nothing changes. Returns true when a field changed.
  */
+let remoteOff = null;
+/** v2.7.3: lock-controller registers what to do when the lock was turned OFF on another device (restart the data layer: this device's copy was sealed with a PIN that no longer exists). */
+export const onRemoteLockOff = (fn) => { remoteOff = fn; };
 export async function reloadLockSettings(adapter) {
   const s = store.get();
   if (s.scope !== 'account' || !s.uid || !adapter || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
@@ -101,8 +106,17 @@ export async function reloadLockSettings(adapter) {
     if (!v) return false;
     prefs.set(cacheKey(s.uid), v);
     const next = { away: normAway(v.away), hideVault: v.hideVault === true, vaultSep: v.vaultSep === true, vaultPrefix: ['@', '#', '%', '$', '!'].includes(v.vaultPrefix) ? v.vaultPrefix : '%' };
-    if (Object.keys(next).every((k) => s[k] === next[k])) return false;
-    store.set(next); return true;
+    // v2.7.3 (owner: "many things do not sync"): the lock itself follows the account too. Turned ON elsewhere: this device locks (the lock watch shows the PIN screen); turned OFF elsewhere (the PIN
+    // is deleted there): this device forgets its key and starts the data layer again (it opens the plain copy; a copy sealed with the old PIN is thrown away and downloaded again).
+    const nowOn = v.app === true;
+    if (nowOn !== s.enabled) {
+      if (nowOn) { setBox(null); store.set({ ...next, enabled: true, hasPin: v.pin === true, open: false, offline: false }); }
+      else { prefs.remove(verKey(s.uid)); prefs.remove(offKey(s.uid)); setBox(null); store.set({ ...next, enabled: false, hasPin: v.pin === true, open: true, offline: false }); if (remoteOff && s.open) Promise.resolve(remoteOff()).catch((e) => log.warn('lock', 'restart after the lock went off failed', e)); }
+      return true;
+    }
+    const withPin = { ...next, hasPin: v.pin === true };
+    if (Object.keys(withPin).every((k) => s[k] === withPin[k])) return false;
+    store.set(withPin); return true;
   } catch (e) { log.warn('lock', 'lock settings not re-read', e); return false; }
 }
 
@@ -176,7 +190,10 @@ export async function unlock(pin) {
   else if (offlineNow()) { b = await offlineCheck(pin); offline = true; }   // v2.5.5: no connection: the device checks the PIN
   else {
     try { await securePost('/pin/verify', { pin, scope: 'app' }); b = await deriveBox(pin, accountSalt(s.uid)); prefs.set(verKey(s.uid), b.verifier); }
-    catch (e) { if (isNetworkError(e) && hasVerifier()) { b = await offlineCheck(pin); offline = true; } else throw e; }
+    catch (e) {
+      if (e && e.code === 'no_pin') { prefs.remove(verKey(s.uid)); prefs.remove(offKey(s.uid)); setBox(null); store.set({ enabled: false, hasPin: false, open: true, offline: false }); return true; }   // v2.7.3: the lock was turned off on another device and its PIN deleted: there is nothing to unlock
+      if (isNetworkError(e) && hasVerifier()) { b = await offlineCheck(pin); offline = true; } else throw e;
+    }
   }
   rememberPinLen(pin); store.set({ open: true, offline }); setBox(b); return true;
 }
@@ -205,7 +222,7 @@ export async function disableLock(pin) {
   const s = store.get(), old = box;
   if (s.scope === 'guest') { await guestCheck(pin); prefs.remove(GUEST); } else await securePost('/lock/config', { app: false, pin });
   if (s.scope === 'account') { prefs.remove(verKey(s.uid)); prefs.remove(offKey(s.uid)); }
-  setBox(null); store.set({ enabled: false, open: true, offline: false, ...(s.scope === 'guest' ? { hasPin: false } : {}) });
+  setBox(null); store.set({ enabled: false, open: true, offline: false, hasPin: false });   // v2.7.3: the Worker deletes the PIN when the lock goes off (accounts too), so no PIN is left
   return old;
 }
 export async function changePin(current, next) {

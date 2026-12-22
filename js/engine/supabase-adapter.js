@@ -4,7 +4,7 @@
  *          a path such as "links/<uid>/<id>" is understood by the database functions lv_write / lv_read / lv_changes / lv_ids (sql/v2.7.0.sql). One update() is one transaction.
  *          Sync has no push channel: changes are FETCHED on start, on focus, when the network comes back, shortly after a write and every 30 s while the app is on screen.
  *          Sign-in stays on Firebase: the ID token is the database token. It needs the claim role=authenticated, which the Worker sets (POST /auth/sync, once per start).
- * API: createSupabaseAdapter({ firebase }) -> { now, update, sync, get, recent, watchValue, watchRecent, shallowKeys }
+ * API: createSupabaseAdapter({ firebase }) -> { now, update, sync (-> { unsubscribe, resync }), watchTick, get, recent, watchValue, watchRecent, shallowKeys }
  *      publicGet(path) -> the shared lists anyone may read      dbError(status, body) -> Error with .code and .permanent
  */
 import { SUPABASE_URL, SUPABASE_KEY, WORKER_URL } from '../core/config.js';
@@ -128,7 +128,15 @@ export function createSupabaseAdapter({ firebase, fetchFn = (...a) => fetch(...a
       } };
       await sub.run();
       add(sub);
-      return { unsubscribe: () => drop(sub) };
+      // v2.7.3 (owner: Refresh and pull-to-refresh did nothing): resync() forgets the cursor and reads the WHOLE tree again, so a record this device missed (or ignored) comes back
+      return { unsubscribe: () => drop(sub), resync: async () => { since = null; await sub.run(); } };
+    },
+    /** v2.7.3: runs `fn` on every wake-up (focus, online, the 30 s timer) but at most once per `minMs`. Used for the id check that finds records which left the normal tree. Returns the stop function. */
+    watchTick(fn, minMs = 60000) {
+      let last = Date.now();
+      const sub = { run: async () => { if (Date.now() - last < minMs) return; last = Date.now(); await fn(); } };
+      add(sub);
+      return () => drop(sub);
     },
     get,
     recent,

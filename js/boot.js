@@ -33,7 +33,7 @@ import { initClipboardSuggest } from './features/import/clipboard-suggest.js';
 import { forgetThumbs } from './ui/thumb.js';   // v2.5.6
 import { refreshServerDefaults } from './core/app-defaults.js';   // v2.5.6
 import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
-import { subscribeVault, closeStaleVaultSession } from './core/vault.js';   // v2.5.5
+import { subscribeVault, closeStaleVaultSession, refreshVaultData } from './core/vault.js';   // v2.5.5; v2.7.3: refreshVaultData
 
 /** v2.7.2: the slow-start popup lives in js/slow-start.js (shown after 15 s). Its "Use offline" button raises `linkivo:use-offline`; this promise is what boot() waits for beside the sign-in service. */
 const offlineWish = new Promise((res) => window.addEventListener('linkivo:use-offline', () => res(), { once: true }));
@@ -111,7 +111,7 @@ export async function boot() {
   // v2.5.3 (owner): ONE refresh for the gesture, the header icon and the menus: sync the account, then rebuild the page from the current data (like a reload of that page)
   setRefreshHandler(async () => {
     forgetThumbs();   // v2.5.7 (owner): a refresh makes every row ask for its saved picture and page data again (a picture that did not load, or an old one, comes back right)
-    await Promise.all([(async () => { const e = getEngine(); if (e && e.syncNow) await e.syncNow().catch(() => {}); })(), (async () => { try { const e = getEngine(); if (e && e.adapter) await reloadLockSettings(e.adapter); } catch { /* ignore */ } })(), /* v2.6.12: the auto-lock time and the vault choices, saved with the account, are read again */ (async () => { try { await getSettingsSync()?.pull(); } catch { /* ignore */ } })(), sleep(450)]);   // v2.5.7: a refresh also reads the account's settings
+    await Promise.all([(async () => { const e = getEngine(); if (e && e.syncNow) { await e.syncNow({ full: true }).catch(() => {}); await refreshVaultData().catch(() => {}); } })(), /* v2.7.3 (owner: Refresh did nothing): a FULL read of the account's tables, then an open vault is read again */ (async () => { try { const e = getEngine(); if (e && e.adapter) await reloadLockSettings(e.adapter); } catch { /* ignore */ } })(), /* v2.6.12: the auto-lock time and the vault choices, saved with the account, are read again */ (async () => { try { await getSettingsSync()?.pull(); } catch { /* ignore */ } })(), sleep(450)]);   // v2.5.7: a refresh also reads the account's settings
     if (router.canRefresh()) await router.refreshCurrent();
   });
 

@@ -18,17 +18,11 @@ import { VAULT_PREFIXES } from '../../core/vault.js';
 import { openPinFlow, stagePad, stageCreate, stageForm } from '../lock/pin-flow.js';
 import { verifiedPin, forgetVerifiedPin, GATE_MS } from '../../core/security-gate.js';   // v2.6.2
 import { confirmItsYou } from '../lock/forgot-pin.js';
+import { changeCodeSteps, codeMessage } from './vault-code.js';   // v2.7.3
 
 /** What the code LOOKS like (owner, v2.5.3: shown as %000000 since v2.5.4). It is only a shape example: choose your own six digits. */
 export const codeExample = (prefix = '%') => `${prefix}000000`;
-const message = (e) => {
-  if (e && e.code === 'vault_not_empty') return 'Move every locked folder out first, then turn locked folders off.';
-  if (e && e.code === 'sync_first') return 'Linkivo is still saving changes. Wait a moment and try again.';
-  if (e && e.code === 'unlock_failed') return 'Not every folder could be unlocked, so folder lock stays on. Try again.';
-  if (e && e.code === 'reauth_required') return 'Please try again: confirm it is you once more.';
-  if (e && e.code === 'bad_pin') return 'That code is not allowed. Use six digits that are not all the same and not a straight run.';
-  return describeError(e).text;
-};
+const message = codeMessage;   // v2.7.3: the text lives in vault-code.js now (the unlock popup uses it too)
 
 /** Turn folder lock on: TWO short steps in ONE popup (owner, v2.6.2). 1) the six-digit code, typed twice (with a Start over button), 2) the symbol. Nothing is saved until the very end:
  *  closing the popup earlier sets nothing, and opening it again starts from step 1. The app PIN is NOT asked here: it was confirmed to open these settings (security-gate.js keeps it in
@@ -72,14 +66,11 @@ export async function setupVaultFlow() {
 
 export async function changeVaultCodeFlow() {
   const flow = await openPinFlow({ title: 'Change the code' });
-  const current = await stagePad(flow, { digits: 6, text: 'Enter your current six-digit code.' }); if (!current) return false;
-  flow.setTitle('Choose a new code');
-  const next = await stageCreate(flow, { digits: 6 }); if (!next) return false;
-  flow.working('Changing the code...');
-  try { await vaultCall('/vault/set', { code: next, current }); }
-  catch (e) { await flow.finish(); toast(message(e), { type: 'error' }); return false; }
-  await closeVault({ remote: false });   // the server ended the session; empty this device too
-  await flow.finish(); toast('Code changed.'); await offerShareVault({ noticeWhenOn: false }); return true;   // v2.6.3 (owner): a new code asks again when sharing for locked folders is off
+  const r = await changeCodeSteps(flow);   // v2.7.3: the steps are shared with the unlock popup (vault-code.js)
+  if (r === null) return false;
+  await flow.finish();
+  if (r) { toast('Code changed.'); await offerShareVault({ noticeWhenOn: false }); }   // v2.6.3 (owner): a new code asks again when sharing for locked folders is off
+  return r === true;
 }
 
 export async function removeVaultFlow() {

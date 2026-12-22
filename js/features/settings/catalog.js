@@ -31,7 +31,7 @@ export const SECTIONS = [
   { id: 'admin', label: 'Admin', desc: 'Tools only admins see', icon: 'shield', admin: true },
   { id: 'danger', label: 'Danger zone', desc: 'Actions that reset settings, sign you out or erase data on this device', icon: 'alert' },
   { id: 'app', label: 'App', desc: 'Version, links and the developer', icon: 'install' },
-  { id: 'advanced', label: 'Testing', desc: 'Metadata tester, service status, debug log and points display. Only admins see this.', icon: 'terminal', admin: true }   // v2.5.3 (owner): was "Advanced"; everything in it is a testing tool, so it is admin only (the id and the setting keys stay)
+  // ! v2.7.3 (owner): the whole Testing section moved into the admin panel (Testing group). It is not in Settings any more: { id: 'advanced', label: 'Testing', desc: 'Metadata tester, service status, debug log and points display. Only admins see this.', icon: 'terminal', admin: true }
 ];
 export const findSection = (id) => SECTIONS.find((s) => s.id === id && (!s.admin || isAdminAccount())) || null;
 export const findEntry = (id) => CATALOG.find((e) => e.id === id) || null;
@@ -65,7 +65,7 @@ export const CATALOG = [
   { id: 'openIn', section: 'library', type: 'seg', key: 'lib.openIn', label: 'Open links in', desc: 'Preview shows the page, video, photo and details inside Linkivo. New tab opens the site itself.', default: 'preview', options: opt(['preview', 'Preview'], ['tab', 'New tab']), keywords: ['preview', 'open', 'new tab', 'click'], since: '2.3.0' },
   { id: 'gridCols', section: 'library', type: 'seg', key: 'lib.gridCols', label: 'Cards per row on small screens', desc: 'Phones with a narrow screen, when links are shown as cards: two small cards side by side (default) or one wide card. Larger screens fit as many cards as they can.', default: '2', options: opt(['1', 'One'], ['2', 'Two']), keywords: ['cards', 'grid', 'columns', 'phone', 'small screen', 'per row'], since: '2.6.3' },
   { id: 'showUrl', section: 'library', type: 'switch', key: 'lib.showUrl', label: 'Show the domain on links', desc: 'The site name under each link title.', default: true, keywords: ['domain', 'host', 'url'], since: '2.2.0' },
-  { id: 'showPoints', section: 'library', type: 'switch', key: 'lib.showPoints', label: 'Show points on links', desc: 'The weight Random Discover uses. Useful while you tune it.', default: false, keywords: ['points', 'score', 'random'], since: '2.2.0' }   // v2.6.4 (owner): public, no longer an admin setting
+  { id: 'showPoints', hidden: true /* v2.7.3: the switch lives in the admin panel (Testing > Points); the key stays the same */, section: 'library', type: 'switch', key: 'lib.showPoints', label: 'Show points on links', desc: 'The weight Random Discover uses. Useful while you tune it.', default: false, keywords: ['points', 'score', 'random'], since: '2.2.0' }   // v2.6.4 (owner): public, no longer an admin setting
 ,
   { id: 'confirmDelete', section: 'library', type: 'switch', key: 'lib.confirmDelete', label: 'Type the name to delete a folder with links', desc: 'Off asks a simple yes or no. With a PIN it starts off (turn it on for double protection). Deleted folders stay in the Recycle Bin for 15 days either way.', default: true, defaultFn: confirmDeleteDefault, keywords: ['delete', 'confirm', 'safety'], since: '2.2.0' },
   { id: 'goTarget', section: 'library', type: 'switch', key: 'lib.goTarget', label: 'Open the folder after Move or Copy', desc: 'After you move or copy links (from a link menu or a selection), Linkivo opens the folder they went to. Off keeps you where you are.', default: true, keywords: ['move', 'copy', 'folder', 'open', 'target'], since: '2.6.7' },
@@ -134,8 +134,8 @@ export const CATALOG = [
   { id: 'appDetails', section: 'app', type: 'custom', custom: 'appDetails', label: 'App details', keywords: ['version', 'about', 'developer', 'source code', 'privacy', 'terms', 'report', 'documentation', 'highlights', 'turzo', 'muhtasim'], since: '2.2.2' },
 
   // ---- Advanced
-  { id: 'worker', section: 'advanced', type: 'custom', custom: 'worker', label: 'Metadata service', keywords: ['worker', 'cloudflare', 'status'], since: '2.1.0' },
-  { id: 'debugLog', section: 'advanced', type: 'custom', custom: 'debug', label: 'Debug log', keywords: ['logs', 'errors'], since: '2.1.0' },
+  // ! moved to the admin panel in v2.7.3 (js/admin/testing.js): { id: 'worker', section: 'advanced', type: 'custom', custom: 'worker', label: 'Metadata service', keywords: ['worker', 'cloudflare', 'status'], since: '2.1.0' },
+  // ! moved to the admin panel in v2.7.3 (js/admin/testing.js): { id: 'debugLog', section: 'advanced', type: 'custom', custom: 'debug', label: 'Debug log', keywords: ['logs', 'errors'], since: '2.1.0' },
   // ---- Danger zone (v2.2.3, owner request): the important actions live here because the Advanced section will be removed later. v2.3.0 order (owner): log out, clear app cache, reset all settings, clear local storage data, delete account
   { id: 'logout', section: 'danger', type: 'custom', custom: 'logout', label: 'Log out', keywords: ['sign out', 'leave', 'guest'], since: '2.2.3' },
   { id: 'clearCache', section: 'danger', type: 'custom', custom: 'clearCache', label: 'Clear app cache', keywords: ['cache', 'reload', 'stale', 'fix'], since: '2.1.2' },
@@ -148,7 +148,7 @@ export const CATALOG = [
 export const LAYOUT = {
   appearance: ['theme', 'accent', 'fontSize', 'density', 'splash'],   // v2.6.4 (owner): Motion left the page (its entry and code stay; it follows the device setting)   // v2.6.2 (owner): Show thumbnails and Blur sensitive content moved to Library and links
   behavior: ['pullReload', 'hideBar', 'toastTime', 'clipboard', 'selBar', 'chipPos'],   // v2.6.13: selBar and chipPos were missing here, so they never showed
-  library: ['libView', 'folderView', 'libSort', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'showPoints', 'goTarget', 'confirmDelete', 'slOn', 'slAuto', 'slProfile'],   // v2.6.13 (owner): the Save for later settings were hidden the same way
+  library: ['libView', 'folderView', 'libSort', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'goTarget', 'confirmDelete', 'slOn', 'slAuto', 'slProfile'],   // v2.6.13 (owner): the Save for later settings were hidden the same way
   search: ['searchRecent', 'searchPages'],
   random: ['rndRemember'],   // v2.6.4 (owner): pick mode, avoid recent and skip dead live in the Random page itself, so they are not repeated here
   preview: ['pvTab', 'pvFab', 'pvRelated'],
@@ -158,8 +158,8 @@ export const LAYOUT = {
   data: ['importData', 'impSpeed', 'impIcons', 'keepAwake', 'impBare', 'impClean', 'impEnrich', 'impAutoClear', 'exportData', 'backupRemind', 'recycleBin'],
   admin: ['pvAdmin'],
   danger: ['logout', 'clearCache', 'reset', 'clearLocal', 'deleteAccount'],
-  app: ['appDetails'],
-  advanced: ['worker', 'debugLog']
+  app: ['appDetails']
+  // ! v2.7.3: advanced: ['worker', 'debugLog'] moved to the admin panel (js/admin/testing.js)
 };
 (function applyLayout() {
   const pos = new Map(); let n = 0;

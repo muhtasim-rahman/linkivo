@@ -93,6 +93,7 @@
   </script>
   <link rel="stylesheet" href="/css/core/tokens.css">
   <link rel="stylesheet" href="/css/core/base.css">
+  <link rel="stylesheet" href="/css/components/skeleton.css">   <!-- v2.7.3: every skeleton, incl. the first-paint one below -->
   <link rel="stylesheet" href="/css/pages/splash.css">
   <script>
     (function () {
@@ -133,7 +134,14 @@
        inline on purpose (animated SVG that script drives, RULES section 9). data-mode: pending | full | short | still -->
   <div class="splash" id="splash" data-mode="pending" role="status" aria-label="Loading Linkivo">
     <!-- v2.6.13: the app skeleton, seen when no splash is due (html[data-splash="none"]) -->
-    <div class="sp-app" aria-hidden="true"><div class="spa-side"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="spa-main"><div class="spa-top"></div><div class="spa-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="spa-bar"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="sp-app" aria-hidden="true">
+      <div class="spa-side"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+      <div class="spa-col"><div class="spa-main">
+        <div class="spa-head"><i class="sk spa-title"></i><i class="sk spa-sub"></i></div>
+        <div class="spa-tools"><i class="sk spa-search"></i><i class="sk spa-btn"></i></div>
+        <div class="lib-grid sk-host"><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:62%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:70%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:54%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:66%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:58%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:72%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div></div>
+      </div><div class="spa-bar"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div></div>
+    </div>
     <div class="sp-expand" id="sp-expand"></div>
     <div class="sp-orb"></div>
     <div class="splash-ver" id="sp-ver" aria-hidden="true"></div>

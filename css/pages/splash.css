@@ -56,34 +56,8 @@
 .sps-bar { display: flex; align-items: center; justify-content: space-around; gap: 8px; padding: 10px 14px calc(10px + 2px); border-top: 1px solid var(--line); background: var(--surface); }
 .sps-bi { width: 38px; height: 38px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }   /* the bottom bar buttons are fixed UI too (empty frames until the link is known) */
 .sps-bi.is-mid { width: 104px; border-radius: 999px; }
-.sk { background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: sps-shimmer 1.4s linear infinite; border-radius: 8px; }
 .sps-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; }
 .sps-l1 { height: 14px; width: 55%; } .sps-l2 { height: 10px; width: 80%; }
 .sps-tab { height: 34px; width: 88px; border-radius: 999px; }
-@keyframes sps-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
-/* v2.6.13 (owner): no splash due = the app's skeleton, straight from the HTML (no script needed to show it) */
-.sp-app { display: none; }
-html[data-splash='none'] .sp-app { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-t); background: var(--bg); }
-html[data-splash='none'] .sp-orb, html[data-splash='none'] .sp-expand { display: none; }
-html[data-splash='none'] .splash-stage { position: relative; z-index: 1; }
-html[data-splash='none'] .splash-stage { display: none; }
-html[data-splash='none'] .splash-ver { display: none; }
-.splash[data-mode='none'].out { animation: none; opacity: 0; transition: opacity 180ms var(--ease); }
-.sp-app i, .spa-top { display: block; border-radius: var(--r-control); background: color-mix(in srgb, var(--text) 7%, transparent); animation: spa-pulse 1.3s ease-in-out infinite alternate; }
-.spa-side { display: none; }
-.spa-main { flex: 1; min-height: 0; overflow: hidden; width: 100%; max-width: var(--w-normal); margin: 0 auto; padding: 16px; display: grid; gap: 14px; align-content: start; }
-.spa-top { width: 46%; height: 30px; }
-.spa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
-.spa-grid i { height: 62px; }
-.spa-bar { display: flex; justify-content: space-around; gap: 8px; padding: 10px 14px calc(10px + var(--safe-b)); }
-.spa-bar i { width: 40px; height: 40px; }
-@media (min-width: 900px) {
-  html[data-splash='none'] .sp-app { flex-direction: row; }
-  .spa-side { display: grid; flex: none; width: var(--sidebar-w); gap: 8px; align-content: start; padding: 18px 12px; }
-  .spa-side i { height: 40px; }
-  .spa-bar { display: none; }
-}
-@keyframes spa-pulse { to { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .sp-app i, .spa-top { animation: none; } }
+/* v2.7.3: the first-paint skeleton (.sp-app, .spa-*) moved to css/components/skeleton.css, with every other skeleton. */

@@ -1,9 +1,9 @@
 {
   "name": "Linkivo",
   "tagline": "Manage your links",
-  "version": "2.7.2.1",
-  "buildDate": "2026-12-19",
-  "stage": "partial",
+  "version": "2.7.3",
+  "buildDate": "2026-12-22",
+  "stage": "complete",
   "developer": {
     "name": "Muhtasim Rahman",
     "site": "https://mdturzo.web.app",

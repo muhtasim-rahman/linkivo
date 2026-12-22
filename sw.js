@@ -8,14 +8,15 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.7.2.1';
+const VERSION = '2.7.3';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
 // v2.4.2: the pinned Firebase SDK is fetched at install time too, so an installed app can start offline right after its FIRST visit
 // (before, a file was cached only after a page that the worker already controlled had asked for it). Keep FIREBASE_VERSION equal to js/core/firebase-loader.js.
 const FIREBASE_VERSION = '12.19.0';
-const FIREBASE_FILES = ['firebase-app.js', 'firebase-auth.js', 'firebase-database.js'].map((f) => `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/${f}`);
+// v2.7.3: firebase-database.js is not cached any more: the app has not used the Realtime Database since the Supabase move (Firebase is only for sign-in; the admin list is read by the Worker)
+const FIREBASE_FILES = ['firebase-app.js', 'firebase-auth.js'].map((f) => `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/${f}`);
 
 // Files needed to start offline. check.mjs verifies this list against the files on disk.
 const PRECACHE = [
@@ -64,6 +65,7 @@ const PRECACHE = [
   '/assets/icons/icon-maskable-512.png',
   // BEGIN GENERATED (node "@ Creator/tools/gen-precache.mjs")
   '/css/admin/admin.css',
+  '/css/admin/testing.css',
   '/css/components/buttons.css',
   '/css/components/feedback.css',
   '/css/components/forms.css',
@@ -72,6 +74,7 @@ const PRECACHE = [
   '/css/components/nav.css',
   '/css/components/selection-bar.css',
   '/css/components/sheet.css',
+  '/css/components/skeleton.css',
   '/css/components/toast.css',
   '/css/components/tooltip.css',
   '/css/components/unlock-burst.css',
@@ -97,10 +100,11 @@ const PRECACHE = [
   '/css/pages/splash.css',
   '/js/admin/admin.js',
   '/js/admin/api.js',
+  '/js/admin/icons.js',
   '/js/admin/kit.js',
-  '/js/admin/sections-a.js',
-  '/js/admin/sections-b.js',
-  '/js/admin/sections-c.js',
+  '/js/admin/pin-tools.js',
+  '/js/admin/testing.js',
+  '/js/admin/views.js',
   '/js/boot.js',
   '/js/core/accent-surfaces.js',
   '/js/core/activity.js',
@@ -159,7 +163,6 @@ const PRECACHE = [
   '/js/core/send-limit.js',
   '/js/core/sensitive-lists.js',
   '/js/core/sensitive-reports.js',
-  '/js/core/sensitive-seed.js',
   '/js/core/sensitive.js',
   '/js/core/seo-pages.js',
   '/js/core/session.js',
@@ -300,6 +303,7 @@ const PRECACHE = [
   '/js/features/settings/catalog.js',
   '/js/features/settings/controls.js',
   '/js/features/settings/custom-rows.js',
+  '/js/features/settings/debug-log.js',
   '/js/features/settings/delete-account.js',
   '/js/features/settings/devices-sheet.js',
   '/js/features/settings/metadata-tester.js',
@@ -334,6 +338,7 @@ const PRECACHE = [
   '/js/features/vault/lock-job.js',
   '/js/features/vault/share-notice.js',
   '/js/features/vault/unlock-card.js',
+  '/js/features/vault/vault-code.js',
   '/js/features/vault/vault-flows.js',
   '/js/features/vault/vault-unlock.js',
   '/js/main.js',
@@ -394,7 +399,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
     // allSettled: one missing file must never make the whole update fail to install
-    await Promise.allSettled(PRECACHE.map((url) => cache.add(new Request(url, { cache: 'reload' }))));
+    await Promise.allSettled(PRECACHE.map(async (url) => { const res = await fetch(new Request(url, { cache: 'reload' })); if (!res.ok) throw new Error(`precache ${url} ${res.status}`); await cache.put(url, await plain(res)); }));   // v2.7.3: not cache.add: it keeps the redirect flag of /index.html
     const libs = await caches.open(LIB_CACHE);
     await Promise.allSettled(FIREBASE_FILES.map((url) => libs.match(url).then((hit) => hit || libs.add(url))));
     await self.skipWaiting();
@@ -414,6 +419,17 @@ self.addEventListener('message', (event) => { if (event.data && event.data.type 
 
 const isLib = (url) => url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/') || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
 
+/**
+ * v2.7.3 (owner console error: "The FetchEvent for /settings resulted in a network error response: a redirected response was used for a request whose redirect mode is not 'follow'").
+ * Firebase Hosting has cleanUrls on, so it answers /index.html with a redirect to /. The install step fetched /index.html (redirects followed) and stored that answer, whose `redirected` flag stays
+ * true in the cache. A page navigation has redirect mode "manual", and the browser refuses a redirected response for it, so every navigation answered from the saved shell failed (offline, slow
+ * network, and the 3 s race). Fix: every response that is stored or handed to a navigation is first rebuilt as a plain response (same body, status and headers, `redirected` false).
+ */
+async function plain(res) {
+  if (!res || !res.redirected) return res;
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 /** v2.5.5 (owner: offline the app stayed on the splash). With Wi-Fi but no internet a request does not fail, it hangs, and every file of the app waited the full timeout one after the other
  *  (about 100 files in a chain of imports). Now: when the browser says it is offline, or a request timed out in the last 30 s, a saved copy is answered at once and refreshed in the background. */
 let netBadUntil = 0;
@@ -421,19 +437,19 @@ async function networkFirst(request, cacheKey) {
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(cacheKey || request, { ignoreSearch: false });
   if (cached && ((self.navigator && self.navigator.onLine === false) || Date.now() < netBadUntil)) {
-    fetch(request).then((res) => { if (res.ok) cache.put(cacheKey || request, res.clone()).catch(() => {}); }).catch(() => {});   // refresh quietly; the answer does not wait for it
-    return cached;
+    fetch(request).then(async (res) => { if (res.ok) cache.put(cacheKey || request, await plain(res.clone())).catch(() => {}); }).catch(() => {});   // refresh quietly; the answer does not wait for it
+    return plain(cached);
   }
   const network = fetch(request).then(async (res) => {
     // never cache an HTML page that answered a script/style request (hosting rewrite of a missing file)
     const type = res.headers.get('content-type') || '';
     const wrong = request.destination !== 'document' && /text\/html/.test(type) && ['script', 'style'].includes(request.destination);
-    if (res.ok && !wrong) cache.put(cacheKey || request, res.clone()).catch(() => {});
+    if (res.ok && !wrong) plain(res.clone()).then((copy) => cache.put(cacheKey || request, copy)).catch(() => {});
     return res;
   });
   if (!cached) return network;
   // with a cached copy, do not make the user wait longer than the timeout for a slow network
-  return Promise.race([network, new Promise((resolve) => setTimeout(() => { netBadUntil = Date.now() + 30000; resolve(cached); }, NET_TIMEOUT_MS))]).catch(() => cached);
+  return Promise.race([network, new Promise((resolve) => setTimeout(() => { netBadUntil = Date.now() + 30000; resolve(plain(cached)); }, NET_TIMEOUT_MS))]).catch(() => plain(cached));
 }
 
 /** v2.5.4: Documentation, Privacy and Terms are static pages of their own. They are kept under their OWN address (the app shell is kept under /index.html), network first like everything else.
@@ -444,7 +460,7 @@ async function publicPage(request, url) {
   try { return await networkFirst(request, key); }
   catch {
     const hit = (await caches.match(key)) || (await caches.match(request));
-    if (hit) return hit;
+    if (hit) return plain(hit);
     return new Response('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline - Linkivo</title><body style="font:16px/1.6 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 20px"><h1>You are offline</h1><p>This page was not saved on this device yet. Connect to the internet and open it once; after that it opens offline.</p><p><a href="/">Open Linkivo</a></p>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 }
@@ -468,7 +484,7 @@ self.addEventListener('fetch', (event) => {
   if (/^\/admin(\.html)?\/?$/.test(url.pathname)) return;   // v2.7.0: the admin panel is its own page, always from the network (never the app shell)
   if (request.mode === 'navigate' && PUBLIC_PAGE.test(url.pathname)) { event.respondWith(publicPage(request, url)); return; }   // v2.5.4: Documentation, Privacy, Terms are their own pages, not the app shell
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, '/index.html').catch(async () => (await caches.match('/index.html')) || Response.error()));
+    event.respondWith(networkFirst(request, '/index.html').catch(async () => (await plain(await caches.match('/index.html'))) || Response.error()));
     return;
   }
   event.respondWith(networkFirst(request));

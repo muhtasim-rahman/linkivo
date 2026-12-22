@@ -1,0 +1,41 @@
+/* Linkivo — css/admin/testing.css (v2.7.3). The Testing tools inside the admin panel: Worker status, metadata tester, debug log, resizable result box.
+   MOVED from css/pages/settings.css (owner: the whole Settings Testing section lives in the panel, not in both places). The rules are unchanged; only their home is new. */
+.ctl-end.is-wrap > .help, .ctl-end.is-wrap > .mt-ok, .ctl-end.is-wrap > .mt-bad { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.mt-ok { color: var(--success); font-weight: 650; } .mt-bad { color: var(--danger); font-weight: 650; } .mt-warn { color: var(--warning); font-weight: 650; }
+.wk-more { display: grid; gap: var(--s3); padding: 0 var(--s4) var(--s4); } .wk-more:empty { display: none; }
+.wk-problems { margin: 0; padding-left: 1.1em; display: grid; gap: var(--s2); }
+.mt-tester { display: grid; gap: var(--s3); padding: var(--s4); }
+.mt-results { display: grid; gap: var(--s3); }
+.mt-card { border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); padding: var(--s4); display: grid; gap: var(--s3); }
+.mt-head { display: flex; gap: var(--s3); align-items: flex-start; }
+.mt-fav { width: 28px; height: 28px; border-radius: 6px; background: var(--surface-2); flex: none; }
+.mt-url { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--sub); overflow-wrap: anywhere; }
+.mt-img { max-height: 140px; border-radius: 8px; border: 1px solid var(--line); width: auto; }
+.mt-log { font-family: var(--font-mono); font-size: var(--fs-xs); display: grid; gap: 2px; }
+.mt-facts { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.debug-log { font-family: var(--font-mono); font-size: var(--fs-xs); max-height: 52dvh; overflow: auto; padding: var(--s3); display: grid; gap: 4px; }
+.debug-log .l-error { color: var(--danger); } .debug-log .l-warn { color: var(--warning); }
+.mt-line { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.mt-opts { display: grid; gap: var(--s2); }
+.mt-opt { display: flex; gap: var(--s2); align-items: flex-start; min-height: 44px; cursor: pointer; }
+.mt-opt input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.mt-opt small { display: block; }
+.mt-bar { width: 100%; height: 6px; accent-color: var(--accent); }
+.mt-tools { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.mt-tester, .mt-card, .mt-results, .mt-head, .mt-line, .mt-tools, .mt-opts, .mt-opt, .wk-status, .wk-problems { min-width: 0; max-width: 100%; }
+.mt-tester { padding: var(--s3); } @media (min-width: 600px) { .mt-tester { padding: var(--s4); } }
+.mt-tester .input, .mt-tester textarea, .mt-tester select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.mt-head > :last-child, .mt-line > *, .mt-tools > * { min-width: 0; }
+.mt-log, .mt-log > *, .mt-facts, .mt-facts > *, .mt-url, .wk-status dd, .wk-status dt, .wk-problems li { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.mt-img, .mt-card img { max-width: 100%; height: auto; }
+.mt-tester .seg, .mt-tester .page-actions, .mt-card .page-actions { flex-wrap: wrap; max-width: 100%; }
+.wk-status { display: grid; grid-template-columns: minmax(0, 1fr); } @media (min-width: 520px) { .wk-status { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); } }
+.mt-tester table, .wk-status table { display: block; max-width: 100%; overflow-x: auto; }
+.mt-tools .btn, .mt-line .btn, .wk-status .btn { max-width: 100%; white-space: normal; text-align: left; }
+.mt-tester .seg { flex-wrap: wrap; max-width: 100%; }
+.mt-card img, .mt-img { max-width: 100%; height: auto; }
+.mt-head > :last-child, .mt-url, .mt-facts > * { overflow-wrap: anywhere; }
+.rz-body { overflow: auto; min-width: 0; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--r-group) var(--r-group) 0 0; background: var(--bg); padding: var(--s2); }
+.rz-grip { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-group) var(--r-group); background: var(--surface-2); color: var(--sub); cursor: ns-resize; touch-action: none; transition: background-color var(--t-micro) var(--ease), color var(--t-micro) var(--ease); }
+.rz-grip:focus-visible, .rz.is-dragging .rz-grip { background: var(--accent-soft); color: var(--accent-text); outline-offset: -2px; }
+.mt-card pre, .wk-status pre, .wk-problems { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }

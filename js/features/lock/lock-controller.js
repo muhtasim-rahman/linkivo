@@ -10,7 +10,7 @@
  * API: ensureUnlocked(session) -> Promise<boolean>   startLockWatch({ router, reinit }) -> stop()   installSensitiveGate()   lockApp()   markVerified()
  */
 import { subscribeSession, getSession } from '../../core/session.js';
-import { loadLock, getLock, subscribeLock, isLocked, lockNow, extendSession, verifyPin, resetLock, tryResume, touchSeen, openServerSession, serverSessionAlive } from '../../core/lock.js';   // v2.5.5: tryResume, touchSeen, openServerSession, serverSessionAlive
+import { reloadLockSettings, onRemoteLockOff, loadLock, getLock, subscribeLock, isLocked, lockNow, extendSession, verifyPin, resetLock, tryResume, touchSeen, openServerSession, serverSessionAlive } from '../../core/lock.js';   // v2.5.5: tryResume, touchSeen, openServerSession, serverSessionAlive
 import { log } from '../../core/logger.js';
 import { setSensitiveVerifier } from '../../core/sensitive.js';
 import { teardownData, getEngine } from '../../core/app-data.js';
@@ -67,8 +67,9 @@ export async function ensureUnlocked(session) {
 /** Locks the app right now (the Lock button, the idle timer, leaving the app, another device). Idempotent. */
 // v2.6.3 (owner: "it locks by itself after a while although I set 5 minutes"): every lock now says WHY on the lock screen and in the log. A lock on another device ends the one server session of the
 // account, so every device locks at its next keep-alive: that is shown as "Locked from another device or the session ended".
+// v2.7.3 (owner: that message kept showing although nothing was opened elsewhere, and "every device has its own timer and session"): sessions are per device now, the message is gone (`session` says nothing).
 const when = (s) => (s >= 60 ? `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? '' : 's'}` : `${s} seconds`);
-export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, idle: `Locked after ${when(away)} without activity.`, session: 'Locked from another device or the session ended.', manual: 'Locked.' }[r] || '');
+export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, idle: `Locked after ${when(away)} without activity.`, session: '', manual: 'Locked.' }[r] || '');
 export async function lockApp(router, reinit, reason = 'manual') {
   const st = getLock(); if (!st.enabled || screen) return;
   log.info('lock', 'locked', { reason, away: st.away });
@@ -84,6 +85,7 @@ export async function lockApp(router, reinit, reason = 'manual') {
 
 export function startLockWatch({ router, reinit }) {
   reinitFn = reinit;
+  onRemoteLockOff(async () => { closeAllOverlays(); await teardownData(); await reinit(); });   // v2.7.3: the lock was turned off on another device
   let lastKeep = Date.now(), busy = false, hiddenAt = 0, awayTimer = null;
   const lockIt = async (reason = 'manual') => { if (busy) return; busy = true; try { await lockApp(router, reinit, reason); } finally { busy = false; } };
   // v2.5.1 (owner): ONE auto-lock rule, `away` seconds (0 = right after the app is left, -1 = never, default 60). It counts only while Linkivo is minimized or another tab is in front.
@@ -92,7 +94,16 @@ export function startLockWatch({ router, reinit }) {
     const s = getLock(); if (!s.enabled || !s.open || busy || document.visibilityState === 'hidden') return;
     touchSeen();   // v2.5.5: the time a reload may resume from
     const now = Date.now();
-    if (now - lastKeep >= KEEP_ALIVE_MS) { lastKeep = now; if (!(await extendSession())) await lockIt('session'); }   // the server session is gone: lock this tab too
+    if (now - lastKeep >= KEEP_ALIVE_MS) {
+      lastKeep = now;
+      if (!(await extendSession())) {
+        // the server session is gone: lock this tab too. v2.7.3: unless the reason is that the lock was turned OFF on another device (its PIN is deleted and every session ended with it):
+        // look at the account's lock state first, then there is no PIN screen for a PIN that does not exist.
+        let off = false;
+        try { const e = getEngine(); if (e && e.adapter && (await reloadLockSettings(e.adapter)) && !getLock().enabled) off = true; } catch { /* lock it as before */ }
+        if (!off) await lockIt('session');
+      }
+    }
   };
   const timer = setInterval(tick, TICK_MS);
   if (timer && typeof timer === 'object' && timer.unref) timer.unref();   // (tests in Node: this timer must not keep the process alive)

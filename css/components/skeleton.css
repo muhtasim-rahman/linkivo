@@ -1,0 +1,59 @@
+/* Linkivo — css/components/skeleton.css (v2.7.3: every skeleton rebuilt, one system).
+   RULE: a skeleton is drawn with the REAL list's own classes (lib-grid, fcard, fd, lrow, lmain, ltext, bin-row ...), so it has the same container, columns, gaps, heights and breakpoints as the real thing at every
+   screen size. Only what is inside an item is a grey block. One shimmer for everything (.sk). Loaded in the HEAD of index.html because the first-paint skeleton needs it before any script runs. */
+:root { --sk-base: color-mix(in srgb, var(--text) 7%, var(--surface)); --sk-shine: color-mix(in srgb, var(--text) 9%, transparent); }
+.sk { position: relative; overflow: hidden; background: var(--sk-base); border-radius: 8px; }
+.sk::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, var(--sk-shine), transparent); animation: sk-sweep 1.3s ease-in-out infinite; }
+@keyframes sk-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .sk::after { animation: none; } }
+.sk-host { pointer-events: none; user-select: none; }
+.sk-bar { height: 12px; border-radius: 6px; }
+
+/* ---- folder tiles (Library): .lib-grid > .fcard-wrap > .fcard.fd, the same 132 px tile; the front panel is drawn like .fd-front */
+.sk-fd .sk-fd-tab { position: absolute; left: 0; top: 0; width: 46%; height: var(--tab); border-radius: 10px 10px 0 0; }
+.sk-fd .sk-fd-front { position: absolute; left: 0; right: 0; top: var(--tab); bottom: 0; display: grid; align-content: space-between; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.sk-fd-ic { width: 32px; height: 32px; border-radius: 9px; }
+.sk-fd-t { display: grid; gap: 7px; }
+/* folder rows (the list view of the Library): the real .fd-row */
+.fd-row.sk-fdrow { padding-right: var(--s3); }
+.sk-fdrow .sk-fd-ic { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.sk-fdrow .sk-fd-t { flex: 1; min-width: 0; }
+
+/* ---- link rows (Folder page, History, Duplicates): .vlist > .lrow > .lmain, 68 px */
+.sk-lrow { height: 68px; }
+.sk-lrow .lmain { padding-right: var(--s3); }
+.sk-thumb { flex: none; width: 64px; height: 44px; border-radius: 8px; }
+.sk-lines { flex: 1; min-width: 0; display: grid; gap: 8px; }
+/* link cards (the grid view): the same columns as the virtual list (min width, 10 px gap) and the card heights it uses */
+.vlist.sk-host.is-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--sk-minw, 210px), 1fr)); gap: 10px; }
+.sk-card { display: grid; align-content: start; gap: 9px; height: var(--sk-h, 200px); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--surface); overflow: hidden; padding-bottom: var(--s3); }
+.sk-card .sk-cover { height: var(--sk-cover, 104px); border-radius: 0; }
+.sk-card .sk-bar { margin-inline: var(--s3); }
+/* recycle bin rows: .bin-row.pk-row, 56 px */
+.sk-brow { height: 56px; }
+.sk-tile { flex: none; width: 32px; height: 32px; border-radius: 9px; }
+/* a heading above grouped rows (History days, Duplicate groups) */
+.sk-group-h { height: 14px; width: 22%; margin: var(--s3) var(--s1) var(--s2); }
+
+/* ---- first paint (index.html, before any script): the app's own frame. Phone and tablet: page + bottom bar. 900 px and up: the sidebar and the page. Same page padding and grid as the Library. */
+.sp-app { display: none; }
+html[data-splash='none'] .sp-app { position: absolute; inset: 0; display: flex; background: var(--bg); padding-top: var(--safe-t); }
+html[data-splash='none'] .sp-orb, html[data-splash='none'] .sp-expand, html[data-splash='none'] .splash-stage, html[data-splash='none'] .splash-ver { display: none; }
+.splash[data-mode='none'].out { animation: none; opacity: 0; transition: opacity 180ms var(--ease); }
+.spa-side { display: none; }
+.spa-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.spa-main { flex: 1; min-height: 0; overflow: hidden; width: 100%; max-width: var(--w-normal); margin: 0 auto; padding: 4px var(--s4) 0; display: grid; align-content: start; }
+.spa-head { display: grid; gap: 8px; height: 77px; align-content: center; } .spa-title { width: 44%; height: 26px; border-radius: 8px; } .spa-sub { width: 30%; height: 12px; }
+.spa-tools { display: flex; gap: var(--s2); height: 60px; align-items: center; }   /* the heights below put the first tile where the real Library puts it: 141 px (phone), 145 (tablet), 161 (desktop) */
+@media (min-width: 600px) { .spa-tools { height: 64px; } } @media (min-width: 900px) { .spa-tools { height: 68px; } } .spa-search { flex: 1; height: 44px; border-radius: var(--r-control); } .spa-btn { width: 44px; height: 44px; border-radius: var(--r-control); }
+.spa-bar { display: flex; justify-content: space-around; align-items: center; height: var(--bar-h); padding-bottom: var(--safe-b); border-top: 1px solid var(--line); background: var(--surface); } .spa-bar i { width: 28px; height: 28px; border-radius: 8px; }
+@media (min-width: 900px) {
+  .spa-side { display: grid; flex: none; width: var(--sidebar-w); gap: 8px; align-content: start; padding: 18px 12px; border-right: 1px solid var(--line); background: var(--surface); } .spa-side i { height: 40px; border-radius: 10px; } .spa-side i:first-child { height: 32px; width: 60%; margin-bottom: 14px; }
+  .spa-bar { display: none; } .spa-main { padding: var(--s4) var(--s8) 0; }   /* 16 px above the header on a desktop (4 px on a phone) */
+}
+
+/* ---- first paint only: the page's own stylesheet (library.css) is not loaded yet, so the few rules the skeleton tiles need are repeated here, scoped to .sp-app. Keep them equal to css/pages/library.css (.lib-grid, .fd);
+   tools/e2e/scenario-skeleton.mjs compares the first-paint tiles with the real ones at 360, 768 and 1280 px and fails when they drift. */
+.sp-app .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s3); }
+@media (max-width: 599px) { .sp-app .lib-grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px 10px; } }
+.sp-app .fcard { position: relative; display: block; } .sp-app .fd { height: 132px; --tab: 22px; }

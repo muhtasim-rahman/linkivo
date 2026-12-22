@@ -24,6 +24,7 @@ import { getSession } from '../../core/session.js';
 import { signOutUser } from '../auth/auth-service.js';
 import { logOut } from '../shell/shell-parts.js';
 
+// ! Unused since v2.7.3: openLog() (and the 'debug' and 'tester' rows below) belonged to Settings > Testing, which moved into the admin panel (debug-log.js, metadata-tester.js). Kept for reference.
 function openLog() {
   const lines = () => getEntries().slice().reverse().map((e) => h('div', { class: `l-${e.level}` }, `${new Date(e.t).toLocaleTimeString()} ${e.level.toUpperCase()} [${e.scope}] ${e.message}${e.data ? ' ' + JSON.stringify(e.data) : ''}`));
   const list = h('div', { class: 'group debug-log' }, lines());

@@ -21,6 +21,13 @@ import { withTimeout } from '../core/utils.js';
 
 const TREES = ['folders', 'links'];
 const RETRY_MS = 30000;
+/** v2.7.3: merge this device's page data with the account's. The record with the newer `checkedAt` wins field by field; fields only one side has are kept (it used to be "this device always wins", so a picture saved on another device never replaced an old one). */
+const pickMeta = (local, remote, id) => {
+  const l = local || {}, newer = (Number(remote.checkedAt) || 0) > (Number(l.checkedAt) || 0), rec = newer ? { ...l, ...remote, id } : { ...remote, ...l, id };
+  for (const k of Object.keys(remote)) if (rec[k] == null || rec[k] === '') rec[k] = remote[k];
+  return rec;
+};
+const RECONCILE_MS = 120000;   // v2.7.3: how often a running app compares its ids with the account's (records that left the normal tree on another device)
 const SEND_WAIT_MS = 2500;   // v2.5.4: how long one write waits for the server before the action carries on (see _persistChunk)
 
 export class CloudEngine extends Engine {
@@ -32,11 +39,13 @@ export class CloudEngine extends Engine {
     this.pending = 0;
     this.since = { folders: null, links: null };   // v2.7.0: the server time of the last pull, per tree
     this.offs = [];
+    this.subs = [];     // v2.7.3: the delta subscriptions (resync() asks each to read its tree again from the start)
     this.seq = 0;
     this.retryTimer = null;
     this._onOnline = () => this.flush();
     this.vaultCapable = true;     // v2.5.3: an account can hold locked folders (a guest engine cannot)
     this.vmeta = new Map();       // page data of OPEN locked links: memory only
+    this.staleMeta = new Set();   // v2.7.3: links whose page data changed on another device (or a full refresh happened): the next read asks the account again
   }
 
   // ---- v2.5.3: locked folders (js/engine/vault-layer.js) -----------------------------------------------------------
@@ -78,9 +87,9 @@ export class CloudEngine extends Engine {
       const rec = await this._metaIn(id, 'vault'); if (rec && this.lk.links.has(id)) this.vmeta.set(id, rec);
       return rec;
     }
-    const local = await super.getLinkMeta(id); if (local) return local;
-    if (!this.links.has(id) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null;
-    try { const v = await this.adapter.get(`linkMeta/${this.uid}/${id}`); if (!v || typeof v !== 'object') return null; const rec = { id, ...v }; await this.db.put('linkMeta', rec).catch(() => {}); return rec; } catch { return null; }
+    const local = await super.getLinkMeta(id); if (local && !this.staleMeta.has(id)) return local;
+    if (!this.links.has(id) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return local || null;
+    try { const v = await this.adapter.get(`linkMeta/${this.uid}/${id}`); this.staleMeta.delete(id); if (!v || typeof v !== 'object') return local || null; const rec = pickMeta(local, v, id); await this.db.put('linkMeta', rec).catch(() => {}); return rec; } catch { return local || null; }   // v2.7.3: stale = ask again, the newer record wins
   }
 
   /** v2.6.12: the backup also gets what only the account holds (a record this device never opened): ONE read of the whole linkMeta tree of this account, merged under this device's values. Offline: this device's copy only. */
@@ -99,7 +108,7 @@ export class CloudEngine extends Engine {
     if (this.lk.links.has(id) || !this.links.has(id) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return this.getLinkMeta(id);
     try {
       const v = await this.adapter.get(`linkMeta/${this.uid}/${id}`);
-      if (v && typeof v === 'object') { const local = (await super.getLinkMeta(id)) || {}, rec = { ...v, ...local, id }; for (const k of Object.keys(v)) if (rec[k] == null || rec[k] === '') rec[k] = v[k]; await this.db.put('linkMeta', rec).catch(() => {}); return rec; }
+      if (v && typeof v === 'object') { const rec = pickMeta(await super.getLinkMeta(id), v, id); this.staleMeta.delete(id); await this.db.put('linkMeta', rec).catch(() => {}); return rec; }
     } catch { /* fall back below */ }
     return this.getLinkMeta(id);
   }
@@ -203,18 +212,31 @@ export class CloudEngine extends Engine {
    * state change happened and `lastSync` was never touched; the settings row was also painted once and never again. Sync now sends what waits, proves the
    * connection with one tiny read, stamps `lastSync` and emits a sync event so the row repaints. Returns true when the account answered.
    */
-  async syncNow() {
+  async syncNow({ full = false } = {}) {   // v2.7.3: full = the Refresh button / pull-to-refresh / Sync now: read the whole account again, not only what changed since the last pull
     // v2.4.2 (owner): offline showed "synced" and "just now". Firebase answers a read from its memory cache while offline, so the browser's own flag is
     // checked first, and the proving read gets a time limit (a half-dead connection would otherwise wait for ever).
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { this._setState('offline'); return false; }
     this._setState('syncing');
     if (!(await this.flush())) return false;   // flush() has already set offline or error
+    if (full) { try { await withTimeout(this.resync(), 20000, 'full sync'); } catch (e) { this._setState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error'); log.warn('cloud', 'full sync failed', { code: e && e.code }); return false; } }
     try { await withTimeout(this._withRetry(() => this.adapter.get(`users/${this.uid}/meta/purgeEpoch`)), 8000, 'sync check'); }
     catch (e) { this._setState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error'); log.warn('cloud', 'sync now failed', { code: e && e.code }); return false; }
     this.lastSync = Date.now();
     if (this.syncState !== 'idle') this._setState('idle');
     this.bus.emit('event', { type: 'sync', state: 'idle', pending: this.pending, at: this.lastSync });   // always: the page repaints even when the state did not change
     return true;
+  }
+
+  /**
+   * v2.7.3 (owner: "the website's Refresh button and pull-to-refresh do nothing, they must bring the latest table data from Supabase"). Until now a refresh only sent the outbox and read one tiny value, then
+   * redrew the page from memory: a record this device had ignored or missed (the delta cursor had already passed it) never came back. Now: every tree is read again from the beginning (records with a
+   * newer `up` win, as always), then the ids are compared so records that left the normal tree (locked, purged) go. Pending local edits are never overwritten (`up` rule) or dropped (outbox rule).
+   */
+  async resync() {
+    for (const sub of this.subs) if (sub && sub.resync) await sub.resync();
+    await this._reconcileAll();
+    for (const id of this.links.keys()) this.staleMeta.add(id);   // a manual refresh: page data is read again the next time a row or a page asks for it
+    this._queueEvent('folders', ''); this._queueEvent('links', '');   // one repaint, even when nothing changed
   }
 
   _scheduleRetry() { clearTimeout(this.retryTimer); this.retryTimer = setTimeout(() => this.flush(), RETRY_MS); }
@@ -245,8 +267,9 @@ export class CloudEngine extends Engine {
           onRemove: (id) => this._applyRemoteRemoval(tree, id),
           onCursor: (c) => { this.since[tree] = c; this.db.put('meta', { key: `cursor.${tree}`, value: c }).catch(() => {}); }
         });
-        this.offs.push(sub.unsubscribe);
+        this.offs.push(sub.unsubscribe); this.subs.push(sub);
       }
+      if (typeof this.adapter.watchTick === 'function') this.offs.push(this.adapter.watchTick(() => this._reconcileAll().catch((e) => log.debug?.('cloud', 'id check failed', { message: e && e.message })), RECONCILE_MS));   // v2.7.3: do not rely on the purge signal alone (an adapter without it, as in the unit tests, simply skips this)
       this.offs.push(this.adapter.watchValue(`users/${this.uid}/meta/purgeEpoch`, (v) => this._checkEpoch(v)));
       if (this.pending === 0) this._setState('idle');
       if (!this.repaired) this._repairOnce();   // v2.5.6: in the background, never blocks the start
@@ -259,11 +282,15 @@ export class CloudEngine extends Engine {
 
   _applyRemote(tree, id, val) {
     if (!val || typeof val !== 'object') return;
-    if (this.lk[tree].has(id)) return;   // v2.5.3: this record lives in the vault tree now; a normal-tree event about the same id is the other half of a move
     const map = tree === 'folders' ? this.folders : this.links;
     const local = map.get(id);
     if (local && local.up >= val.up) return; // our own echo, or a newer local edit
+    // v2.5.3: a normal-tree event about an id this device holds as LOCKED is usually the other half of OUR move into the vault (that case has an older `up` and returned above).
+    // v2.7.3 (owner: a folder unlocked on one device stayed locked on another): a NEWER normal-tree record means it was unlocked elsewhere. It used to be ignored for ever (the cursor moves on,
+    // so it never came again); now it leaves the locked sets and is applied as a normal record.
+    if (this.lk[tree].has(id)) { this.lk[tree].delete(id); if (tree === 'links') this.vmeta.delete(id); }
     const rec = { id, ...val };
+    if (tree === 'links' && local) this.staleMeta.add(id);   // v2.7.3: the link changed on another device: its page data may have too
     if (tree === 'folders') this.folders.set(id, rec); else this._indexLink(rec);
     this.db.putMany(tree, [rec]).catch(() => {});
     this._queueEvent(tree, id);
@@ -307,6 +334,7 @@ export class CloudEngine extends Engine {
       await this._reconcileAll();
       this.purgeEpoch = value;
       await this.db.put('meta', { key: 'purgeEpoch', value });
+      if (typeof this.onEpoch === 'function') this.onEpoch();   // v2.7.3: an open vault reads its tree again
     } catch (e) { log.warn('cloud', 'purge reconcile failed', e); }
   }
 

@@ -62,6 +62,10 @@ export const vaultEntries = (engine) => ({ folders: engine.lk.folders.size, link
 
 /** Shared body of both moves. `toVault` true = lock. Returns the number of links moved. */
 async function moveFolders(engine, fids, toVault, onProgress = () => {}) {
+  engine._moving = (engine._moving || 0) + 1;   // v2.7.3: refreshVaultData() waits while a move runs
+  try { return await moveFoldersInner(engine, fids, toVault, onProgress); } finally { engine._moving -= 1; }
+}
+async function moveFoldersInner(engine, fids, toVault, onProgress = () => {}) {
   if (!engine.vaultCapable) throw Object.assign(new Error('vault_unsupported'), { code: 'unsupported' });
   const set = new Set(fids.filter((id) => { const f = engine.folders.get(id); return f && !!f.lk !== toVault; }));
   if (!set.size) return 0;
@@ -89,7 +93,8 @@ async function moveFolders(engine, fids, toVault, onProgress = () => {}) {
   const res = await runParallel(packGroups(groups, CHUNK_SIZE * 4), async (c) => { await engine._persistChunk(await withMeta(engine, c)); done += c.filter((e) => e.tree === 'links' && e.rec).length; onProgress(done, total); }, { concurrency: 4, sleep: engine.sleep });
   if (res.failed.length) throw Object.assign(new Error('move_failed'), { code: 'move_failed', failed: res.failed.length });
   await engine._persistChunk(folderRecs.map((f) => ({ tree: 'folders', id: f.id, rec: null, from: f.from })));
-  if (toVault) { engine.bus.emit('event', { type: 'change', folders: [...set], links: [], vault: true }); if (typeof engine.bumpEpoch === 'function') await engine.bumpEpoch(); }   // v2.5.6: tell the other devices the normal tree lost these records
+  engine.bus.emit('event', { type: 'change', folders: [...set], links: [], vault: true });
+  if (typeof engine.bumpEpoch === 'function') await engine.bumpEpoch();   // v2.5.6: tell the other devices the normal tree lost these records. v2.7.3: also when the vault lost records (unlock): a device with the vault open re-reads it on the signal
   return total;
 }
 

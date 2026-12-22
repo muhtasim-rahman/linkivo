@@ -159,7 +159,7 @@ function shotTab({ link, meta, engine }) {
   };
   const show = (src, text) => { hint.textContent = text; box.replaceChildren(imageTab(src, `Screenshot of ${link.host || link.url}`, null, link.fl)); };
   /** A skeleton the size of the screenshot while it is made (the owner wants a skeleton, not a spinner). */
-  const waiting = (text) => { hint.textContent = text; box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotwait', role: 'status', 'aria-label': text }, h('div', { class: 'skel pv-shotskel' }))); };
+  const waiting = (text) => { hint.textContent = text; box.replaceChildren(h('div', { class: 'pv-imgwrap pv-shotwait', role: 'status', 'aria-label': text }, h('div', { class: 'sk pv-shotskel' }))); };
   const failed = (text, ...actions) => { hint.textContent = ''; box.replaceChildren(h('div', { class: 'pv-imgwrap' }, note(text, ...actions))); };
   const btn = (label, ic, fn, disabled = false) => { const b = h('button', { type: 'button', class: 'btn btn-sm', on: { click: fn } }, icon(ic, { size: 16 }), label); b.disabled = disabled; return b; };
 

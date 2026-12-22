@@ -23,14 +23,14 @@ export const VAULT_PREFIXES = ['%', '@', '#', '$', '!'];   // v2.5.4 (owner): % 
 const KEEP_ALIVE_MS = 60000;
 const mem = createStore({ open: false, reason: '' });   // v2.5.5: `reason` = 'idle' when the 15 minute rule closed it (boot.js says so once)
 const openHooks = new Set();
-let eng = null, keepAlive = null, idleTimer = null, visHandler = null, lastActive = 0, actHandler = null;
+let eng = null, keepAlive = null, idleTimer = null, visHandler = null, lastActive = 0, actHandler = null, stopTick = null;
 /** v2.5.5 (owner): without an app lock on this device the vault closes after this long without any use (a phone app that is paused or hidden counts as unused). */
 export const VAULT_IDLE_MS = 15 * 60 * 1000;
 export const getVault = () => mem.get();
 export const subscribeVault = (fn) => mem.subscribe(fn);
 export const onVaultOpen = (fn) => { openHooks.add(fn); return () => openHooks.delete(fn); };
 /** The data layer tells this module which engine holds the records. */
-export function bindVaultEngine(engine) { eng = engine && engine.vaultCapable ? engine : null; }
+export function bindVaultEngine(engine) { eng = engine && engine.vaultCapable ? engine : null; if (eng) eng.onEpoch = () => { refreshVaultData().catch(() => {}); }; }   // v2.7.3: another device changed what is locked: an OPEN vault reads its tree again
 
 /** True when this person can use locked folders at all: a signed-in account that has set a code. Guests: never. */
 export const vaultOn = () => { const l = getLock(); return l.scope === 'account' && l.vaultSep === true; };
@@ -45,6 +45,7 @@ export function vaultCodeMatch(text, prefix = '%') {
 
 function stopTimers() {
   clearInterval(keepAlive); keepAlive = null; clearInterval(idleTimer); idleTimer = null;
+  if (stopTick) { try { stopTick(); } catch { /* ignore */ } stopTick = null; }   // v2.7.3
   if (typeof document !== 'undefined') {
     if (visHandler) { document.removeEventListener('visibilitychange', visHandler); if (typeof window !== 'undefined') window.removeEventListener('pageshow', visHandler); visHandler = null; }
     if (actHandler) { for (const t of ACTIVITY) document.removeEventListener(t, actHandler, true); actHandler = null; }
@@ -74,6 +75,28 @@ async function load(engine) {
   engine.attachVault({ folders: Object.entries(f || {}).map(([id, r]) => rec(id, r)), links: Object.entries(l || {}).map(([id, r]) => rec(id, r)) });
 }
 
+/**
+ * v2.7.3 (owner: a folder moved to / out of the vault on one device showed the old state on another): while the vault is OPEN here, its tree is read again when another device may have changed it
+ * (the purge signal, the 20 s tick, a manual refresh). Only a real difference (ids or `up`) touches the screen. Never runs during a move of our own, never when the vault is closed or quiet.
+ * Returns true when something changed.
+ */
+export async function refreshVaultData() {
+  const v = mem.get();
+  if (!eng || !v.open || v.quiet || eng._moving) return false;
+  try {
+    const uid = getLock().uid;
+    const [f, l] = await Promise.all([eng.adapter.get(`vault/${uid}/folders`), eng.adapter.get(`vault/${uid}/links`)]);
+    if (eng._moving || !mem.get().open) return false;
+    const same = (obj, set, map) => { const ids = Object.keys(obj || {}); return ids.length === set.size && ids.every((id) => set.has(id) && (map.get(id) || {}).up === obj[id].up); };
+    if (same(f, eng.lk.folders, eng.folders) && same(l, eng.lk.links, eng.links)) return false;
+    eng.attachVault({ folders: Object.entries(f || {}).map(([id, r]) => rec(id, r)), links: Object.entries(l || {}).map(([id, r]) => rec(id, r)) });
+    return true;
+  } catch (e) {
+    if (e && e.code === 'PERMISSION_DENIED') closeVaultLocal();   // the server ended the session (locked on another device, or the code changed)
+    return false;
+  }
+}
+
 /** Verifies the code with the Worker (a wrong one counts toward the lockout like any PIN), loads the vault into the engine and starts the timers. Throws on a wrong code. */
 /** `quiet: true` (v2.5.4, owner) opens ONLY the server session, for locking a folder: the folders that are already locked are not loaded, so they do not appear for a second or two and vanish again. */
 export async function openVault(code, { quiet = false } = {}) {
@@ -99,6 +122,7 @@ export async function openVault(code, { quiet = false } = {}) {
     document.addEventListener('visibilitychange', visHandler);
     if (typeof window !== 'undefined') window.addEventListener('pageshow', visHandler);
   }
+  if (!quiet && eng.adapter && eng.adapter.watchTick) stopTick = eng.adapter.watchTick(() => refreshVaultData(), 20000);   // v2.7.3
   if (!quiet) {
     eng.reconcileVault().catch((e) => log.warn('vault', 'unfinished move not completed', e));
     eng.purgeExpired().catch(() => {});   // locked items deleted more than 15 days ago go for good, like everything else

@@ -1,9 +1,12 @@
 /**
  * Linkivo — js/admin/api.js  (v2.7.2)
  * Purpose: the admin panel's one way to talk to the Worker (the admin's own sign-in token on every call) and the words for its errors.
- * API: setAuth(fb) -> void   call(path, body) -> Promise<data>   say(code) -> string   downloadJson(name, data)
+ * v2.7.3: an answer "not_found" from a /admin/ route means the Cloudflare Worker is older than this panel (routes missing): it becomes the code `worker_old`, so every view can say "Update the Worker"
+ *          instead of a generic error. workerInfo() reads /health (public) and compares the version with the one this build expects.
+ * API: setAuth(fb) -> void   call(path, body) -> Promise<data>   say(code) -> string   downloadJson(name, data)   workerInfo() -> { ok, version, old, expected }
  */
 import { WORKER_URL } from '../core/config.js';
+import { EXPECTED_WORKER, isWorkerOutdated } from '../core/worker-client.js';
 
 let fb = null;
 export const setAuth = (f) => { fb = f; };
@@ -11,7 +14,7 @@ const ERR = {
   wrong_pin: 'Wrong PIN.', locked_out: 'Too many tries. Wait a moment.', bad_pin: 'Use 4 to 8 digits.', no_pin: 'There is no PIN yet.',
   stale_login: 'Sign out and sign in again in the app, then come back: a fresh sign-in is needed to create a PIN.',
   forbidden: 'Your level cannot do this.', locked: 'The panel is locked. Enter your PIN.', bad_request: 'That was not accepted. Check the values.', bad_value: 'That value is not allowed.',
-  no_such_account: 'No account with that e-mail. They must have signed in to Linkivo once.', rate_limited: 'Slow down for a moment.', firebase_db_failed: 'The Firebase list could not be changed. Try again.'
+  worker_old: 'Update the Worker.', no_such_account: 'No account with that e-mail. They must have signed in to Linkivo once.', rate_limited: 'Slow down for a moment.', firebase_db_failed: 'The Firebase list could not be changed. Try again.'
 };
 export const say = (code) => ERR[code] || `Something went wrong (${code || 'offline'}).`;
 
@@ -22,8 +25,21 @@ export async function call(path, body = {}) {
   try { res = await fetch(`${WORKER_URL}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
   catch { const e = new Error('offline'); e.code = 'offline'; throw e; }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) { const e = new Error(data.error || `http_${res.status}`); e.code = data.error; e.status = res.status; throw e; }
+  if (!res.ok || data.ok === false) {
+    const e = new Error(data.error || `http_${res.status}`); e.code = data.error; e.status = res.status;
+    if (e.code === 'not_found' && /^\/admin\//.test(path)) { e.code = 'worker_old'; e.message = 'worker_old'; }   // v2.7.3: that route does not exist on this Worker: it is older than the panel
+    throw e;
+  }
   return data;
+}
+
+/** v2.7.3: which Worker answers, and is it the one this panel was built for? Never throws. */
+export async function workerInfo() {
+  try {
+    const r = await fetch(`${WORKER_URL}/health`, { cache: 'no-store' }), d = await r.json().catch(() => ({}));
+    const version = d.version || d.v || '';
+    return { ok: r.ok, version, old: !version || isWorkerOutdated(version), expected: EXPECTED_WORKER };
+  } catch { return { ok: false, version: '', old: false, expected: EXPECTED_WORKER, offline: true }; }
 }
 
 /** Hands a JSON file to the browser (a link the page clicks itself). */

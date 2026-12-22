@@ -4,8 +4,8 @@
  *          in the preview. The decision is made on this device from
  *            1. the DOMAIN lists, 2. the WORD lists (title, description, keywords, tags and the words of the address), 3. the flag the Worker may have put on the link (l.fl),
  *          minus the links the person (or the community) marked "Not a sensitive URL".
- *          Lists: the built-in seed (sensitive-seed.js) + the Realtime Database node `sensitiveLists` (public read, edited by the owner in the console; refreshed at most every 12 hours and
- *          cached for offline use). Pictures themselves can not be analysed here (no free way to do that on a phone), so a link is judged by its text and site.
+ *          Lists: the database row `sensitiveLists` (table app_config, public read, edited in the admin panel; v2.7.3: nothing is built into the app any more). Refreshed at most every 12 hours,
+ *          cached on the device for offline use. Pictures themselves can not be analysed here (no free way to do that on a phone), so a link is judged by its text and site.
  * Reports: "Not a sensitive URL" is applied at once for the person (saved on this device). For an account it is also counted in `sensitiveReports/<key>` (one vote per person, enforced by the
  *          database rules). When 5 different people reported the same address, any of them can add it to the shared whitelist `sensitiveSafe/<key>` (the rules check the count), and from then on
  *          nobody sees it blurred. A few reports alone change nothing for others.
@@ -17,7 +17,6 @@
  *      LISTS_NODE  SAFE_NODE  REPORT_NODE  REPORT_THRESHOLD
  */
 import { publicGet } from '../engine/supabase-adapter.js';
-import { SEED_DOMAINS, SEED_WORDS } from './sensitive-seed.js';
 import { dedupeKey, hostOf } from './url-tools.js';
 import { prefs } from './local-prefs.js';
 import { log } from './logger.js';
@@ -61,11 +60,13 @@ export function buildMatcher({ domains = [], words = [] } = {}) {
 }
 
 // ---- the live matcher: seed + cached database lists ------------------------------------------------------------------------------------------
-const seedList = (arr) => arr.map((s) => String(s));
+// v2.7.3 (owner: "the sensitive list must not be in the code, always from Supabase"): there is NO built-in list any more. The lists are the row `sensitiveLists` of the database table app_config
+// (public read, so guests get it too; edited in the admin panel under Moderate > Lists). This device keeps the last copy it downloaded (offline use). The very first start without a connection
+// has no list yet, so nothing is blurred until the first download succeeds (a few seconds after the app opens).
 let matcher = null;
 function rebuild() {
   const c = prefs.get(K_LISTS, null) || {};
-  matcher = buildMatcher({ domains: [...seedList(SEED_DOMAINS), ...(Array.isArray(c.domains) ? c.domains : [])], words: [...seedList(SEED_WORDS), ...(Array.isArray(c.words) ? c.words : [])] });
+  matcher = buildMatcher({ domains: Array.isArray(c.domains) ? c.domains : [], words: Array.isArray(c.words) ? c.words : [] });
 }
 const get = () => matcher || (rebuild(), matcher);
 
@@ -113,12 +114,12 @@ export const announceSensChange = () => { try { if (typeof window !== 'undefined
 export async function refreshLists({ fetchFn = typeof fetch === 'function' ? fetch : null, force = false } = {}) {
   if (!fetchFn || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { ok: false };
   const c = prefs.get(K_LISTS, null);
-  if (!force && c && Date.now() - (c.t || 0) < HALF_DAY) return { ok: true, cached: true };
+  if (!force && c && c.v === 2 && Date.now() - (c.t || 0) < HALF_DAY) return { ok: true, cached: true };   // v2.7.3: a copy saved by an older version (no `v`) is refreshed at once: it only held the few entries added in the database, the starter lists used to be in the code
   try {
     const raw = await publicGet(LISTS_NODE, fetchFn);
     const d = parseEntries(raw && raw.domains), w = parseEntries(raw && raw.words);
     const pack = (p) => [...p.a, ...p.v.map((s) => `v:${s}`)];
-    prefs.set(K_LISTS, { t: Date.now(), domains: pack(d), words: pack(w) }); rebuild();
+    prefs.set(K_LISTS, { v: 2, t: Date.now(), domains: pack(d), words: pack(w) }); rebuild();
     return { ok: true, domains: d.a.length + d.v.length, words: w.a.length + w.v.length };
   } catch (e) { log.debug?.('sensitive', 'lists not refreshed', { message: e && e.message }); return { ok: false }; }
 }

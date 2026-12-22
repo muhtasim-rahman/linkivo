@@ -3,17 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Linkivo</title>
+  <title>Linkivo admin</title>
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#060d1a">
   <link rel="icon" href="/assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="/css/core/tokens.css">
   <link rel="stylesheet" href="/css/core/base.css">
+  <!-- v2.7.3: the Testing tools are the app's own (moved from Settings), so they bring the app's button, field and toast styles. -->
+  <link rel="stylesheet" href="/css/components/buttons.css">
+  <link rel="stylesheet" href="/css/components/forms.css">
+  <link rel="stylesheet" href="/css/components/feedback.css">
+  <link rel="stylesheet" href="/css/components/toast.css">
   <link rel="stylesheet" href="/css/admin/admin.css">
+  <link rel="stylesheet" href="/css/admin/testing.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@600;700;800&display=swap">
 </head>
 <body class="adm">
-  <!-- v2.7.0: the admin panel. A plain page of its own (not the app shell); everything is drawn by /js/admin/admin.js. -->
-  <main id="adm-root" class="adm-wrap" aria-live="polite"></main>
+  <!-- v2.7.0: the admin panel. A plain page of its own (not the app shell); everything is drawn by /js/admin/admin.js (v2.7.3: Layout A). -->
+  <div id="adm-root" aria-live="polite"></div>
+  <div class="toast-host" id="toast-host" aria-live="polite" aria-atomic="false"></div>
   <script type="module" src="/js/admin/admin.js"></script>
 </body>
 </html>

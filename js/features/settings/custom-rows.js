@@ -12,8 +12,7 @@ import { relativeTime, dateTime, plural } from '../../core/format.js';
 import { prefs } from '../../core/local-prefs.js';
 import { installState, installStatus, promptInstall } from '../../core/install.js';
 import { checkForUpdates, updateState } from '../../core/update.js';
-import { health, healthCheck, EXPECTED_WORKER, isWorkerOutdated } from '../../core/worker-client.js';
-import { statusNodes } from './worker-status.js';   // v2.6.1
+// ! v2.7.3: the worker-client and worker-status imports went with the Metadata service row (admin panel now)
 import { getEngine } from '../../core/app-data.js';
 
 import { aboutCard, developerCard, appDetails as appDetailsNodes } from './about-card.js';
@@ -84,27 +83,7 @@ function sync() {
   return box;
 }
 
-function worker() {
-  const out = h('span', { class: 'help', text: 'Not checked' });
-  const more = h('div', { class: 'wk-more' });   // v2.6.1: the setup check (admins): what is set up and whether it works
-  const btn = h('button', { type: 'button', class: 'btn btn-sm', text: 'Check' });
-  btn.addEventListener('click', async () => {
-    btn.classList.add('is-loading'); more.replaceChildren();
-    const r = await health();
-    const old = r.ok && isWorkerOutdated(r.version);
-    const stamp = r.ok && r.data && r.data.updated ? `, updated ${r.data.updated}` : '';
-    out.textContent = r.ok ? `Online, version ${r.version}${stamp}, ${r.ms} ms${old ? `. Outdated: this app expects ${EXPECTED_WORKER}. Paste the newest worker.js into Cloudflare and press Deploy.` : ''}` : `Not reachable (${r.error || 'error'})`;
-    out.className = r.ok && !old ? 'mt-ok' : 'mt-bad';
-    if (r.ok && isAdminView()) {
-      const c = await healthCheck();
-      if (c.ok) more.replaceChildren(...statusNodes(c.check));
-      else more.replaceChildren(h('p', { class: 'help', text: c.error === 'rate_limited' ? 'The setup check was run too often. Try again in a minute.' : 'The setup check is not available on this Worker version or for this account.' }));
-    }
-    btn.classList.remove('is-loading');
-  });
-  // v2.6.0 (owner screenshot): the long status text sat in a no-shrink end slot and squeezed the label to one letter per line. The row now wraps (stack) and the text may break.
-  return h('div', null, row('Metadata service', 'The Cloudflare Worker that reads page titles and icons.', h('span', { class: 'ctl-end is-wrap' }, out, btn), { stack: true }), more);
-}
+// ! v2.7.3: function worker() (the Settings > Testing > Metadata service row) moved to the admin panel: renderWorkerCheck() in worker-status.js.
 
 // ---- v2.2.0: import, export and Recycle Bin rows ----------------------------------------------------------------------------
 function importData(ctx) {
@@ -162,5 +141,5 @@ function chipPos() {
 }
 
 export function renderCustom(name, ctx) {
-  return ({ chipPos, install, update, about, developer, appDetails, account, sync, worker, importData, exportData, recycleBin, syncPick, adminView: adminViewRow, security: () => securityRows({ row }), historyKeep: historyKeepRow })[name]?.(ctx) ?? h('div');
+  return ({ chipPos, install, update, about, developer, appDetails, account, sync, importData, exportData, recycleBin, syncPick, adminView: adminViewRow, security: () => securityRows({ row }), historyKeep: historyKeepRow })[name]?.(ctx) ?? h('div');
 }

@@ -29,7 +29,7 @@ import { log } from '../core/logger.js';
 // ! old (v2.6.12): RELOAD_AT 380. v2.6.13 (owner): refresh 180, reload 350, ring from 220.
 export const THRESHOLD = 180, REST = 72, MAX = 460, RELOAD_START = 220;
 export const REFRESH_AT = THRESHOLD, RELOAD_AT = 350, RELOAD_GAP = RELOAD_START - REFRESH_AT;
-const CHIP = 30, HIDDEN = -(CHIP + 12);
+const CHIP = 36, HIDDEN = -(CHIP + 12);   // v2.7.3: 30 -> 36 (the look)
 
 /** v2.6.10: 1:1 with the finger up to the reload height (so 225 and 400 are real pull heights), then it stiffens and never passes `max`. */
 export const pullDistance = (dy, max = MAX) => (dy <= 0 ? 0 : dy <= RELOAD_AT ? Math.min(dy, max) : Math.min(max, RELOAD_AT + (dy - RELOAD_AT) * 0.3));

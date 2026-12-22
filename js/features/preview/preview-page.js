@@ -310,7 +310,9 @@ export async function mount(container, ctx) {
     el.addEventListener('touchstart', down, { passive: true }); el.addEventListener('touchmove', move, { passive: true }); el.addEventListener('touchend', up, { passive: true }); el.addEventListener('touchcancel', () => { s = null; }, { passive: true });
     return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', up); };
   }
-  const detachSwipe = [attachSwipe(panel), attachSwipe(tabsEl)];
+  // v2.7.3 (owner): sliding the TAB ROW sideways only scrolls the row; it must not switch the tab (it also glitched against the row's own scrolling). Only a swipe in the content below switches tabs.
+  // ! const detailsSwipe = [attachSwipe(panel), attachSwipe(tabsEl)];   (the tab row listener was removed)
+  const detachSwipe = [attachSwipe(panel)];
   const edgeStrips = () => {
     panel.querySelectorAll('.pv-edge').forEach((n) => n.remove());
     if (!panel.querySelector('iframe') || !matchMedia('(pointer: coarse)').matches) return;

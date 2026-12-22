@@ -4,6 +4,7 @@
  *          Why (owner: "after a PIN popup the page jumps / the button closes the popup instead of resetting"): every popup pushes and later removes a browser history entry, and
  *          chaining several of them (close one, open the next 160 ms later, re-start the app in between) raced with those entries. One popup = one entry, and the work that
  *          restarts the page happens only after the popup is gone and its history entry has settled (flow.finish()).
+ * v2.7.3: stagePad({ extra: 'Forgot PIN?' }) adds a quiet link under the pad; pressing it resolves with PAD_EXTRA.
  * API: openPinFlow({ title }) -> Promise<flow>
  *        flow.setTitle(text)  flow.tone('danger'|null)  flow.show(node)  flow.working(text)  flow.closed (Promise, resolves with the popup's end)  flow.isOpen()
  *        flow.finish() -> Promise  closes the popup and waits until it is gone and the history entry has settled (use before restarting the page)
@@ -44,7 +45,9 @@ export async function openPinFlow({ title = '' } = {}) {
 
 /** v2.6.2 (owner): what stagePad resolves with when its `back` button ("Start over") was pressed. */
 export const PAD_BACK = '\u0000back';
-export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue', check = null, digits = 0, known = false, back = '' } = {}) {   // digits: a fixed length (the 6-digit vault code, v2.5.2). known (v2.5.4, owner): the pad asks for the EXISTING app PIN, so it holds exactly that many digits (4 stays 4)
+/** v2.7.3: what stagePad resolves with when its `extra` link ("Forgot PIN?", "Change code") was pressed. The caller runs that flow inside the same popup, then shows the pad again if it wants. */
+export const PAD_EXTRA = '\u0000extra';
+export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue', check = null, digits = 0, known = false, back = '', extra = '' } = {}) {   // digits: a fixed length (the 6-digit vault code, v2.5.2). known (v2.5.4, owner): the pad asks for the EXISTING app PIN, so it holds exactly that many digits (4 stays 4)
   return new Promise((resolve) => {
     const lead = h('p', { class: 'pin-text', text });
     let settled = false;
@@ -58,7 +61,8 @@ export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue
     } });
     flow.onClose(() => end(null));
     const backBtn = back ? h('button', { type: 'button', class: 'btn btn-quiet pf-back', text: back, on: { click: () => end(PAD_BACK) } }) : null;
-    flow.show(h('div', { class: 'pin-sheet' }, lead, pad.el, backBtn), pad);
+    const extraBtn = extra ? h('button', { type: 'button', class: 'btn btn-quiet pf-back pf-extra', text: extra, on: { click: () => end(PAD_EXTRA) } }) : null;   // v2.7.3
+    flow.show(h('div', { class: 'pin-sheet' }, lead, pad.el, backBtn, extraBtn), pad);
     if (notice) pad.message(notice, 'error');
     requestAnimationFrame(() => pad.focus());
   });

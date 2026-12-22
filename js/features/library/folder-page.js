@@ -313,7 +313,7 @@ export async function mount(container, ctx) {
     paintHead(all.length); paintChips(all); paintBar();
     info.textContent = st.rows.length === all.length ? '' : `${st.rows.length} of ${all.length} links`;
     // v2.6.9 (owner: skeleton wherever a list loads): no links yet while the account is still loading is a skeleton, not "This folder is empty"
-    if (!all.length && dataWaiting(engine)) { st.skel = true; gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(skeletonRows(st.view === 'grid' ? 'card' : 'link', 6)); return; }
+    if (!all.length && dataWaiting(engine)) { st.skel = true; gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(st.view === 'grid' ? skeletonRows('card', 6, cardLayout(pref(LIB.gridCols))) : skeletonRows('link', 6)); return; }   // v2.7.3: cards use the layout the real cards use
     { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: data is here but the skeleton has only just been drawn: keep it a moment
     if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the content eases in where the skeleton was
     st.skel = false;

@@ -4,6 +4,7 @@
  *          Features call getEngine() / getQueue(); nothing else decides which engine is used.
  * API: initData(session) -> Promise<void>   teardownData() -> Promise<void>   getEngine() getQueue() getImportLog() getHistory() recordOpen(link, src) dataReady() -> boolean
  */
+import { watchQueue } from './wake-lock.js';
 import { closeVaultLocal, bindVaultEngine, subscribeVault } from './vault.js';
 import { registerVaultMoveJob } from '../features/vault/lock-job.js';   // v2.5.3
 import { toast } from '../ui/toast.js';
@@ -37,7 +38,7 @@ async function openSessionDb(session) {
   if (!box) return openPlainDb(inner, { account: session.mode !== 'guest' });   // v2.7.2: a sealed copy left from a lock that is off now must not be read as it is
   return openEncryptedDb(inner, box, { discardUnreadable: session.mode !== 'guest' });
 }
-let engine = null, queue = null, scope = null, settingsSync = null, importLog = null, devices = null, history = null;
+let engine = null, queue = null, scope = null, settingsSync = null, importLog = null, devices = null, history = null, stopAwake = null;
 
 export async function initData(session) {
   const wanted = session.mode === 'guest' ? 'guest' : session.mode === 'account' ? session.user.uid : null;
@@ -55,6 +56,7 @@ export async function initData(session) {
     engine.subscribe((e) => { if (e.type === 'vault-failed') { closeVaultLocal(); toast('Locked folders were closed because they could not be saved. Unlock again and retry.', { type: 'error' }); } });
     setMasterReader(session.mode === 'account' ? (key) => engine.adapter.get(`metaMaster/${key}`) : null);   // v2.6.1: an account reads single records of the shared list straight from the database (guests ask the Worker)
     registerImportJobs({ queue, engine, fetchMeta }); // v2.2.0: import and title-fetch handlers must exist before start() resumes interrupted jobs
+    stopAwake = watchQueue(queue, () => prefs.get('import.keepAwake', true) !== false);   // v2.7.4: any background task keeps the screen on
     await queue.start();
     pruneJobs(queue).catch(() => {});
     importLog = createImportLog({ adapter: session.mode === 'account' ? engine.adapter : null, uid: session.mode === 'account' ? session.user.uid : null, queue, autoDays: () => (prefs.get('import.autoClear', true) ? 3 : 0) }); // v2.2.2: Recent imports follow the account
@@ -82,7 +84,10 @@ function startHistory(session) {
 }
 export const getHistory = () => history;
 /** Records that a link was opened. `src` is "click" (opened the site), "preview" (opened in the preview) or "random". Never throws. */
-export const recordOpen = (link, src) => { try { return history ? history.record({ link, src }) : null; } catch { return null; } };
+export const recordOpen = (link, src) => {
+  try { window.dispatchEvent(new Event('lk:opened')); } catch { /* no window (tests) */ }   // v2.7.4: the app lock gives reading a link more time (away-watch.js)
+  try { return history ? history.record({ link, src }) : null; } catch { return null; }
+};
 
 /** v2.2.1: mirrors the settings catalog's preferences to users/<uid>/settings (js/core/settings-sync.js). A failure here must never break the app. */
 async function startSettingsSync(uid) {
@@ -128,6 +133,7 @@ export const getSettingsSync = () => settingsSync;
 export const getDevices = () => devices;
 
 export async function teardownData() {
+  stopAwake?.(); stopAwake = null;
   setMasterReader(null);   // v2.6.1: nobody is signed in on this engine any more
   closeVaultLocal();   // v2.5.2: logout, account switch and the app lock all empty the vault's memory
   bindVaultEngine(null);

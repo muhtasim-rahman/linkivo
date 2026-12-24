@@ -19,6 +19,7 @@ serviceAccount*.json
 # release zips 
 # ----------------------
 /*.zip
+*.zip
 
 # tooling / local output
 # ----------------------

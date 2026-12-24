@@ -85,6 +85,20 @@
     })();
   </script>
   <script>
+    // v2.7.4 (owner): the start skeleton has the shape of the page being opened: the sign-in shape when signed out, none behind the PIN pad. The hint is written by js/boot.js.
+    (function () {
+      var get = function (k) { try { return JSON.parse(localStorage.getItem('lk:' + k)); } catch (e) { return null; } }; // prefs-ok: runs before any module
+      var hint = get('boot.hint'), p = location.pathname.replace(/\/+$/, '') || '/';
+      var inside = get('mode') === 'guest' || (hint ? !!hint.in : !!get('device.login')), out = !inside;
+      var s = 'none';
+      if (hint && hint.lock && inside) s = 'none';
+      else if (/^\/(terms|privacy|docs(\/[^\/]+)?)$/.test(p)) s = 'text';
+      else if (p === '/login' || (!inside && out && p !== '/share' && p !== '/auth/action' && p !== '/admin-reset')) s = 'login';
+      else if (inside) s = p === '/' || p === '/library' ? 'grid' : /^\/(folder|search|random|duplicates|profile\/(history|activity)|link)(\/|$)/.test(p) ? 'list' : /^\/(settings|menu|profile)(\/|$)/.test(p) ? 'panel' : p === '/import' ? 'box' : 'none';
+      document.documentElement.dataset.skel = s;
+    })();
+  </script>
+  <script>
     // v2.5.5 (owner): an address that is not a page of the app goes to the stand-alone 404 page BEFORE anything else (no splash, no app lock). tests keep this list equal to js/features/shell/routes.js.
     (function () {
       var p = location.pathname.replace(/\/+$/, '') || '/';
@@ -135,11 +149,14 @@
   <div class="splash" id="splash" data-mode="pending" role="status" aria-label="Loading Linkivo">
     <!-- v2.6.13: the app skeleton, seen when no splash is due (html[data-splash="none"]) -->
     <div class="sp-app" aria-hidden="true">
+      <div class="spa-login"><i class="sk spa-mark"></i><i class="sk spa-l-t"></i><i class="sk spa-l-s"></i><i class="sk spa-in"></i><i class="sk spa-in"></i><i class="sk spa-go"></i></div>
+      <div class="spa-text"><i class="sk spa-title"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
       <div class="spa-side"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
       <div class="spa-col"><div class="spa-main">
         <div class="spa-head"><i class="sk spa-title"></i><i class="sk spa-sub"></i></div>
         <div class="spa-tools"><i class="sk spa-search"></i><i class="sk spa-btn"></i></div>
-        <div class="lib-grid sk-host"><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:62%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:70%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:54%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:66%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:58%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><i class="sk sk-fd-tab"></i><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:72%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div></div>
+        <div class="spa-list"><div class="spa-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="spa-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="spa-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="spa-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="spa-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div><div class="spa-row"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span></div></div><div class="spa-panel"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div><div class="spa-box"><i class="sk"></i></div>
+        <div class="lib-grid sk-host"><div class="fcard-wrap"><div class="fcard fd sk-fd"><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:62%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:70%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:54%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:66%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:58%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div><div class="fcard-wrap"><div class="fcard fd sk-fd"><div class="sk-fd-front"><i class="sk sk-fd-ic"></i><div class="sk-fd-t"><i class="sk sk-bar" style="width:72%;height:14px"></i><i class="sk sk-bar" style="width:36%;height:10px"></i></div></div></div></div></div>
       </div><div class="spa-bar"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div></div>
     </div>
     <div class="sp-expand" id="sp-expand"></div>

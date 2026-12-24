@@ -52,7 +52,7 @@ export function setAskOnReload(on) {
   if (on === true) clearResume(); else { const s = store.get(); if (box && s.enabled && s.open && s.scope !== 'none') saveResume(scopeKey(s), box); }
 }
 /** The app is on screen (or was just left): remembers the time for a resume after a reload. Cheap, never throws. */
-export function touchSeen() { const s = store.get(); if (s.enabled && s.open && !askOnReload() && s.scope !== 'none') touchResume(scopeKey(s)); }
+export function touchSeen(hold = 0) { const s = store.get(); if (s.enabled && s.open && !askOnReload() && s.scope !== 'none') touchResume(scopeKey(s), hold); }
 const isNetworkError = (e) => !!e && !e.code && (e.status === undefined || e.status === 0 || e.name === 'TypeError');
 /** v2.5.2: the Worker answers every vault call with the lock view; this copies the vault fields (code exists, hidden entry, prefix) into the store and the device copy. */
 export function applyServerLock(l) {
@@ -83,7 +83,11 @@ export async function loadLock(session, adapter = null) {
   // v2.5.4 (owner: the installed app did not open offline and sat on the splash): the read of the lock state was awaited without a limit, and a Firebase read made while offline can wait for ever.
   // Offline (or slower than 4 s) the copy kept on this device is used, which is also what the next line does after any failure.
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  try { if (offline && adapter) throw new Error('offline'); v = adapter ? await withTimeout(adapter.get(`users/${uid}/lockState`), 4000, 'lock state') : null; if (v) prefs.set(cacheKey(uid), v); else if (adapter) prefs.remove(cacheKey(uid)); }
+  // v2.7.4 (owner: the PIN pad must appear at once): when this device already knows the lock is ON, the pad is shown from that copy and the account is read again behind it (reloadLockSettings).
+  // An unknown or OFF lock is still read first, so a lock that was turned on elsewhere is never skipped.
+  const known = prefs.get(cacheKey(uid), null);
+  if (known && known.app === true) v = known;
+  else try { if (offline && adapter) throw new Error('offline'); v = adapter ? await withTimeout(adapter.get(`users/${uid}/lockState`), 4000, 'lock state') : null; if (v) prefs.set(cacheKey(uid), v); else if (adapter) prefs.remove(cacheKey(uid)); }
   catch (e) { log.warn('lock', 'lock state not read, using the copy on this device', e); v = prefs.get(cacheKey(uid), null); }
   const L = v || {};
   store.set({ scope: 'account', uid, ready: true, enabled: L.app === true, hasPin: L.pin === true, vaultSep: L.vaultSep === true, hideVault: L.hideVault === true, vaultPrefix: ['@', '#', '%', '$', '!'].includes(L.vaultPrefix) ? L.vaultPrefix : '%', away: normAway(L.away), open: L.app !== true });
@@ -158,7 +162,7 @@ export async function tryResume() {
   try {
     const r = await readResume(scopeKey(s));
     if (!r) return false;
-    if (!resumeAllowed({ away: s.away, seen: r.seen })) { clearResume(); return false; }
+    if (!resumeAllowed({ away: s.away, seen: r.seen, hold: r.hold })) { clearResume(); return false; }
     const known = s.scope === 'guest' ? (guestRec() || {}).verifier : prefs.get(verKey(s.uid), '');
     if (known && known !== r.verifier) { clearResume(); return false; }   // the PIN was changed since: ask for it
     let offline = false;
@@ -202,9 +206,9 @@ export async function lockNow() {
   const s = store.get(); setBox(null); store.set({ open: false, offline: false });
   if (s.scope === 'account') { try { await securePost('/lock', { scope: 'all' }); } catch (e) { log.warn('lock', 'the server session could not be ended', e); } }
 }
-export async function extendSession() {
+export async function extendSession(hold = 0) {
   const s = store.get(); if (s.scope !== 'account' || !s.enabled || !s.open) return true;
-  try { await securePost('/lock/extend'); return true; }
+  try { await securePost('/lock/extend', hold ? { hold } : {}); return true; }
   catch (e) { if (e && e.code === 'locked') return false; return true; }   // a network error is not a lock
 }
 export async function enableLock(pin) {

@@ -4,11 +4,13 @@
  *          A tiny player on top of the browser's own <video> (no library: nothing to load, no CSP change, fully in the app's colours). It replaces the native control bar, which looked different on every browser.
  *          The box keeps a 16:9 shape while the video loads (no collapse to 130 px, no jump), then takes the real shape of the video. States: loading, buffering, playing, error (with an Open in new tab link).
  *          Controls: play/pause (also a tap on the picture), time, seek bar, mute + volume, speed (1x, 1.25x, 1.5x, 2x, 0.75x), fullscreen. Keys (box focused): Space or K play, Left/Right 5 s, M mute, F fullscreen.
+ *          v2.7.4: gestures (video-gestures.js: double tap, hold for 2x), volume slider, Up/Down and J/L keys, fullscreen turns a wide video sideways and has a Rotate button (where the browser allows).
  *          The bar fades away while a video plays and nobody moves; it comes back on move, tap, focus or pause.
  * API: createVideoPlayer({ src, title, openHref }) -> { el, dispose }       fmtTime(sec) -> 'm:ss' | 'h:mm:ss'      clampAspect(w, h) -> number      nextSpeed(cur) -> number      SPEEDS
  */
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
+import { attachGestures } from './video-gestures.js';
 
 export const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 export const nextSpeed = (cur) => SPEEDS[(Math.max(0, SPEEDS.indexOf(cur)) + 1) % SPEEDS.length];
@@ -29,7 +31,9 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
   const mute = h('button', { type: 'button', class: 'vp-b', 'aria-label': 'Mute', 'data-tip': 'Mute' }, icon('volume', { size: 20 }));
   const speed = h('button', { type: 'button', class: 'vp-b vp-speed', 'aria-label': 'Playback speed', 'data-tip': 'Speed', text: '1x' });
   const full = h('button', { type: 'button', class: 'vp-b', 'aria-label': 'Fullscreen', 'data-tip': 'Fullscreen' }, icon('expand', { size: 20 }));
-  const bar = h('div', { class: 'vp-bar' }, play, time, seek, mute, speed, full);
+  const vol = h('input', { type: 'range', class: 'vp-seek vp-vol', min: '0', max: '100', step: '5', value: '100', 'aria-label': 'Volume' });
+  const turn = h('button', { type: 'button', class: 'vp-b vp-turn', 'aria-label': 'Rotate the screen', 'data-tip': 'Rotate' }, icon('refresh', { size: 20 }));
+  const bar = h('div', { class: 'vp-bar' }, play, time, seek, mute, vol, speed, turn, full);
   const box = h('div', { class: 'vp is-loading', tabindex: '0', role: 'group', 'aria-label': `Video player: ${title}` }, video, spinner, big, bar);
   box.style.setProperty('--vp-ar', String(16 / 9));
   let idleTimer = 0, seeking = false;
@@ -43,9 +47,16 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
   };
   const wake = () => { box.classList.add('is-awake'); clearTimeout(idleTimer); if (!paused()) idleTimer = setTimeout(() => box.classList.remove('is-awake'), 2600); };
   const toggle = () => { if (paused()) { const r = video.play(); if (r && r.catch) r.catch(() => {}); } else video.pause(); wake(); };
+  const seekBy = (s) => { video.currentTime = Math.max(0, Math.min(video.duration || 1e9, video.currentTime + s)); wake(); };
+  const setVolume = (v) => {
+    const n = Math.max(0, Math.min(1, v)); video.volume = n; video.muted = n === 0;
+    gestures.note(Math.abs(video.volume - n) > 0.01 ? 'Use the volume buttons' : `Volume ${Math.round(n * 100)}%`); wake();   // iPhones keep the volume to their own buttons
+  };
+  let sideways = '';
+  const orient = (to) => { const o = screen.orientation; if (!o || !o.lock) return; if (!to) { sideways = ''; try { o.unlock(); } catch { /* not locked */ } return; } sideways = to; o.lock(to).catch(() => {}); };
   const clock = () => { const d = video.duration; time.textContent = `${fmtTime(video.currentTime)} / ${fmtTime(d)}`; if (!seeking && d > 0) seek.value = String(Math.round((video.currentTime / d) * 1000)); seek.style.setProperty('--vp-p', `${(Number(seek.value) / 10).toFixed(1)}%`); };
   const goFull = () => { const d = document; if (d.fullscreenElement) d.exitFullscreen && d.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen().catch(() => {}); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
-  const fsChange = () => { const on = document.fullscreenElement === box; box.classList.toggle('is-fs', on); full.replaceChildren(icon(on ? 'shrink' : 'expand', { size: 20 })); full.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen'); };
+  const fsChange = () => { const on = document.fullscreenElement === box; box.classList.toggle('is-fs', on); orient(on && video.videoWidth > video.videoHeight ? 'landscape' : ''); turn.hidden = !on || !(screen.orientation && screen.orientation.lock); full.replaceChildren(icon(on ? 'shrink' : 'expand', { size: 20 })); full.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen'); };
 
   video.addEventListener('loadedmetadata', () => { box.style.setProperty('--vp-ar', String(clampAspect(video.videoWidth, video.videoHeight))); box.classList.remove('is-loading'); clock(); });
   video.addEventListener('loadeddata', () => box.classList.remove('is-loading'));
@@ -62,7 +73,11 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
   });
 
   big.addEventListener('click', toggle); play.addEventListener('click', toggle);
-  video.addEventListener('click', toggle);
+  const gestures = attachGestures(box, video, { toggle, seekBy, setVolume, fullscreen: () => { goFull(); wake(); } });
+  turn.hidden = true; turn.addEventListener('click', () => { orient(sideways === 'landscape' ? 'portrait' : 'landscape'); wake(); });
+  vol.addEventListener('input', () => setVolume(Number(vol.value) / 100));
+  video.addEventListener('volumechange', () => { const v = video.muted ? 0 : video.volume; vol.value = String(Math.round(v * 100)); vol.style.setProperty('--vp-p', `${v * 100}%`); });
+  vol.style.setProperty('--vp-p', '100%');
   mute.addEventListener('click', () => { video.muted = !video.muted; wake(); });
   speed.addEventListener('click', () => { const n = nextSpeed(video.playbackRate); video.playbackRate = n; speed.textContent = `${n}x`; wake(); });
   full.addEventListener('click', () => { goFull(); wake(); });
@@ -75,10 +90,12 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
     if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
     else if (k === 'arrowleft') { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); wake(); }
     else if (k === 'arrowright') { e.preventDefault(); video.currentTime = Math.min(video.duration || 1e9, video.currentTime + 5); wake(); }
+    else if (k === 'j' || k === 'l') { e.preventDefault(); seekBy(k === 'j' ? -10 : 10); gestures.note(k === 'j' ? '−10 s' : '+10 s', k === 'j' ? -1 : 1); }
+    else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); setVolume((video.muted ? 0 : video.volume) + (k === 'arrowup' ? 0.1 : -0.1)); }
     else if (k === 'm') { video.muted = !video.muted; wake(); }
     else if (k === 'f') { goFull(); }
   });
   document.addEventListener('fullscreenchange', fsChange);
   sync(); wake();
-  return { el: box, dispose: () => { clearTimeout(idleTimer); document.removeEventListener('fullscreenchange', fsChange); try { video.pause(); } catch { /* ignore */ } video.removeAttribute('src'); video.load(); } };
+  return { el: box, dispose: () => { clearTimeout(idleTimer); gestures.dispose(); if (sideways) orient(''); document.removeEventListener('fullscreenchange', fsChange); try { video.pause(); } catch { /* ignore */ } video.removeAttribute('src'); video.load(); } };
 }

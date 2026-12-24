@@ -205,7 +205,8 @@
 /* v2.6.8 (owner, screenshot): card borders showed at the right of the fixed header while the list scrolled under it. The header's colour now bleeds sideways to the edges of the screen (a box-shadow does not add scroll width), so nothing can show beside it. */
 .fp-head::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); pointer-events: none; }
 /* the round scroll-to-top button: shows after a long scroll, slides out to the right edge when you are near the top again */
-.fp-top { position: fixed; right: var(--s4); bottom: calc(var(--dock-b, 84px) + 14px); z-index: 30; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); translate: calc(100% + var(--s4) + 8px) 0; opacity: 0; pointer-events: none; transition: translate var(--t-std) var(--ease), opacity var(--t-std) var(--ease); }
+.fp-top { position: fixed; right: var(--s4); bottom: calc(var(--dock-b, 84px) + 14px); z-index: 30; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); translate: calc(100% + var(--s4) + 8px) 0; opacity: 0; pointer-events: none; transition: translate var(--t-std) var(--ease), opacity var(--t-std) var(--ease), bottom var(--t-std) var(--ease); }
+html:has(.selbar.dock:not([hidden]), .dock .selbar:not([hidden])) .fp-top { bottom: calc(var(--dock-b, 84px) + 92px); }   /* v2.7.4: above the selection bar and its count */
 .fp-top.is-on { translate: 0 0; opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .fp-top:hover { background: var(--surface-2); } }
 @media (prefers-reduced-motion: reduce) { .fp-top { transition: none; } }

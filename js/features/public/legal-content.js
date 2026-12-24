@@ -9,7 +9,8 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.7.3';   // v2.7.3: re-read; no new personal data is collected or shared (the blur lists come from the database for everyone, nothing about you is sent; sessions are per device; the admin PIN is for admins only)
+export const REVIEWED_FOR = '2.7.4';   // v2.7.4: optional visit statistics (Cloudflare Web Analytics, Google Analytics), active days per account, device-local lock choices
+// ! old: export const REVIEWED_FOR = '2.7.3';   // v2.7.3: re-read; no new personal data is collected or shared (the blur lists come from the database for everyone, nothing about you is sent; sessions are per device; the admin PIN is for admins only)
 // ! old: export const REVIEWED_FOR = '2.7.2.1';   // v2.7.0: the data moved to Supabase (the photo too); imgbb and the Realtime Database are gone from the text
 // ! old: export const REVIEWED_FOR = '2.6.13';   // v2.6.13: the setting that switched off the browser-side metadata services was removed (text updated); links of locked folders are not sent to them; a pending screenshot address is kept on the device for up to 10 minutes
 // ! old: export const REVIEWED_FOR = '2.6.12';   // v2.6.12: re-read; no new data is collected or shared (Save for later keeps the same link record plus a viewed mark `rlv`; the Linkivo backup you export now also holds the page data, History and your synced settings, which stays in YOUR file; the selection bar and the new settings are on the device / in your synced settings; nothing new goes to a third party)
@@ -28,7 +29,7 @@ export const PRIVACY = {
   lead: 'What Linkivo stores, where it goes, who can see it, how long it stays and how you take it back. Written from how the app actually works.',
   summary: [
     'Your links are yours. They are stored in your own account, or only on your own device if you use Linkivo as a guest.',
-    'Linkivo has no ads, no analytics and no tracking cookies. Nothing is sold or shared for marketing.',
+    'Linkivo has no ads and no advertising or tracking cookies. Visit statistics without cookies may be switched on by the owner, and you can switch them off. Nothing is sold or shared for marketing.',
     'Your app PIN and your locked-folder code are never stored as text. They are checked on a server, and the database refuses to open your data without a valid session.',
     'To show titles, pictures and previews, Linkivo asks other services about the address of a link. The list is below, service by service.',
     'You can export everything, delete things, and delete your whole account at any time.'
@@ -63,6 +64,7 @@ export const PRIVACY = {
         ['Your blur choice for a link', 'Whether you chose to blur, or not to blur, one particular link: a one-way code made from the address, and your choice.', 'Your account, readable only by you. Guests: this device.'],
         ['Lock information', 'Whether the app lock and the locked folders are switched on, the chosen code symbol, and the auto-lock time. Never the PIN or the code.', 'Your account; a copy on the device.'],
         ['Background jobs', 'Jobs that continue on the server when the app is closed (for example fetching titles): the list of link IDs, progress, status and time.', 'Your account; finished jobs are removed automatically two days later.'],
+        ['Active days (accounts)', 'On which days an account was used: the account ID and the date, nothing else. Used to count active accounts.', 'The database, readable only by the server; removed after 120 days.'],
         ['Deleted-account record', 'If you delete your account: your account ID and email address, the deletion time, the day it will be removed for good, and a small summary of what the account held (shown to you before you confirm).', 'Firebase, until the account is purged.']] } },
 
     { id: 'pin', h: 'PIN, locked folders and what protects your data', items: [
@@ -71,7 +73,7 @@ export const PRIVACY = {
       'Wrong guesses are counted on the server, and the wait between tries grows. This stops guessing even if someone has your device.',
       'With the app lock on, the database only opens for your account after the PIN was verified (a short server session). While the app is locked, the library is removed from the screen and from memory.',
       'The library copy that is kept on a device is encrypted with a key made from your PIN while the app lock is on. A short PIN (4 digits) is weaker against someone who copies the stored data and guesses offline; six or more digits are much better. For extra safety, also use your device\'s own app lock.',
-      'By default a reload does not ask for the PIN again while the Auto lock time has not passed. To allow that, the key of the stored copy is kept on this device in a form that can be used but never read out, together with the time you last used the app; it is deleted when the app locks, when the PIN or the lock changes, and when you log out. Turn on "Ask for the PIN on every reload" in Settings > Security > App lock to keep the key in memory only.',
+      'By default a reload does not ask for the PIN again while the Auto lock time has not passed. To allow that, the key of the stored copy is kept on this device in a form that can be used but never read out, together with the time you last used the app; it is deleted when the app locks, when the PIN or the lock changes, and when you log out. Turn on "Ask for the PIN on every reload" in Settings > Privacy & Security > App lock to keep the key in memory only.',
       'So that the PIN also works without internet, a signed-in device keeps a check value derived from your PIN (not the PIN). It lets someone who copies the stored data test PIN guesses offline, which the encrypted copy already allows. Without internet only the data on this device opens; locked folders do not. When the internet is back, the PIN is asked once more to open the server session.',
       'Locked folders live under their own path in the database that needs a separate server session. They lock again when the app locks; where the app lock is off on a device they lock on a reload and after 15 minutes without use. While they are locked they are not in memory, in the stored copy on the device, in search, in exports or in the history list. Opening a link from a locked folder is listed in History only while the folders stay unlocked, in memory, and is gone when they lock again.',
       'The app lock has one server session for your account. Locking on one device (the Lock now button, or its Auto lock time) ends that session, so your other devices lock at their next check. The lock screen says why it locked.',
@@ -84,7 +86,7 @@ export const PRIVACY = {
       'To load links faster for everyone, the page details Linkivo finds for a link (title, description, tags, pictures, and a mark if the page says it is adult or violent) are kept once in a shared list. This is anonymous: a record holds no account, no folder, no device and not even the link address. It is found with a one-way code made from the address, so only a person who already has that exact link can look it up. Nobody can browse the list.',
       'Links with a password, token or key in the address, and private document sites, are never shared.'],
       items: [
-        'Settings > Security > "Share page details anonymously" turns sharing off completely, from then on. Linkivo asks once more before it is turned off, because sharing helps everyone and does not expose your links.',
+        'Settings > Privacy & Security > "Share page details anonymously" turns sharing off completely, from then on. Linkivo asks once more before it is turned off, because sharing helps everyone and does not expose your links.',
         '"Include locked folders" decides whether page details of links in locked folders are shared too, never the folder, its name or you. When it is off, Linkivo asks again each time folder lock is set up or its code is changed, and you can allow or refuse.',
         'Details that were already shared can not be taken back, because they are not linked to you.'] },
 
@@ -102,11 +104,13 @@ export const PRIVACY = {
           ['Google favicon service', 'The small site icon next to a link.', 'The site\'s domain name, from your browser.'],
           ['Supabase (database and file storage)', 'Keeping your account data and your profile photo.', 'Your folders, links, history, settings, profile and photo.'],
           ['Google Fonts and flagcdn.com', 'Fonts and small country flags.', 'A normal file request from your browser.'],
+          ['Cloudflare Web Analytics (only when the owner switched it on)', 'Counting visits without cookies. It is loaded only when the first address of a visit has no link, folder or search text in it.', 'The page address (Cloudflare does not record search words in it; it can contain a random folder or link ID), your network address and browser type.'],
+          ['Google Analytics (only when the owner switched it on)', 'Counting visits without cookies and without advertising features.', 'Only the kind of page (for example Library or a folder page), your network address and browser type. Never links, folder names, search words or your email.'],
           ['YouTube (privacy-enhanced mode)', 'The introduction video, only after you press play, and videos inside a preview.', 'Loaded only when you press play. YouTube then handles that request under its own policy.']] },
       p: ['Because these services are free and can change, the list is kept up to date with each release. Pictures and videos are never copied into Linkivo; only their addresses are kept.'] },
 
     { id: 'storage', h: 'Cookies and storage on your device', items: [
-      'Linkivo does not set advertising or tracking cookies and has no analytics.',
+      'Linkivo does not set advertising or tracking cookies. Its optional visit statistics run without cookies; switch them off in Settings, Privacy & Security. A browser that asks not to be tracked is not counted.',
       'It uses your browser\'s storage to work: local storage for settings, IndexedDB for the cached library and unfinished jobs, and the service worker\'s cache for the app files, so the app opens quickly and can open offline.',
       'Firebase Authentication keeps your sign-in in the browser\'s storage so you stay signed in.',
       'Clearing your browser data removes all of this. For a guest that also removes the library.'] },

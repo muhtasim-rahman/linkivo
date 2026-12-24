@@ -9,6 +9,7 @@
  *          folder out (the scope becomes those folders), the first chip selects or clears all.
  * API: openExport({ engine, scope, title? }) -> Promise<void>      downloadBlob(blob, name)
  */
+import { withAwake } from '../../core/wake-lock.js';
 import { backupSettings } from './backup-settings.js';   // v2.6.12
 import { getHistory } from '../../core/app-data.js';
 import { h } from '../../core/dom.js';
@@ -197,7 +198,7 @@ export async function openExport({ engine, scope = { type: 'all' }, title = 'Exp
       return;
     }
     try {
-      const r = await runExport({ engine, scope, formatId: fmtId, options: { ...opts, fileName: fileName.trim() || undefined, passphrase: fmtId === NATIVE_ID && secret.on ? pass1.value : undefined }, app: appInfo.version, history: getHistory(), settings: backupSettings });
+      const r = await withAwake(() => runExport({ engine, scope, formatId: fmtId, options: { ...opts, fileName: fileName.trim() || undefined, passphrase: fmtId === NATIVE_ID && secret.on ? pass1.value : undefined }, app: appInfo.version, history: getHistory(), settings: backupSettings }));
       downloadBlob(r.blob, r.name); await logActivity(engine, 'export', `${r.count} links as ${fmtId}${r.encrypted ? ' (protected)' : ''}`);
       if (fmtId === NATIVE_ID) markBackupDone();   // v2.5.3: the backup reminder counts from here
       toast(`Exported ${plural(r.count, 'link')} (${formatBytes(r.size)}).`); wipeSecret(); sheet.close();

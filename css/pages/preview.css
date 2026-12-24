@@ -270,3 +270,17 @@ html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n { display: none !
 .pv-edge { position: absolute; top: 0; bottom: 0; width: 22px; z-index: 3; touch-action: pan-y; } .pv-edge.is-l { left: 0; } .pv-edge.is-r { right: 0; }
 .pv-reblur { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 4; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); font: 600 var(--fs-sm) var(--font-ui); cursor: pointer; }
 .pv-rel-rand[aria-disabled] { opacity: 0.35; pointer-events: none; }
+
+/* ---- v2.7.4 (owner): the floating "Open in new tab" and "Blur again" buttons never sit on the buttons at the bottom of the Screenshot and Details tabs */
+.pv-stage:has(.pv-fab, .pv-reblur) .pv-shotbody, .pv-stage:has(.pv-fab, .pv-reblur) .pv-tabbody:has(.pv-det-actions) { padding-bottom: 72px; }
+
+/* ---- v2.7.4: video gestures and volume */
+.vp-v { touch-action: manipulation; -webkit-touch-callout: none; }
+.vp.is-fs .vp-v { touch-action: none; }
+.vp-hud { position: absolute; left: 50%; top: 18%; z-index: 3; translate: -50% 0; padding: 8px 14px; border-radius: 999px; background: rgb(0 0 0 / 0.66); color: #fff; font: 700 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; }
+.vp-hud.is-on { opacity: 1; animation: vp-hud 220ms var(--ease); }
+.vp-hud[data-side='-1'] { left: 20%; top: 45%; } .vp-hud[data-side='1'] { left: 80%; top: 45%; }
+@keyframes vp-hud { from { scale: 0.8; opacity: 0; } }
+.vp-bar .vp-vol { flex: 0 0 84px; min-width: 0; }
+@media (max-width: 599px) { .vp-bar .vp-vol { display: none; } .vp.is-fs .vp-bar .vp-vol { display: block; } }
+@media (prefers-reduced-motion: reduce) { .vp-hud.is-on { animation: none; } }

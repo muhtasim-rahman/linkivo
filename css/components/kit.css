@@ -91,10 +91,10 @@ html[data-kb='open'] .task-chip.is-moved { opacity: 1; pointer-events: auto; tra
   .icard-perks { display: flex; gap: var(--s2); } .icard-perks li { padding: 0 12px; font-size: var(--fs-sm); }
 }
 @media (max-width: 380px) { .icard-text span { display: none; } }
-.icard.is-done { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-group); box-shadow: none; }
+.icard.is-done { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s3) var(--s4); background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-group); box-shadow: none; }
 .icard.is-done .icard-text strong { font: 650 var(--fs) var(--font-ui); } .icard.is-done .icard-text span { color: var(--sub); opacity: 1; display: block; font-size: var(--fs-xs); }
-.icard-tick { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--success); color: #fff; flex: none; }
-.icard-note-ic { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+.icard-tick { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); flex: none; }   /* v2.7.4: the same tile as the rows around it */
+.icard-note-ic { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); flex: none; }
 .icard.is-note { border-style: dashed; }
 
 /* v2.2.3: the suggestion after login (Library only): a dock above the bottom bar, a single compact row */

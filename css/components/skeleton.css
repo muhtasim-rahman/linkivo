@@ -10,8 +10,7 @@
 .sk-bar { height: 12px; border-radius: 6px; }
 
 /* ---- folder tiles (Library): .lib-grid > .fcard-wrap > .fcard.fd, the same 132 px tile; the front panel is drawn like .fd-front */
-.sk-fd .sk-fd-tab { position: absolute; left: 0; top: 0; width: 46%; height: var(--tab); border-radius: 10px 10px 0 0; }
-.sk-fd .sk-fd-front { position: absolute; left: 0; right: 0; top: var(--tab); bottom: 0; display: grid; align-content: space-between; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.sk-fd .sk-fd-front { position: absolute; left: 0; right: 0; top: 0;   /* v2.7.4: one plain card, no folder tab */ bottom: 0; display: grid; align-content: space-between; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .sk-fd-ic { width: 32px; height: 32px; border-radius: 9px; }
 .sk-fd-t { display: grid; gap: 7px; }
 /* folder rows (the list view of the Library): the real .fd-row */
@@ -57,3 +56,17 @@ html[data-splash='none'] .sp-orb, html[data-splash='none'] .sp-expand, html[data
 .sp-app .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s3); }
 @media (max-width: 599px) { .sp-app .lib-grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px 10px; } }
 .sp-app .fcard { position: relative; display: block; } .sp-app .fd { height: 132px; --tab: 22px; }
+
+/* ---- v2.7.4: one start skeleton per kind of page (html[data-skel], set by the inline script of index.html). Default = the Library grid. */
+.spa-list, .spa-panel, .spa-box, .spa-login, .spa-text { display: none; }
+html:is([data-skel='list'], [data-skel='panel'], [data-skel='box']) .sp-app .lib-grid { display: none; }
+html[data-skel='list'] .spa-list { display: grid; gap: var(--s3); }
+.spa-row { display: flex; align-items: center; gap: var(--s3); min-height: 56px; } .spa-row > i { flex: none; width: 56px; height: 42px; border-radius: 8px; } .spa-row > span { display: grid; flex: 1; gap: 8px; } .spa-row > span i { display: block; width: 64%; height: 12px; } .spa-row > span i + i { width: 34%; height: 10px; }
+html[data-skel='panel'] .spa-panel { display: grid; gap: var(--s3); } .spa-panel i { display: block; height: 96px; border-radius: var(--r-group); }
+html[data-skel='panel'] .spa-tools { display: none; }
+html[data-skel='box'] .spa-box { display: block; } .spa-box i { display: block; height: 220px; border-radius: var(--r-group); }
+html[data-skel='box'] .spa-tools { display: none; }
+html:is([data-skel='login'], [data-skel='text'], [data-skel='none']) .sp-app :is(.spa-side, .spa-col) { display: none; }
+html[data-skel='login'] .sp-app .spa-login { display: grid; justify-items: center; align-content: center; gap: var(--s3); width: min(360px, calc(100% - 40px)); margin: 0 auto; }
+.spa-login i { display: block; width: 100%; height: 46px; border-radius: var(--r-control); } .spa-login .spa-mark { width: 56px; height: 56px; border-radius: 16px; } .spa-login .spa-l-t { width: 56%; height: 24px; } .spa-login .spa-l-s { width: 72%; height: 12px; margin-bottom: var(--s3); }
+html[data-skel='text'] .sp-app .spa-text { display: grid; align-content: start; gap: var(--s3); width: min(720px, calc(100% - 40px)); margin: 72px auto 0; } .spa-text i { display: block; height: 12px; border-radius: 6px; } .spa-text .spa-title { width: 40%; height: 28px; margin-bottom: var(--s3); } .spa-text i:nth-child(even) { width: 92%; } .spa-text i:last-child { width: 58%; }

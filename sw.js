@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.7.3';
+const VERSION = '2.7.4';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -65,6 +65,7 @@ const PRECACHE = [
   '/assets/icons/icon-maskable-512.png',
   // BEGIN GENERATED (node "@ Creator/tools/gen-precache.mjs")
   '/css/admin/admin.css',
+  '/css/admin/panel.css',
   '/css/admin/testing.css',
   '/css/components/buttons.css',
   '/css/components/feedback.css',
@@ -100,15 +101,24 @@ const PRECACHE = [
   '/css/pages/splash.css',
   '/js/admin/admin.js',
   '/js/admin/api.js',
+  '/js/admin/boot.js',
+  '/js/admin/charts.js',
+  '/js/admin/control.js',
+  '/js/admin/dashboard.js',
   '/js/admin/icons.js',
   '/js/admin/kit.js',
+  '/js/admin/panel.js',
   '/js/admin/pin-tools.js',
+  '/js/admin/session.js',
+  '/js/admin/table.js',
   '/js/admin/testing.js',
   '/js/admin/views.js',
+  '/js/admin/why.js',
   '/js/boot.js',
   '/js/core/accent-surfaces.js',
   '/js/core/activity.js',
   '/js/core/admin.js',
+  '/js/core/analytics.js',
   '/js/core/app-data.js',
   '/js/core/app-defaults.js',
   '/js/core/app-info.js',
@@ -118,6 +128,7 @@ const PRECACHE = [
   '/js/core/blur.js',
   '/js/core/clear-local.js',
   '/js/core/clipboard-watch.js',
+  '/js/core/config-watch.js',
   '/js/core/config.js',
   '/js/core/countries.js',
   '/js/core/crypto-box.js',
@@ -262,6 +273,8 @@ const PRECACHE = [
   '/js/features/library/recycle-bin-page.js',
   '/js/features/library/saved-later.js',
   '/js/features/library/saved-prefs.js',
+  '/js/features/lock/account-confirm.js',
+  '/js/features/lock/away-watch.js',
   '/js/features/lock/forgot-pin.js',
   '/js/features/lock/lock-actions.js',
   '/js/features/lock/lock-controller.js',
@@ -280,6 +293,7 @@ const PRECACHE = [
   '/js/features/preview/preview-tabs.js',
   '/js/features/preview/report-flow.js',
   '/js/features/preview/sens-section.js',
+  '/js/features/preview/video-gestures.js',
   '/js/features/preview/video-player.js',
   '/js/features/profile/banner-carousel.js',
   '/js/features/profile/country-picker.js',

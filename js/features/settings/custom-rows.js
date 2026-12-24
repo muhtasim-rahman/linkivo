@@ -21,7 +21,8 @@ import { accountRows } from './account-card.js';
 import app from '../../core/app-info.js';
 import { syncRow } from './sync-picker.js';
 import { adminChip } from '../../ui/admin-badge.js';
-import { isAdminAccount, isAdminView, subscribeAdmin, getAdminViewMode, hideAdmin } from '../../core/admin.js';
+import { openSheet } from '../../ui/sheet.js';
+import { isAdminAccount, isAdminView, subscribeAdmin, hideAdmin } from '../../core/admin.js';
 import { KEEP_OPTIONS } from '../../core/history.js';
 import { createSelect } from '../../ui/select.js';
 import { securityRows } from '../lock/security-popups.js';
@@ -117,12 +118,11 @@ function historyKeepRow() {
 /* ! Removed in v2.4.2 (owner): the "Open History" row of the History section; historyOpenRow() is gone with its catalog entry. */
 function adminViewRow() {
   const box = h('div');
+  const ask = () => openSheet({ title: 'View the app as a normal user?', body: 'For testing. Every admin feature and badge is hidden on this device, at once and after any reload, and this row goes away too. To get the admin features back, log out and sign in again.',
+    actions: [{ label: 'Cancel' }, { label: 'Switch', variant: 'primary', onClick: () => { hideAdmin(); toast('Now a normal user. Log out and sign in again to be an admin.', { duration: 5000 }); } }] });
   const render = () => {
-    if (!isAdminAccount()) { box.replaceChildren(); box.hidden = true; return; }
-    box.hidden = false;
-    const cur = getAdminViewMode();
-    const sel = createSelect({ options: [{ value: 'admin', label: 'Admin' }, { value: 'normal', label: 'Normal user' }], value: cur, label: 'View the app as', align: 'end', onChange: (v) => { if (v === 'normal') { hideAdmin(); toast('Now a normal user. Log out and sign in again to get the admin features back.', { duration: 6000 }); } render(); } });
-    box.replaceChildren(row('View the app as', 'For testing. Normal user hides every admin feature and badge on this device, at once and after any reload. This row goes away too. To get the admin features back, log out and sign in again.', sel, { admin: true }));
+    box.hidden = !isAdminAccount();
+    box.replaceChildren(...(box.hidden ? [] : [row('View as a normal user', 'For testing.', h('button', { type: 'button', class: 'btn btn-sm', on: { click: ask } }, 'Switch'), { admin: true })]));
   };
   subscribeAdmin(render); render(); return box;
 }

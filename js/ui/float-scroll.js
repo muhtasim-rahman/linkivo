@@ -6,6 +6,8 @@
  *          default overlay scrollbar: nothing in this file runs there.
  *          One document-wide listener serves every scroller (the page, sheets, menus, lists), so no page has to attach anything.
  *          Vertical scrolling only: horizontal rows already hide their bar and have edge fades or arrows (ui/scroll-row.js).
+ *          v2.7.4: the thumb stays while the pointer is anywhere along the right edge (full height, also for the page itself), and pressing above or below it pages towards the pointer,
+ *          again and again while held, like a native bar.
  * API: startFloatScroll() -> stop()          thumbGeometry({ scrollTop, scrollHeight, clientHeight, trackHeight, min }) -> { size, offset } | null (pure)
  */
 const HIDE_MS = 900, EDGE = 22, INSET = 6, MIN_THUMB = 36, GRAB = 20;
@@ -28,6 +30,7 @@ export function startFloatScroll() {
   document.body.appendChild(layer);
   root.classList.add('fscroll');
   const bars = new Map();   // scroller -> { thumb, timer, drag }
+  let near = null, holding = 0;   // v2.7.4: the scroller whose edge the pointer is on; the repeat timer of a press on the track
 
   const frame = (el) => {   // the visible box of the scroller (the document scrolls as a whole on the public pages)
     if (el === document.scrollingElement || el === document.documentElement || el === document.body) return { top: 0, left: 0, right: innerWidth, height: innerHeight, whole: true };
@@ -39,10 +42,11 @@ export function startFloatScroll() {
     // v2.6.4 (owner): menus (.pop) and the side columns of the docs pages scroll without any bar. Anything can opt out with data-no-fsb.
     if (el.closest && el.closest('.pop, .pub-side, .pub-right, [data-no-fsb]')) return false;
     const oy = getComputedStyle(el).overflowY;
+    if (el === document.scrollingElement) return oy !== 'hidden' && getComputedStyle(document.body).overflowY !== 'hidden';   // v2.7.4: the page scrolls with overflow "visible"
     return oy === 'auto' || oy === 'scroll' || oy === 'overlay';
   };
   const drop = (el) => { const b = bars.get(el); if (!b) return; clearTimeout(b.timer); b.thumb.remove(); bars.delete(el); };
-  const hideSoon = (el, ms = HIDE_MS) => { const b = bars.get(el); if (!b) return; clearTimeout(b.timer); b.timer = setTimeout(() => { if (b.drag || b.hover) return hideSoon(el, 400); b.thumb.classList.remove('is-on'); }, ms); };
+  const hideSoon = (el, ms = HIDE_MS) => { const b = bars.get(el); if (!b) return; clearTimeout(b.timer); b.timer = setTimeout(() => { if (b.drag || b.hover || near === el || holding) return hideSoon(el, 400); b.thumb.classList.remove('is-on'); }, ms); };
 
   function show(el) {
     if (!el.isConnected) { drop(el); return; }
@@ -81,17 +85,37 @@ export function startFloatScroll() {
     if (!bars.has(t) && !canScroll(t) && t !== document.scrollingElement) return;
     show(t);
   };
-  // Pointer near the right edge of a scrollable area: show its thumb so it can be grabbed (checked at most every 90 ms).
+  // Pointer on the right edge of a scrollable area (anywhere along its height): show its thumb and keep it while the pointer stays.
+  const edgeAt = (e) => {
+    let el = e.target && e.target.classList && e.target.classList.contains('fsb') ? [...bars].find(([, b]) => b.thumb === e.target)?.[0] : e.target, depth = 0;
+    while (el && el.nodeType === 1 && depth++ < 24) {
+      const sc = el === document.documentElement || el === document.body ? document.scrollingElement : el;
+      if (canScroll(sc)) { const f = frame(sc), d = f.right - e.clientX; return d <= EDGE && d >= -2 && e.clientY >= f.top && e.clientY <= f.top + f.height ? sc : null; }
+      el = el.parentElement;
+    }
+    const page = document.scrollingElement;   // over a fixed header or bar: the page's own edge
+    if (page && e.target !== layer && innerWidth - e.clientX <= EDGE && canScroll(page) && !e.target.closest?.('dialog, .sheet, .pop')) return page;
+    return null;
+  };
   let last = 0;
   const onMove = (e) => {
     if (e.pointerType && e.pointerType !== 'mouse') return;
-    const now = performance.now(); if (now - last < 90) return; last = now;
-    let el = e.target, depth = 0;
-    while (el && el.nodeType === 1 && depth++ < 14) {
-      if (el === layer || (el.classList && el.classList.contains('fsb'))) return;
-      if (canScroll(el)) { const f = frame(el); if (f.right - e.clientX <= EDGE && f.right - e.clientX >= -2) show(el); return; }
-      el = el.parentElement;
-    }
+    const now = performance.now(); if (now - last < 60) return; last = now;
+    near = edgeAt(e); if (near) show(near);
+  };
+  const stopHold = () => { clearTimeout(holding); holding = 0; removeEventListener('pointerup', stopHold, true); removeEventListener('blur', stopHold); };
+  /** A press on the empty part of the track: one page towards the pointer, then repeated while held, until the thumb is under the pointer. */
+  const onDown = (e) => {
+    if (e.button !== 0 || (e.pointerType && e.pointerType !== 'mouse') || e.target.closest?.('button, a, input, select, textarea, label, [role="button"], .fsb')) return;
+    const sc = edgeAt(e); if (!sc || innerWidth <= 0) return;
+    const f = frame(sc); if (f.right - e.clientX > GRAB - 4) return;   // only the narrow strip where the bar is drawn
+    const height = () => (f.whole ? innerHeight : sc.clientHeight);
+    const where = () => { const g = thumbGeometry({ scrollTop: sc.scrollTop, scrollHeight: sc.scrollHeight, clientHeight: height(), trackHeight: f.height - INSET * 2 }); if (!g) return 0; const top = f.top + INSET + g.offset; return e.clientY < top ? -1 : e.clientY > top + g.size ? 1 : 0; };
+    const dir = where(); if (!dir) return;
+    e.preventDefault(); e.stopPropagation();
+    const step = (wait) => { if (where() !== dir) return; sc.scrollBy({ top: dir * height() * 0.9, behavior: 'auto' }); show(sc); holding = setTimeout(() => step(90), wait); };
+    stopHold(); addEventListener('pointerup', stopHold, true); addEventListener('blur', stopHold);
+    step(320);
   };
   const onResize = () => { bars.forEach((b) => b.thumb.classList.remove('is-on')); };
   // v2.6.8 (owner): when a popup closes (or Back leaves a page) its thumb stayed for a second. A watcher on the document drops every thumb whose scroller is gone or hidden, in the next frame.
@@ -104,9 +128,10 @@ export function startFloatScroll() {
 
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   document.addEventListener('pointermove', onMove, { passive: true });
+  document.addEventListener('pointerdown', onDown, true);
   addEventListener('resize', onResize);
   return function stop() {
-    document.removeEventListener('scroll', onScroll, true); document.removeEventListener('pointermove', onMove); removeEventListener('resize', onResize); removeEventListener('popstate', onPop); if (watch) watch.disconnect(); cancelAnimationFrame(sweeping);
+    document.removeEventListener('scroll', onScroll, true); document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerdown', onDown, true); stopHold(); removeEventListener('resize', onResize); removeEventListener('popstate', onPop); if (watch) watch.disconnect(); cancelAnimationFrame(sweeping);
     [...bars.keys()].forEach(drop); layer.remove(); root.classList.remove('fscroll');
   };
 }

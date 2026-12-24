@@ -35,7 +35,7 @@ export function openInPreview(e, l, router) {
   if (prefs.get('lib.openIn', 'preview') !== 'preview') return false;
   e.preventDefault(); router.navigate(`/link/${encodeURIComponent(l.id)}`); return true;
 }
-export const openLink = (l) => { const href = safeHref(l.url); if (href !== '#') { window.open(href, '_blank', 'noopener,noreferrer'); import('../../core/app-data.js').then((d) => d.recordOpen(l, 'click')).catch(() => {}); } };   // dynamic: app-data reaches this module through the import jobs   // v2.4.1: opening the site itself goes to History
+export const openLink = (l) => { const href = safeHref(l.url); if (href !== '#') { window.open(href, '_blank', 'noopener,noreferrer'); window.dispatchEvent(new Event('lk:opened')); import('../../core/app-data.js').then((d) => d.recordOpen(l, 'click')).catch(() => {}); } };   // dynamic: app-data reaches this module through the import jobs   // v2.4.1: opening the site itself goes to History
 /** v2.6.3 (owner: no \"Link copied\" toast). Copies silently. When the button that was pressed is passed, its icon turns into a tick for 2.5 seconds and then goes back
  *  (menu items do the same through `tick: true`, see ui/popover.js). Only a failure speaks, with a toast. Resolves true when the text was copied. */
 export async function copyText(text, el = null) {

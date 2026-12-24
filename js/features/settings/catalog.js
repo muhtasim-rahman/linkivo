@@ -26,9 +26,8 @@ export const SECTIONS = [
   { id: 'preview', label: 'Preview and metadata', desc: 'The link preview, and the services that fetch titles, pictures and screenshots', icon: 'globe' },
   { id: 'history', label: 'History and profile', desc: 'Where the list of opened links is kept, for how long, and what Profile shows', icon: 'history' },
   { id: 'account', label: 'Account and sync', desc: 'Sign-in, devices and where your settings live', icon: 'user' },
-  { id: 'security', label: 'Security', desc: 'App lock, PIN, auto-lock and the locked folders', icon: 'key' },
+  { id: 'security', label: 'Privacy & Security', desc: 'App lock, PIN, auto-lock and the locked folders', icon: 'key' },
   { id: 'data', label: 'Import, export and backup', desc: 'Import options, export, backup and the Recycle Bin', icon: 'database' },
-  { id: 'admin', label: 'Admin', desc: 'Tools only admins see', icon: 'shield', admin: true },
   { id: 'danger', label: 'Danger zone', desc: 'Actions that reset settings, sign you out or erase data on this device', icon: 'alert' },
   { id: 'app', label: 'App', desc: 'Version, links and the developer', icon: 'install' },
   // ! v2.7.3 (owner): the whole Testing section moved into the admin panel (Testing group). It is not in Settings any more: { id: 'advanced', label: 'Testing', desc: 'Metadata tester, service status, debug log and points display. Only admins see this.', icon: 'terminal', admin: true }
@@ -105,7 +104,7 @@ export const CATALOG = [
   { id: 'importData', section: 'data', type: 'custom', custom: 'importData', label: 'Import links', keywords: ['import', 'paste', 'files', 'bookmarks', 'restore'], since: '2.2.0' },
   // v2.2.1: removed (owner asked to drop unimportant options): pageTransitions (Motion covers it), showAdded (the date always shows), impReview (the found links are always listed on the Import page).
   { id: 'impIcons', section: 'data', type: 'switch', key: 'import.skipIcons', label: 'Ignore favicons and icon files', desc: 'favicon.ico, apple-touch-icon and similar files are not imported as links.', default: true, keywords: ['import', 'favicon', 'icon', 'ico'], since: '2.2.1' },
-  { id: 'keepAwake', section: 'data', type: 'switch', key: 'import.keepAwake', label: 'Keep the screen on while importing', desc: 'A sleeping phone pauses the browser. Works where the browser allows it, and only while a task runs.', default: true, keywords: ['import', 'wake lock', 'sleep', 'screen'], since: '2.2.1' },
+  { id: 'keepAwake', section: 'data', type: 'switch', key: 'import.keepAwake', label: 'Keep the screen on during long tasks', desc: 'Keeps imports and other long tasks running.', default: true, keywords: ['import', 'wake lock', 'sleep', 'screen'], since: '2.2.1' },
   { id: 'impBare', section: 'data', type: 'switch', key: 'import.bare', label: 'Also find domains without https', desc: 'Picks up example.com/page written without a scheme. May catch a few extra words.', default: false, keywords: ['import', 'domain', 'bare', 'https'], since: '2.2.0' },
   { id: 'impClean', section: 'data', type: 'switch', key: 'import.clean', label: 'Remove tracking parameters', desc: 'Drops utm_*, fbclid, gclid and similar from imported addresses.', default: false, keywords: ['import', 'utm', 'tracking', 'privacy'], since: '2.2.0' },
   { id: 'impEnrich', section: 'data', type: 'switch', key: 'import.enrich', label: 'Fetch titles after importing', desc: 'Reads each page title and description through the metadata service while Linkivo is open. If you close Linkivo first, it continues the next time you open it.', default: true, keywords: ['import', 'metadata', 'title'], since: '2.2.0' },
@@ -119,6 +118,7 @@ export const CATALOG = [
   { id: 'appLock', section: 'security', type: 'custom', custom: 'security', label: 'App lock', keywords: ['pin', 'lock', 'passcode', 'security', 'auto-lock', 'privacy', 'password', 'unlock', 'vault', 'folder lock', 'locked folders', 'hide folders', 'code', 'secret'], since: '2.5.0' },
   { id: 'gateMode', section: 'security', type: 'seg', key: 'lock.gateMode', label: 'PIN gate', desc: 'How the PIN popup for sensitive actions confirms. Automatic checks as soon as the PIN length is reached. The lock screen is not affected.', default: 'auto', options: opt(['auto', 'Automatic'], ['submit', 'Submit button']), keywords: ['pin', 'confirm', 'submit', 'enter', 'gate', 'sensitive', 'security'], since: '2.5.2' },
   // v2.6.1 (owner): the shared master list of page details. Anonymous: no account, no folder, no device is stored with a record (see Privacy). Locked-folder links have their own switch, on by default.
+  { id: 'stats', section: 'security', type: 'switch', key: 'privacy.stats', label: 'Anonymous visit statistics', desc: 'Page visits only: no cookies, links or search words.', default: true, keywords: ['privacy', 'analytics', 'tracking', 'statistics', 'cookies'], since: '2.7.4' },
   { id: 'shareMeta', section: 'security', type: 'switch', onOff: 'share', key: 'meta.share', label: 'Share page details anonymously', desc: 'Shares page titles and pictures anonymously so links load faster. Off stops it from now on.', default: true, keywords: ['privacy', 'master list', 'shared', 'anonymous', 'metadata', 'details', 'speed'], since: '2.6.1' },
   { id: 'shareVault', section: 'security', type: 'switch', needs: { key: 'meta.share', default: true }, key: 'meta.shareVault', label: 'Include locked folders', desc: 'Share page details of locked links too, never the folder or you.', default: true, keywords: ['privacy', 'vault', 'locked', 'folder lock', 'shared', 'anonymous'], since: '2.6.1' },
 
@@ -126,7 +126,7 @@ export const CATALOG = [
   { id: 'accountInfo', section: 'account', type: 'custom', custom: 'account', label: 'Account', keywords: ['sign in', 'log in', 'log out', 'email', 'guest', 'password', 'verification'], since: '2.1.0' },
   { id: 'syncPick', section: 'account', type: 'custom', custom: 'syncPick', label: 'Select which settings to sync', keywords: ['sync', 'settings', 'account', 'device', 'local'], since: '2.3.1' },
   { id: 'sync', section: 'account', type: 'custom', custom: 'sync', label: 'Data and sync', keywords: ['database', 'cache', 'indexeddb', 'sync status', 'sync now', 'storage'], since: '2.1.0' },
-  { id: 'pvAdmin', section: 'account', type: 'custom', custom: 'adminView', label: 'View the app as', admin: true, keywords: ['admin', 'normal user', 'test'], since: '2.3.1' },   // v2.4.1: moved to Account; the row draws nothing for accounts that are not admins
+  { id: 'pvAdmin', section: 'account', type: 'custom', custom: 'adminView', label: 'View as a normal user', admin: true, keywords: ['admin', 'normal user', 'test'], since: '2.3.1' },   // v2.4.1: moved to Account; the row draws nothing for accounts that are not admins
 
   // ---- App
   // v2.2.2 (owner): install, Update automatically (updates happen by themselves), Updates and the separate About and Developer rows are gone.
@@ -153,10 +153,9 @@ export const LAYOUT = {
   random: ['rndRemember'],   // v2.6.4 (owner): pick mode, avoid recent and skip dead live in the Random page itself, so they are not repeated here
   preview: ['pvTab', 'pvFab', 'pvRelated'],
   history: ['histWhere', 'histKeep'],   // v2.6.4 (owner): Show thumbnails in Profile left the page
-  account: ['accountInfo', 'syncPick', 'sync'],
-  security: ['appLock', 'gateMode', 'shareMeta', 'shareVault'],
+  account: ['accountInfo', 'syncPick', 'sync', 'pvAdmin'],   // v2.7.4 (owner): the Admin section is gone; its one row lives here
+  security: ['appLock', 'gateMode', 'shareMeta', 'shareVault', 'stats'],
   data: ['importData', 'impSpeed', 'impIcons', 'keepAwake', 'impBare', 'impClean', 'impEnrich', 'impAutoClear', 'exportData', 'backupRemind', 'recycleBin'],
-  admin: ['pvAdmin'],
   danger: ['logout', 'clearCache', 'reset', 'clearLocal', 'deleteAccount'],
   app: ['appDetails']
   // ! v2.7.3: advanced: ['worker', 'debugLog'] moved to the admin panel (js/admin/testing.js)

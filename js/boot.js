@@ -33,6 +33,10 @@ import { initClipboardSuggest } from './features/import/clipboard-suggest.js';
 import { forgetThumbs } from './ui/thumb.js';   // v2.5.6
 import { refreshServerDefaults } from './core/app-defaults.js';   // v2.5.6
 import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
+import { getLock, subscribeLock } from './core/lock.js';
+import { startConfigWatch } from './core/config-watch.js';
+import { trackPage, CONFIG_CACHE } from './core/analytics.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './core/config.js';
 import { subscribeVault, closeStaleVaultSession, refreshVaultData } from './core/vault.js';   // v2.5.5; v2.7.3: refreshVaultData
 
 /** v2.7.2: the slow-start popup lives in js/slow-start.js (shown after 15 s). Its "Use offline" button raises `linkivo:use-offline`; this promise is what boot() waits for beside the sign-in service. */
@@ -85,6 +89,10 @@ export async function boot() {
     if (e && e.adapter) loadProfile(e.adapter, uid).then((p) => { if (getSession().user && getSession().user.uid === uid) { applyProfileLook(p); if (shell) shell.setSession(getSession()); } }).catch(() => {});
   }
 
+  /* v2.7.4: what the next start should look like (read by the inline script of index.html, never used to decide access). */
+  const remember = () => { const s = getSession(); if (s.ready) prefs.set('boot.hint', { in: s.mode !== 'none', lock: s.mode !== 'none' && !!getLock().enabled }); };
+  subscribeSession(remember); subscribeLock(remember); remember();
+
   await applySession(getSession());
   startProfileLook(getSession());
 
@@ -131,6 +139,16 @@ export async function boot() {
   if (!POPUP) setTimeout(() => { import('./core/notice.js').then((m) => m.startNotices()).catch((e) => log.warn('boot', 'notices failed', e)); }, 2500);
   // v2.6.2 (owner): the sensitive-content lists (domains, words) and the shared "not sensitive" whitelist, in the background, at most every 12 hours; the built-in lists work without them
   setTimeout(() => { import('./core/sensitive-lists.js').then((m) => { m.refreshLists(); m.refreshSafe(); }).catch((e) => log.warn('boot', 'sensitive lists failed', e)); }, 4000);
+  // v2.7.4 (owner): shared settings are kept on the device and fetched again only when they changed
+  const sharedDefaults = async () => { const { CATALOG } = await import('./features/settings/catalog.js'); return refreshServerDefaults({ catalog: CATALOG }); };
+  const sharedLists = async () => { const m = await import('./core/sensitive-lists.js'); const r = await m.refreshLists({ force: true }); if (r && r.ok) m.announceSensChange(); return r; };
+  const statsIds = async () => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/app_config?key=eq.analytics&select=value`, { cache: 'no-store', headers: { apikey: SUPABASE_KEY } });
+    if (!res.ok) return { ok: false };
+    prefs.set(CONFIG_CACHE, ((await res.json())[0] || {}).value || null); trackPage(location.pathname); return { ok: true };
+  };
+  if (!POPUP) { const later = setTimeout(() => startConfigWatch({ sensitiveLists: sharedLists, appDefaults: sharedDefaults, appLocks: sharedDefaults, analytics: statsIds }), 6000); later?.unref?.(); }
+  router.on('route', ({ path }) => trackPage(path));
   // v2.6.3 (owner): the person's own "blur / do not blur this link" choices live in the account: read them once the library is up (a guest keeps them on the device)
   if (!POPUP) setTimeout(() => { import('./features/vault/share-notice.js').then((m) => m.resumeShareVaultPrompt()).catch((e) => log.warn('boot', 'share prompt failed', e)); }, 6000);   // v2.6.3: a permission popup that was reloaded away comes back once
   setTimeout(() => { import('./core/app-data.js').then(async (d) => { const e = d.getEngine && d.getEngine(); if (e && e.uid && e.adapter) { const m = await import('./core/sensitive-reports.js'); await m.loadOverrides({ adapter: e.adapter, uid: e.uid }); } }).catch((e) => log.warn('boot', 'personal sensitive choices failed', e)); }, 5000);

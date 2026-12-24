@@ -11,16 +11,29 @@
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
+import { toast } from '../../ui/toast.js';
 import { installState, installStatus, promptInstall, shouldShowBanner, dismissBanner, shouldShowInstalledNote, dismissNote } from '../../core/install.js';   // shouldShowInstalledNote and dismissNote: used only by the unused note branch in mountInstallSuggest (v2.3.0)
 
 const PERKS = [['zap', 'Faster start'], ['wifi-off', 'Works offline'], ['install', 'Own app icon']];
+
+/**
+ * v2.7.4 (owner): "installed, but you are in a browser tab" is a popup with Close and Open app. A web page cannot start an installed app on every system: the app registers the
+ * link type web+linkivo (manifest "protocol_handlers"), which Chrome and Edge on a computer open in the app; if the tab keeps the focus, say where to open it instead.
+ */
+function openApp() {
+  let left = false; const gone = () => { left = true; };
+  window.addEventListener('blur', gone, { once: true });
+  location.href = 'web+linkivo:open';
+  setTimeout(() => { window.removeEventListener('blur', gone); if (!left && !document.hidden) toast('If Linkivo did not open, open it from your app list.', { duration: 6000 }); }, 1500);
+}
+export const openAppSheet = (text) => openSheet({ title: 'Open the Linkivo app', body: text, actions: [{ label: 'Close' }, { label: 'Open app', variant: 'primary', onClick: openApp }] });
 
 /** The install button (or the how-to button where the browser has no prompt). Shared with the login page card. */
 export function installAction({ onDone = () => {}, label = 'Install' } = {}) {
   const st = installStatus(), s = installState.get();
   return s.canPrompt
     ? h('button', { type: 'button', class: 'btn icard-btn', on: { click: async () => { await promptInstall(); onDone(); } } }, icon('install', { size: 18 }), h('span', { text: label }))
-    : h('button', { type: 'button', class: 'btn icard-btn', on: { click: () => openSheet({ title: 'Install Linkivo', body: st.text, actions: [{ label: 'Done', variant: 'primary' }] }) } }, icon('install', { size: 18 }), h('span', { text: 'How to' }));
+    : h('button', { type: 'button', class: 'btn icard-btn', on: { click: () => (st.kind === 'installed' ? openAppSheet(st.text) : openSheet({ title: 'Install Linkivo', body: st.text, actions: [{ label: 'Done', variant: 'primary' }] })) } }, icon('install', { size: 18 }), h('span', { text: 'How to' }));
 }
 
 /** The accent logo tile (white square, logo painted in the brand gradient = the accent colour). */
@@ -30,7 +43,7 @@ export const logoTile = (size = 44) => h('span', { class: 'icard-logo', style: {
 function installAgainLink() {
   return h('button', { type: 'button', class: 'icard-link', on: { click: async () => { const r = await promptInstall(); if (r === 'unavailable') openSheet({ title: 'Install Linkivo', body: installStatus().text, actions: [{ label: 'Done', variant: 'primary' }] }); } } }, 'Install it again');
 }
-export const browserNote = () => h('span', {}, 'Linkivo is already installed on this device. You are using the browser now; open the app for the best experience. ', installAgainLink());
+export const browserNote = () => h('span', {}, 'Linkivo is already installed on this device. You are using the browser now. ', h('button', { type: 'button', class: 'icard-link', on: { click: () => openAppSheet(installStatus().text) } }, 'Open app'), ' or ', installAgainLink());
 
 export function installCard() {
   const box = h('section', { class: 'icard-host', 'aria-label': 'Install Linkivo' });

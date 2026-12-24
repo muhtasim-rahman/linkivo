@@ -84,20 +84,51 @@
       "url": "url"
     }
   },
+  "protocol_handlers": [
+    { "protocol": "web+linkivo", "url": "/?app=%s" }
+  ],
   "screenshots": [
     {
-      "src": "/assets/showcase/library.webp",
-      "sizes": "1200x630",
+      "src": "/assets/screenshots/wide-library.webp",
+      "sizes": "1280x800",
       "type": "image/webp",
       "form_factor": "wide",
-      "label": "Your library: folders, search and links in one place"
+      "label": "Your folders in one place"
     },
     {
-      "src": "/assets/showcase/overview.webp",
-      "sizes": "1200x630",
+      "src": "/assets/screenshots/wide-folder.webp",
+      "sizes": "1280x800",
       "type": "image/webp",
       "form_factor": "wide",
-      "label": "Smart import, global search, Random Discover and locked folders"
+      "label": "Every link in a folder, searchable"
+    },
+    {
+      "src": "/assets/screenshots/wide-search.webp",
+      "sizes": "1280x800",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Search links, folders and settings at once"
+    },
+    {
+      "src": "/assets/screenshots/narrow-library.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Your folders in one place"
+    },
+    {
+      "src": "/assets/screenshots/narrow-folder.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Every link in a folder, searchable"
+    },
+    {
+      "src": "/assets/screenshots/narrow-search.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Search links, folders and settings at once"
     }
   ]
 }

@@ -5,6 +5,8 @@
  *      v2.3.0: profileCard() -> Element (the Menu page's first card, now also first on the wide-screen Settings page)     logoutButton(router) -> Element (the red Log out
  *      button, the same one at the bottom of the Menu page and of Settings)
  */
+import { openAdminPanel } from '../../ui/admin-entry.js';
+import { isAdminAccount, subscribeAdmin } from '../../core/admin.js';
 import { h } from '../../core/dom.js';
 import { prefs } from '../../core/local-prefs.js';
 import { KEYS, resolvedTheme } from '../../core/appearance.js';
@@ -47,7 +49,15 @@ export async function logOut(router, { guest = false, skipPin = false } = {}) { 
 }
 
 /** The profile card: avatar, name, masked email, arrow. Opens the Profile page. Used first on the Menu page and first on the wide Settings page (owner, v2.3.0). */
-export function profileCard(router = null) {
+/** v2.7.4: a small "Admin panel" button, filled only for an admin (the panel itself checks everything again). */
+function adminButton() {
+  const box = h('span', { class: 'menu-hero-adm' });
+  const draw = () => box.replaceChildren(...(isAdminAccount() ? [h('button', { type: 'button', class: 'btn btn-sm', on: { click: openAdminPanel } }, icon('shield', { size: 18 }), h('span', { text: 'Admin panel' }))] : []));
+  draw(); subscribeAdmin(() => { if (box.isConnected) draw(); });
+  return box;
+}
+
+export function profileCard(router = null, { admin = false } = {}) {
   const s = getSession(), account = s.mode === 'account';
   const shown = account ? shownUser(s.user) : { name: '', photo: '' };
   const name = account ? shown.name : 'Guest';
@@ -59,7 +69,7 @@ export function profileCard(router = null) {
   const end = h('span', { class: 'menu-hero-end' });
   if (account) import('./switch-account.js').then((m) => end.appendChild(m.switchButton(router)));
   else end.appendChild(icon('chevron-right', { size: 18 }));
-  return h('div', { class: 'menu-hero' }, main, end);
+  return h('div', { class: 'menu-hero' }, main, admin && account ? adminButton() : null, end);
 }
 
 /** The red Log out button (guests: Leave guest mode). One function so the Menu page and the bottom of Settings can never differ. */

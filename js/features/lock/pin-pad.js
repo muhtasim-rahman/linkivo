@@ -36,8 +36,9 @@ export function buildPinPad({ onSubmit, min: minIn = 4, max: maxIn = 8, submitLa
   const el = h('div', { class: 'pin', tabindex: '-1' }, dots, msg, grid);
 
   function paint() {
-    const n = Math.max(lo(), value.length);
-    dots.replaceChildren(...Array.from({ length: n }, (_, i) => h('span', { class: ['pin-dot', i < value.length && 'is-on'] })));
+    const n = Math.max(lo(), value.length), known = typeof autoAt === 'function' ? autoAt() : autoAt;
+    const more = !known && value.length >= lo() && value.length < hi();   // v2.7.4 (owner): 4 filled and room for more = one dashed slot (then 6th ... 8th)
+    dots.replaceChildren(...Array.from({ length: n }, (_, i) => h('span', { class: ['pin-dot', i < value.length && 'is-on'] })), ...(more ? [h('span', { class: 'pin-dot is-more' })] : []));
     dots.setAttribute('aria-label', `${value.length} digit${value.length === 1 ? '' : 's'} entered, at least ${lo()}`);
     const off = busy || until > Date.now();
     for (const k of keys) k.disabled = off;

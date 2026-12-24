@@ -20,7 +20,6 @@ import { prefs } from '../../core/local-prefs.js';
 import { formatBytes, plural } from '../../core/format.js';
 import { extractLinks } from '../../core/extract.js';
 import { dedupeKey, isIconUrl } from '../../core/url-tools.js';
-import { keepAwakeWhile } from '../../core/wake-lock.js';
 import { getQueue } from '../../core/app-data.js';
 import { FORMATS } from './parsers.js';
 import { createParseClient } from './parse-client.js';
@@ -241,7 +240,7 @@ export function createImportForm({ engine, router = null, fid = null, files = []
         setPref(LIB.impBare, st.opts.bare); setPref(LIB.impDedupe, st.opts.dedupe); setPref(LIB.impClean, st.opts.clean); setPref(LIB.impEnrich, st.opts.enrich); setPref(LIB.impIcons, st.opts.icons);
         job = await startImport({ queue, engine, items: picked.map((x) => ({ url: x.url, title: x.title || undefined })), fid: fidTarget, options: { dedupe: st.opts.dedupe, cleanTracking: st.opts.clean, enrich: st.opts.enrich, speed: pref(LIB.impSpeed) }, title: `Importing ${plural(picked.length, 'link')}` });
       }
-      if (job) { if (pref(LIB.keepAwake)) keepAwakeWhile(queue); startedCb(job); }
+      if (job) startedCb(job);   // v2.7.4: the screen is kept on by app-data.js for every running task
     } catch (e) { toast('The import could not start.', { type: 'error' }); }
     busy = false; paintAction();
   }

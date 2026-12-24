@@ -10,6 +10,8 @@
  * API: ensureUnlocked(session) -> Promise<boolean>   startLockWatch({ router, reinit }) -> stop()   installSensitiveGate()   lockApp()   markVerified()
  */
 import { subscribeSession, getSession } from '../../core/session.js';
+import { createAwayWatch } from './away-watch.js';
+import { needsConfirm, confirmAccount, CONFIRM_KEY } from './account-confirm.js';
 import { reloadLockSettings, onRemoteLockOff, loadLock, getLock, subscribeLock, isLocked, lockNow, extendSession, verifyPin, resetLock, tryResume, touchSeen, openServerSession, serverSessionAlive } from '../../core/lock.js';   // v2.5.5: tryResume, touchSeen, openServerSession, serverSessionAlive
 import { log } from '../../core/logger.js';
 import { setSensitiveVerifier } from '../../core/sensitive.js';
@@ -43,13 +45,15 @@ export async function ensureUnlocked(session) {
     let adapter = null;
     if (session.mode === 'account') { try { adapter = createSupabaseAdapter({ firebase: await loadFirebase() }); } catch { adapter = null; } }
     await loadLock(session, adapter); loadedKey = key;
+    if (adapter && getLock().enabled) reloadLockSettings(adapter).catch(() => { /* the copy on this device stays */ });   // v2.7.4: see loadLock
   }
   if (!isLocked()) return true;
   if (await tryResume()) { markVerified(); return true; }   // v2.5.5: "Ask for the PIN on every reload" is OFF and the Auto lock time has not passed
   endSplash();   // the lock screen is the first thing seen
   return new Promise((resolve) => {
-    let settled = false, off = () => {}, gate = 0;
-    const done = (v) => { if (settled) return; settled = true; clearTimeout(gate); off(); resolve(v); };
+    let settled = false, off = () => {}, offLock = () => {}, gate = 0;
+    const done = (v) => { if (settled) return; settled = true; clearTimeout(gate); off(); offLock(); resolve(v); };
+    offLock = subscribeLock((s) => { if (!s.enabled && s.open) { screen && screen.dispose(); screen = null; done(true); } });   // v2.7.4: the lock was turned off elsewhere while this pad was up
     // v2.6.9 (owner): signed in a moment ago and the PIN screen is not opened within a minute = signed out. Only for an account that was just signed in (not a reload, not a lock).
     if (session.mode === 'account' && isFreshSignIn(prefs.get('device.login', 0))) {
       gate = setTimeout(async () => {
@@ -86,7 +90,7 @@ export async function lockApp(router, reinit, reason = 'manual') {
 export function startLockWatch({ router, reinit }) {
   reinitFn = reinit;
   onRemoteLockOff(async () => { closeAllOverlays(); await teardownData(); await reinit(); });   // v2.7.3: the lock was turned off on another device
-  let lastKeep = Date.now(), busy = false, hiddenAt = 0, awayTimer = null;
+  let lastKeep = Date.now(), busy = false;
   const lockIt = async (reason = 'manual') => { if (busy) return; busy = true; try { await lockApp(router, reinit, reason); } finally { busy = false; } };
   // v2.5.1 (owner): ONE auto-lock rule, `away` seconds (0 = right after the app is left, -1 = never, default 60). It counts only while Linkivo is minimized or another tab is in front.
   // While it is on screen the server session is simply kept alive every minute (its length is the away time plus 5 minutes, set by the Worker).
@@ -107,31 +111,36 @@ export function startLockWatch({ router, reinit }) {
   };
   const timer = setInterval(tick, TICK_MS);
   if (timer && typeof timer === 'object' && timer.unref) timer.unref();   // (tests in Node: this timer must not keep the process alive)
-  const clearAway = () => { clearTimeout(awayTimer); awayTimer = null; };
+  // v2.7.4: how long this tab may be out of sight (links you opened, other visible tabs, the computer's own idle state): js/features/lock/away-watch.js
+  const watch = createAwayWatch({
+    lockIt: () => { const t = getLock(); if (t.enabled && t.open && t.away >= 0) lockIt('away'); },
+    extend: (hold) => { extendSession(hold); }, hold: (seconds) => { touchSeen(seconds); if (seconds > 600) extendSession(seconds); }
+  });
   // v2.7.0 (owner: "if the page stays open and nothing moves, the auto-lock time should still count"): the same `away` time also counts idle time while Linkivo is on screen. A playing video or sound counts as activity.
   let lastAct = Date.now();
   const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'];
-  const onAct = () => { lastAct = Date.now(); };
+  const onAct = () => { lastAct = Date.now(); watch.activity(); };
   ACTIVITY_EVENTS.forEach((t) => window.addEventListener(t, onAct, { capture: true, passive: true }));
   const idleTimer = setInterval(() => {
     const s = getLock();
-    if (!s.enabled || !s.open || screen || !(s.away > 0) || document.visibilityState === 'hidden') return;
+    if (!s.enabled || !s.open || screen || document.visibilityState === 'hidden') return;
+    watch.present(); if (!(s.away > 0)) return;
     if ([...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended)) { onAct(); return; }
-    if (Date.now() - lastAct >= s.away * 1000) lockIt('idle');
+    if (Date.now() - Math.max(lastAct, watch.lastActivity()) >= s.away * 1000) lockIt('idle');   // activity in any Linkivo tab counts
   }, 5000);
   if (idleTimer && typeof idleTimer === 'object' && idleTimer.unref) idleTimer.unref();
   const onVis = () => {
     const s = getLock();
     if (document.visibilityState === 'hidden') {
       if (!s.enabled || !s.open || screen) return;
-      hiddenAt = Date.now(); touchSeen();
+      touchSeen();
       if (s.away === 0) lockIt('left');
-      else if (s.away > 0) { clearAway(); awayTimer = setTimeout(() => { const t = getLock(); if (t.enabled && t.open && t.away > 0) lockIt('away'); }, s.away * 1000); }   // timers may be slowed down in the background: the check on return below is the safety net
+      else if (s.away > 0) watch.leave(s.away);
       return;
     }
-    clearAway();
-    const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
-    if (s.enabled && s.open && !screen && s.away >= 0 && away >= s.away * 1000 && away > 0) { lockIt('away'); return; }
+    const tooLong = watch.back(s.away);
+    if (s.enabled && s.open && !screen && tooLong) { lockIt('away'); return; }
+    watch.present(); touchSeen();
     lastKeep = 0; lastAct = Date.now(); tick(); backOnline();
   };
   document.addEventListener('visibilitychange', onVis);
@@ -154,16 +163,19 @@ export function startLockWatch({ router, reinit }) {
   window.addEventListener('online', backOnline);
   setTimeout(backOnline, 3000);
   const offLock = subscribeLock((s, prev) => { if (prev && prev.open && !s.open && s.enabled && !screen) lockIt('manual'); });   // lockNow() called from a Settings button
-  return () => { clearInterval(timer); clearInterval(idleTimer); ACTIVITY_EVENTS.forEach((t) => window.removeEventListener(t, onAct, { capture: true })); clearAway(); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); window.removeEventListener('online', backOnline); offLock(); };
+  return () => { clearInterval(timer); clearInterval(idleTimer); ACTIVITY_EVENTS.forEach((t) => window.removeEventListener(t, onAct, { capture: true })); watch.stop(); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); window.removeEventListener('online', backOnline); offLock(); };
 }
 
 const REASONS = { logout: 'to log out', 'reset-settings': 'to reset your settings', 'clear-local': 'to clear data on this device', 'delete-account': 'to delete your account', 'password-change': 'to change your password', 'password-add': 'to add a password', 'email-change': 'to change your email', 'google-unlink': 'to unlink Google', 'password-reset': 'to reset your password', 'device-logout': 'to log out a device', 'delete-folder': 'to delete this folder', security: 'to change security settings' };
 export function installSensitiveGate() {
   setSensitiveVerifier(async (reason) => {
-    if (!getLock().enabled) return true;
+    // v2.7.4 (owner): no app lock = the account itself confirms; with a PIN the PIN is enough (or the account, if App lock says so). See account-confirm.js.
+    const how = needsConfirm(reason, { lockOn: getLock().enabled, account: getSession().mode === 'account', prefer: prefs.get(CONFIRM_KEY, 'pin') });
+    if (!how) return true;
     if (Date.now() - verifiedAt < WINDOW_MS) return true;
-    const pin = await askPin({ title: 'Enter your PIN', text: `Your PIN is needed ${REASONS[reason] || 'for this'}.`, verify: verifyPin });
-    if (!pin) return false;
+    const why = REASONS[reason] || 'for this';
+    const ok = how === 'account' ? await confirmAccount(why) : !!(await askPin({ title: 'Enter your PIN', text: `Your PIN is needed ${why}.`, verify: verifyPin }));
+    if (!ok) return false;
     markVerified(); return true;
   });
 }

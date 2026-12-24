@@ -11,6 +11,9 @@ import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { openSheet } from '../../ui/sheet.js';
 import { createSelect } from '../../ui/select.js';
+import { CONFIRM_KEY } from './account-confirm.js';
+import { prefs } from '../../core/local-prefs.js';
+import { GRACE_CHOICES, getGrace, setGrace, smartSupported, getSmart, setSmart } from './away-watch.js';
 import { getLock, subscribeLock, setAway, verifyPin, askOnReload, setAskOnReload } from '../../core/lock.js';   // v2.5.5: askOnReload, setAskOnReload   // v2.5.4: lockNow is no longer used here (the Lock now row left the App lock popup)
 import { requireSensitive } from '../../core/sensitive.js';
 import { GATE_MS, markSecurityVerified, securityVerifiedRecently, resetSecurityGate, markVaultVerified, vaultVerifiedRecently } from '../../core/security-gate.js';
@@ -65,6 +68,22 @@ function appLockPopup(row) {
     kids.push(row('Change PIN', 'Choose a new 4 to 8 digit PIN.', button('Change', () => guard(async () => { if (await requireSensitive('security') && await changePinFlow()) markSecurityVerified(); }))));
     const sel = createSelect({ options: AUTO_LOCK, value: String(s.away), label: 'Auto lock', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) { await setAway(Number(v)); /* v2.6.1: no toast, the screen already shows the result */ } }) });
     kids.push(row('Auto lock', 'Locks after Linkivo has been minimized or on another tab for this long. It follows your account on every device.', sel));
+    if (s.away > 0) {   // v2.7.4: see away-watch.js
+      const grace = createSelect({ options: GRACE_CHOICES, value: String(getGrace()), label: 'After opening a link', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) setGrace(Number(v)); }) });
+      kids.push(row('After opening a link', 'Time to read a link you opened from Linkivo before it locks. This device only.', grace));
+      if (smartSupported()) {
+        const flipSmart = () => guard(async () => {
+          if (getSmart()) { if (await requireSensitive('security')) await setSmart(false); return; }
+          if (!(await setSmart(true))) { toast('The browser did not allow it.', { type: 'error' }); return; }   // asked first: the permission needs the tap
+          if (!(await requireSensitive('security'))) await setSmart(false);
+        });
+        kids.push(toggleRow(row, 'Stay unlocked while I use this computer', 'Another tab or program in front does not lock Linkivo while you are at the computer. It locks when you are idle for the Auto lock time, and at once when the screen locks. This device only.', getSmart(), flipSmart));
+      }
+    }
+    if (s.scope === 'account') {   // v2.7.4 (owner): what a sensitive change asks for while the lock is on
+      const how = createSelect({ options: [{ value: 'pin', label: 'PIN' }, { value: 'account', label: 'Account sign-in' }], value: prefs.get(CONFIRM_KEY, 'pin'), label: 'Confirm sensitive changes with', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) prefs.set(CONFIRM_KEY, v); }) });
+      kids.push(row('Confirm sensitive changes with', 'Asked before changes such as resetting settings or changing the lock. Without an app lock, your account sign-in is asked. This device only.', how));
+    }
     // v2.5.5 (owner): a switch for the PIN gate after a reload. ON (default): every reload or reopening asks for the PIN. OFF: within the Auto lock time a reload goes straight in. This device only.
     const onReload = askOnReload();
     kids.push(toggleRow(row, 'Ask for the PIN on every reload', onReload ? 'On: every reload or reopening of Linkivo asks for the PIN. Off (the default): a reload within the Auto lock time goes straight in; after that time the PIN is asked. This device only.' : 'Off (the default): a reload or reopening within the Auto lock time goes straight in; after that time the PIN is asked. Anyone using this unlocked browser within that time can open Linkivo. Turn on to always ask. This device only.', onReload, () => guard(async () => { if (await requireSensitive('security')) { setAskOnReload(!askOnReload()); toast(askOnReload() ? 'The PIN is asked on every reload.' : 'A reload within the Auto lock time skips the PIN.'); } })));

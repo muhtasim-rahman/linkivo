@@ -3,6 +3,7 @@
 .menu-list { display: grid; gap: var(--s3); }
 .menu-hero { display: flex; align-items: center; gap: var(--s4); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-group); color: inherit; }
 .menu-hero-main { display: flex; align-items: center; gap: var(--s4); flex: 1; min-width: 0; color: inherit; } @media (hover: hover) { .menu-hero-main:hover { text-decoration: none; } }
+.menu-hero-adm { display: inline-flex; flex: none; } .menu-hero-adm .btn { gap: 6px; min-height: 44px; }
 .menu-hero-end { display: inline-flex; align-items: center; flex: none; color: var(--sub); }
 @media (hover: hover) { .menu-hero:has(.menu-hero-main:hover) { background: var(--surface-2); } }
 .menu-hero .pf-name { font: 650 var(--fs-md) / 1.2 var(--font-brand); }

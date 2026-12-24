@@ -1,7 +1,7 @@
 /**
  * Linkivo — js/features/auth/login-page.js  (v2.1.2)
  * Purpose: the sign-in page: Google, email and password (sign in / create account), reset password, and "Visit as guest" with its
- *          notice. Creating an account needs the Terms and Privacy agreement. Wide screens: art-and-overview column + form column;
+ *          notice. v2.7.4: no tick box; one sentence says that continuing means agreeing to the Terms and the Privacy Policy. Wide screens: art-and-overview column + form column;
  *          phones: one compact column. A theme switch is always at hand.
  *          v2.2.3 (owner): the Sign in / Create account switch slides (the underline glides, the content slides in from the side it moves toward), "Visit as
  *          guest" is a smaller button on the RIGHT of the main button, and the install card sits under the buttons on phones and under the highlights of
@@ -55,28 +55,19 @@ export async function mount(container) {
   for (const ms of [300, 1000, 2500]) setTimeout(dropBackupFill, ms);
   const eye = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Show password', on: { click: () => { const show = pass.type === 'password'; pass.type = show ? 'text' : 'password'; eye.replaceChildren(icon(show ? 'eye-off' : 'eye')); eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); } } }, icon('eye'));
   const passHelp = h('p', { class: 'help', hidden: true, text: 'At least 6 characters. A verification email is sent after you sign up.' });
-  const agree = h('input', { type: 'checkbox', id: 'auth-agree' });
-  const agreeRow = h('label', { class: 'check', for: 'auth-agree', hidden: true }, agree,
-    h('span', null, 'I agree to the ', h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' and the ', h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy Policy'), '.'));
   const legal = h('p', { class: 'auth-legal' }, 'By continuing you agree to the ', h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' and ', h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy Policy'), '.');
   const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block' });
-  const google = h('button', { type: 'button', class: 'btn btn-block', on: { click: () => { if (!agreedOk()) return; run(() => signInWithGoogle(prefill && prefill.email ? prefill.email : ''), 'google'); } } }, googleMark(18), h('span', { text: 'Continue with Google' }));
+  const google = h('button', { type: 'button', class: 'btn btn-block', on: { click: () => { run(() => signInWithGoogle(prefill && prefill.email ? prefill.email : ''), 'google'); } } }, googleMark(18), h('span', { text: 'Continue with Google' }));
   const forgot = h('button', { type: 'button', class: 'link-btn', text: 'Forgot password?', on: { click: openReset } });
   const tabBtn = (id, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', id: 'tab-' + id, text: label, on: { click: () => setTab(id) } });
   const tabs = h('div', { class: 'auth-tabs', role: 'tablist', 'aria-label': 'Sign in or create account' }, tabBtn('signin', 'Sign in'), tabBtn('register', 'Create account'));
 
   function showError(msg) { alertBox.hidden = !msg; alertBox.replaceChildren(...(msg ? [icon('alert', { size: 18 }), h('span', { text: msg })] : [])); }
-  /** Creating an account (email or Google, on the Create account tab) needs the agreement. */
-  function agreedOk() {
-    if (tab !== 'register' || agree.checked) { agreeRow.classList.remove('is-error'); return true; }
-    agreeRow.classList.add('is-error'); showError('Please agree to the Terms and the Privacy Policy to create an account.'); agree.focus();
-    return false;
-  }
   function setBusy(b, which) { busy = b; for (const el of [submit, google]) el.disabled = b; (which === 'google' ? google : submit).classList.toggle('is-loading', b); }
   function setTab(t) {
     const moved = t !== tab && body.isConnected;   // false on the first call: no animation while the page is being built
     const dir = t === 'register' ? 'right' : 'left';
-    tab = t; showError(''); agreeRow.classList.remove('is-error');
+    tab = t; showError('');
     tabs.dataset.tab = t;
     if (moved) { body.classList.remove('slide-left', 'slide-right'); void body.offsetWidth; body.classList.add('slide-' + dir); }
     for (const b of tabs.children) b.setAttribute('aria-selected', String(b.id === 'tab-' + t));
@@ -84,7 +75,7 @@ export async function mount(container) {
     sub.textContent = t === 'signin' ? 'Your links, private and in one place.' : 'Free, and it works on every device you use.';
     submit.textContent = t === 'signin' ? 'Sign in' : 'Create account';
     pass.autocomplete = t === 'signin' ? 'current-password' : 'new-password';
-    passHelp.hidden = t === 'signin'; agreeRow.hidden = t === 'signin'; legal.hidden = t !== 'signin'; forgot.parentElement.hidden = t !== 'signin';
+    passHelp.hidden = t === 'signin'; forgot.parentElement.hidden = t !== 'signin';
   }
 
   async function run(fn, which) {
@@ -103,7 +94,6 @@ export async function mount(container) {
     e.preventDefault();
     if (!email.value.trim()) { showError('Enter your email address.'); email.focus(); return; }
     if (!pass.value) { showError('Enter your password.'); pass.focus(); return; }
-    if (!agreedOk()) return;
     run(() => (tab === 'signin' ? signInWithEmail(email.value, pass.value) : registerWithEmail(email.value, pass.value)), 'email');
   }
 
@@ -143,11 +133,11 @@ export async function mount(container) {
   const form = h('form', { class: 'auth-form', novalidate: true, on: { submit: onSubmit } },
     h('div', { class: 'field' }, h('label', { class: 'label', for: 'auth-email', text: 'Email' }), email),
     h('div', { class: 'field' }, h('label', { class: 'label', for: 'auth-pass', text: 'Password' }), h('div', { class: 'input-wrap' }, pass, eye), passHelp),
-    h('div', { class: 'auth-links' }, forgot), agreeRow, alertBox, actions);
+    h('div', { class: 'auth-links' }, forgot), alertBox, actions, legal);   // v2.7.4 (owner): one sentence under the buttons, no tick box
   const body = h('div', { class: 'auth-body' },
     h('div', null, title, sub),
     offline && h('div', { class: 'alert is-error', role: 'alert' }, icon('wifi-off', { size: 18 }), h('span', { text: 'Sign-in could not load. Check your connection and reload. Guest mode still works.' })),
-    google, legal, h('div', { class: 'auth-or', text: 'or use email' }), form,
+    google, h('div', { class: 'auth-or', text: 'or use email' }), form,
     h('p', { class: 'help auth-guesthelp', text: 'No account needed to look around: guest data stays on this device.' }),
     h('div', { class: 'auth-install is-phone' }, loginInstallCard()));
   const highlight = ([ic, t, d]) => h('li', null, h('span', { class: 'art-ic' }, icon(ic, { size: 20 })), h('div', null, h('strong', { text: t }), h('span', { class: 't', text: d })));

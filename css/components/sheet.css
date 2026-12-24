@@ -41,3 +41,7 @@
 
 /* v2.2.3: transparent catcher behind a menu on touch screens: a tap outside closes the menu and nothing else (js/ui/popover.js) */
 .pop-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-pop) - 1); background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; }
+
+/* v2.7.4: "Confirm it is you" (features/lock/account-confirm.js) */
+.acc-confirm, .acc-form { display: grid; gap: var(--s3); }
+.acc-confirm .acc-err { min-height: 1.2em; margin: 0; color: var(--danger); }

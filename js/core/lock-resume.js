@@ -14,11 +14,11 @@
 const DB = 'linkivo-resume', STORE = 'r', ID = 'current', MAX_MS = 7 * 24 * 3600 * 1000;
 
 /** Pure: may a record last seen at `seen` be used now? `away` is the Auto lock setting in seconds (0 = at once, -1 = never). */
-export function resumeAllowed({ away, seen, now = Date.now() }) {
+export function resumeAllowed({ away, seen, hold = 0, now = Date.now() }) {
   const idle = now - Number(seen || 0);
   if (!seen || idle < 0 || idle > MAX_MS) return false;
   if (away === 0) return false;
-  return away < 0 ? true : idle <= away * 1000;
+  return away < 0 ? true : idle <= Math.max(away, Number(hold) || 0) * 1000;   // v2.7.4: `hold` = the longer time given when a link was opened
 }
 
 const on = (target, type, fn) => target.addEventListener(type, fn);
@@ -46,12 +46,12 @@ const run = async (mode, fn) => {
 
 export const saveResume = (scope, box) => (box && box.key ? run('readwrite', (st) => st.put({ scope, key: box.key, verifier: box.verifier, seen: Date.now() }, ID)) : Promise.resolve(null));
 export async function readResume(scope) { const r = await run('readonly', (st) => st.get(ID)); return r && r.scope === scope && r.key && r.verifier ? r : null; }
-export async function touchResume(scope) {
+export async function touchResume(scope, hold = 0) {
   const db = await open(); if (!db) return;
   await new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE), g = st.get(ID);
-      on(g, 'success', () => { const r = g.result; if (r && r.scope === scope) st.put({ ...r, seen: Date.now() }, ID); });
+      on(g, 'success', () => { const r = g.result; if (r && r.scope === scope) st.put({ ...r, seen: Date.now(), hold }, ID); });
       const end = () => { db.close(); resolve(); };
       on(tx, 'complete', end); on(tx, 'error', end); on(tx, 'abort', end);
     } catch { try { db.close(); } catch { /* ignore */ } resolve(); }

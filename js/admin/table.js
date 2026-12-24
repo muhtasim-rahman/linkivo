@@ -1,0 +1,150 @@
+/**
+ * Linkivo — js/admin/table.js  (v2.7.4; grew out of the browser() of kit.js)
+ * Purpose: the ONE list of the admin panel: skeleton rows on the first load, a placeholder when empty, sortable headers, pages ("Rows 25, 1-25 of 80"), quiet refresh that patches rows in place
+ *          (nothing is thrown away and built again, RULES.md section 11) and a selected row that opens the details column; a second click on it closes the column.
+ * API: browser({ ctx, columns, load, detail, rowKey, client, match, search, filters, tools, empty, sort }) -> { el, refresh(), reopen(), select(i) }
+ *      columns: [{ key, label, value(row) (sort key, text), render(row) -> Node|string, sort: true, num, mono, phone: 'title'|'sub'|'end' }]
+ *      load({ page, size, q, filter, sort, dir }) -> { rows, total }  (server table) or { rows }  (client: true: searched, sorted and paged here with match / value)
+ *      detail(row, api) -> spec for panel.js        pageList(page, pages), sortRows(rows, value, dir)  (pure, tested)
+ */
+import { h } from '../core/dom.js';
+import { prefs } from '../core/local-prefs.js';
+import { say } from './api.js';
+import { iconBtn, emptyState, fmt } from './kit.js';
+import { panel } from './panel.js';
+import { ic } from './icons.js';
+
+export const PAGE_SIZES = [10, 25, 50, 100];
+const SIZE_KEY = 'admin.pageSize';
+
+/** Page numbers to offer: [1, '…', 4, 5, 6, '…', 20]. */
+export function pageList(page, pages) {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const want = new Set([1, pages, page - 1, page, page + 1]);
+  if (page <= 3) for (const n of [2, 3, 4]) want.add(n);
+  if (page >= pages - 2) for (const n of [pages - 3, pages - 2, pages - 1]) want.add(n);
+  const out = []; let last = 0;
+  for (const n of [...want].filter((x) => x >= 1 && x <= pages).sort((a, b) => a - b)) { if (n - last > 1) out.push('…'); out.push(n); last = n; }
+  return out;
+}
+
+/** A sorted copy: numbers as numbers, the rest as words; empty values always last. */
+export function sortRows(rows, value, dir = 'asc') {
+  const s = dir === 'desc' ? -1 : 1, empty = (v) => v === undefined || v === null || v === '';
+  return [...rows].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (empty(x) || empty(y)) return empty(x) - empty(y);
+    return s * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true, sensitivity: 'base' }));
+  });
+}
+
+export function browser({ ctx, columns, load, detail, rowKey, client = false, match = null, search = 'Search', filters = null, tools = [], empty = ['list', 'Nothing here'], sort = null }) {
+  const st = { all: [], rows: [], total: 0, page: 1, size: PAGE_SIZES.includes(prefs.get(SIZE_KEY, 25)) ? prefs.get(SIZE_KEY, 25) : 25, q: '', filter: filters ? filters[0][0] : '', sort: sort ? sort.key : '', dir: sort ? sort.dir : 'asc', sel: '', loaded: false, run: 0 };
+  const tbody = h('tbody'), note = h('div', { class: 'adm-note-bar', role: 'alert', hidden: true }), foot = h('div', { class: 'adm-pg' });
+  const keyOf = (r) => String(rowKey(r));
+  const api = { reload: () => fetchRows(true), close: () => close() };
+
+  /* ---- selection and the details column */
+  const mark = () => { for (const tr of tbody.children) tr.classList.toggle('is-sel', !!st.sel && tr.dataset.k === st.sel); };
+  function close() { st.sel = ''; mark(); ctx.closeDetail(); }
+  const nav = (i) => ({ pos: client || st.total ? (st.page - 1) * st.size + i + 1 : i + 1, total: st.total, close, prev: () => step(i - 1), next: () => step(i + 1) });
+  function select(i, focus = false) {
+    const row = st.rows[i]; if (!row) return;
+    st.sel = keyOf(row); mark();
+    ctx.openDetail(panel(detail(row, api), nav(i)));
+    const tr = tbody.children[i]; if (tr) { tr.scrollIntoView({ block: 'nearest' }); if (focus) tr.focus({ preventScroll: true }); }
+  }
+  /** Previous / next from the column, across pages. */
+  async function step(i) {
+    if (i >= 0 && i < st.rows.length) return select(i);
+    const pages = Math.max(1, Math.ceil(st.total / st.size)), to = st.page + (i < 0 ? -1 : 1);
+    if (to < 1 || to > pages) return undefined;
+    await goPage(to); return select(i < 0 ? st.rows.length - 1 : 0);
+  }
+
+  /* ---- rows */
+  const cellNode = (c, r) => { const v = c.render ? c.render(r) : c.value ? c.value(r) : r[c.key]; return h('td', { class: [c.mono && 'is-mono', c.num && 'is-num', c.phone && `ph-${c.phone}`] }, v instanceof Node ? v : String(v ?? '')); };
+  function makeRow(k) {
+    const tr = h('tr', { tabindex: '0', 'data-k': k });
+    const at = () => [...tbody.children].indexOf(tr);
+    tr.addEventListener('click', () => (st.sel === k ? close() : select(at())));
+    tr.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (st.sel === k) close(); else select(at()); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const to = at() + (e.key === 'ArrowDown' ? 1 : -1), other = tbody.children[to]; if (other) { other.focus(); if (st.sel) select(to); } }
+    });
+    return tr;
+  }
+  /** Patches the body: known rows stay, only changed cells are swapped, new rows fade in. */
+  function paint() {
+    const old = new Map([...tbody.children].filter((tr) => tr.dataset.k).map((tr) => [tr.dataset.k, tr]));
+    tbody.replaceChildren(...st.rows.map((r) => {
+      const k = keyOf(r), cells = columns.map((c) => cellNode(c, r)), sig = cells.map((c) => c.innerHTML).join('|');
+      let tr = old.get(k);
+      if (!tr) { tr = makeRow(k); tr.classList.add('is-new'); tr.append(...cells); }
+      else if (tr.dataset.sig !== sig) { tr.replaceChildren(...cells); tr.classList.remove('is-changed'); void tr.offsetWidth; tr.classList.add('is-changed'); }
+      tr.dataset.sig = sig; return tr;
+    }));
+    wrap.classList.toggle('is-empty', !st.rows.length); mark(); pager();
+    if (st.sel) { const i = st.rows.findIndex((r) => keyOf(r) === st.sel); if (i < 0) close(); else if (ctx.detailOpen()) ctx.openDetail(panel(detail(st.rows[i], api), nav(i)), { quiet: true }); }
+  }
+  const skeleton = () => tbody.replaceChildren(...Array.from({ length: 6 }, (_, n) => h('tr', { class: 'adm-skel', 'aria-hidden': 'true' }, ...columns.map((c, i) => h('td', { class: [c.phone && `ph-${c.phone}`] }, h('i', { style: `width:${[72, 46, 38, 58][(n + i) % 4]}%` }))))));
+
+  /* ---- data */
+  function apply() {
+    const col = columns.find((c) => c.key === st.sort);
+    let rows = match ? st.all.filter((r) => match(r, st.q.toLowerCase(), st.filter)) : st.all;
+    if (col) rows = sortRows(rows, col.value || ((r) => r[col.key]), st.dir);
+    st.total = rows.length; st.page = Math.min(st.page, Math.max(1, Math.ceil(st.total / st.size)));
+    st.rows = rows.slice((st.page - 1) * st.size, st.page * st.size); paint();
+  }
+  async function fetchRows(quiet = false) {
+    const mine = ++st.run;
+    if (!st.loaded) skeleton(); else if (!quiet) wrap.classList.add('is-loading');
+    try {
+      const r = await load({ page: st.page - 1, size: st.size, q: st.q, filter: st.filter, sort: st.sort, dir: st.dir });
+      if (mine !== st.run) return;
+      st.loaded = true; note.hidden = true;
+      if (client) { st.all = r.rows; apply(); return; }
+      st.rows = r.rows; st.total = r.total ?? r.rows.length;
+      const pages = Math.max(1, Math.ceil(st.total / st.size));
+      if (st.page > pages) { st.page = pages; await fetchRows(quiet); return; }
+      paint();
+    } catch (e) {
+      if (mine !== st.run) return;
+      if (!st.loaded) { tbody.replaceChildren(); wrap.classList.add('is-empty'); }
+      note.hidden = false; note.replaceChildren(ic('alert', 16), h('span', { text: say(e && e.code) }));
+      ctx.fail(e);
+    } finally { if (mine === st.run) wrap.classList.remove('is-loading'); }
+  }
+  const goPage = (n) => { st.page = n; if (client) { apply(); return Promise.resolve(); } return fetchRows(); };
+  const restart = () => { st.page = 1; return client && st.loaded ? apply() : fetchRows(); };
+
+  /* ---- headers, search, filter, pages */
+  const heads = columns.map((c) => {
+    const th = h('th', { class: [c.num && 'is-num', c.phone && `ph-${c.phone}`], scope: 'col' });
+    if (!c.sort) { th.textContent = c.label || ''; return th; }
+    th.append(h('button', { type: 'button', class: 'adm-sort', on: { click: () => { st.dir = st.sort === c.key && st.dir === 'asc' ? 'desc' : 'asc'; st.sort = c.key; arrows(); restart(); } } }, h('span', { text: c.label }), ic('chev', 12)));
+    th.dataset.key = c.key; return th;
+  });
+  const arrows = () => heads.forEach((th) => { if (!th.dataset.key) return; if (th.dataset.key === st.sort) th.setAttribute('aria-sort', st.dir === 'asc' ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort'); });
+  function pager() {
+    const pages = Math.max(1, Math.ceil(st.total / st.size)), from = st.total ? (st.page - 1) * st.size + 1 : 0;
+    const size = h('select', { class: 'adm-sel adm-pg-size', 'aria-label': 'Rows per page' }, ...PAGE_SIZES.map((n) => h('option', { value: String(n), text: String(n) })));
+    size.value = String(st.size); size.addEventListener('change', () => { st.size = Number(size.value); prefs.set(SIZE_KEY, st.size); restart(); });
+    const num = (n, label, text, off) => h('button', { type: 'button', class: 'adm-pg-b', 'aria-label': label, 'aria-current': n === st.page && !text ? 'page' : null, disabled: off || null, on: { click: () => goPage(n) } }, text || String(n));
+    const goto = h('input', { class: 'adm-in adm-pg-go', type: 'number', min: '1', max: String(pages), value: String(st.page), inputmode: 'numeric', 'aria-label': 'Go to page' });
+    goto.addEventListener('change', () => { const n = Math.min(pages, Math.max(1, Math.round(Number(goto.value)) || 1)); goto.value = String(n); if (n !== st.page) goPage(n); });
+    foot.replaceChildren(h('label', { class: 'adm-pg-rows' }, h('span', { text: 'Rows' }), size), h('span', { class: 'adm-pg-n', text: `${fmt(from)}–${fmt(Math.min(st.total, st.page * st.size))} of ${fmt(st.total)}` }), h('span', { class: 'adm-sp' }),
+      ...(pages > 1 ? [h('nav', { class: 'adm-pg-nav', 'aria-label': 'Pages' }, num(st.page - 1, 'Previous page', '‹', st.page <= 1), ...pageList(st.page, pages).map((n) => (n === '…' ? h('span', { class: 'adm-pg-gap', text: n }) : num(n, `Page ${n}`))), num(st.page + 1, 'Next page', '›', st.page >= pages)), h('label', { class: 'adm-pg-rows' }, h('span', { text: 'Go to' }), goto)] : []));
+  }
+
+  let t = 0; const q = search ? h('input', { class: 'adm-search', type: 'search', placeholder: search, 'aria-label': search, autocomplete: 'off', spellcheck: 'false' }) : null;
+  if (q) q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = q.value.trim(); restart(); }, 260); });
+  const seg = filters ? h('div', { class: 'adm-seg', role: 'radiogroup', 'aria-label': 'Show' }, ...filters.map(([id, text]) => h('button', { type: 'button', role: 'radio', class: 'adm-seg-b', 'aria-checked': String(id === st.filter), text, on: { click: (e) => { st.filter = id; for (const b of seg.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); restart(); } } }))) : null;
+  const wrap = h('div', { class: 'adm-br' },
+    h('div', { class: 'adm-tools' }, q ? h('label', { class: 'adm-searchbox' }, ic('search', 16), q) : null, seg, h('span', { class: 'adm-sp' }), ...tools), note,
+    h('div', { class: 'adm-tablewrap' }, h('table', { class: 'adm-table' }, h('thead', null, h('tr', null, ...heads)), tbody), emptyState(empty[0], empty[1])),
+    foot);
+  arrows(); pager(); fetchRows();
+  return { el: wrap, refresh: () => fetchRows(true), reopen: () => { const i = st.rows.findIndex((r) => keyOf(r) === st.sel); if (i >= 0) select(i); }, select };
+}

@@ -29,7 +29,7 @@
 .auth-actions { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: var(--s2); }
 .auth-actions .btn { min-height: 46px; }
 .auth-guestbtn { font-weight: 600; }
-.auth-guesthelp { text-align: center; margin: 0; }
+.auth-google { display: grid; gap: var(--s2); } .auth-google .auth-legal { margin: 0; }
 .auth-title { font: 650 var(--fs-xl) / 1.15 var(--font-brand); letter-spacing: -0.01em; margin-top: var(--s2); }
 .auth-sub { color: var(--sub); margin-top: 2px; }
 .auth-or { display: flex; align-items: center; gap: var(--s3); color: var(--sub); font-size: var(--fs-sm); }

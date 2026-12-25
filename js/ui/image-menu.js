@@ -85,7 +85,7 @@ async function copyImage(url) {
 const ACTIONS = {
   copyimg: { label: 'Copy image', icon: 'copy', run: copyImage },
   open: { label: 'Open image in new tab', icon: 'external', run: (url) => { window.open(url, '_blank', 'noopener,noreferrer'); } },
-  copy: { label: 'Copy image link', icon: 'link', run: async (url) => { try { await navigator.clipboard.writeText(url); toast('Image link copied.'); } catch { toast('Could not copy the link.', { type: 'error' }); } } },
+  copy: { label: 'Copy image link', icon: 'link', tick: 'Copied', run: async (url) => { try { await navigator.clipboard.writeText(url); toast('Image link copied.'); } catch { toast('Could not copy the link.', { type: 'error' }); } } },
   download: { label: 'Download image', icon: 'install', run: download }
 };
 
@@ -105,6 +105,6 @@ export function initImageMenu() {
     const anchor = document.createElement('span');
     anchor.style.cssText = `position:fixed;left:${Math.round(e.clientX)}px;top:${Math.round(e.clientY)}px;width:1px;height:1px;pointer-events:none;`;
     document.body.appendChild(anchor);
-    openMenu(anchor, ids.map((id) => ({ label: ACTIONS[id].label, icon: ACTIONS[id].icon, onSelect: () => ACTIONS[id].run(url) })), { align: 'start', onClose: () => anchor.remove() });
+    openMenu(anchor, ids.map((id) => ({ label: ACTIONS[id].label, icon: ACTIONS[id].icon, tick: ACTIONS[id].tick, onSelect: () => ACTIONS[id].run(url) })), { align: 'start', onClose: () => anchor.remove() });
   });
 }

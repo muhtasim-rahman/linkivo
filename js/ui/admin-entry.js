@@ -8,10 +8,11 @@ import { h } from '../core/dom.js';
 import { icon } from './icons.js';
 import { isAdminAccount, subscribeAdmin } from '../core/admin.js';
 import { sessionPrefs } from '../core/local-prefs.js';
+import { leaveTo } from '../core/nav-stack.js';
 
 export function openAdminPanel() {
   sessionPrefs.set('admin.from', `${location.pathname}${location.search}`);
-  location.assign('/admin');
+  leaveTo('/admin');
 }
 export function adminEntry() {
   const box = h('div', { class: 'adm-entry-wrap' });

@@ -136,7 +136,8 @@ export async function boot() {
   const loadDefaults = async () => { defaultsAt = Date.now(); try { const { CATALOG } = await import('./features/settings/catalog.js'); await refreshServerDefaults({ catalog: CATALOG }); } catch (e) { log.warn('boot', 'server defaults failed', e); } };
   setTimeout(loadDefaults, 1500);
   // v2.7.2 (owner): the admin's announcement bar and maintenance mode (public, guests too)
-  if (!POPUP) setTimeout(() => { import('./core/notice.js').then((m) => m.startNotices()).catch((e) => log.warn('boot', 'notices failed', e)); }, 2500);
+  // v2.7.5: the announcement bar and maintenance mode. Closing locks the app and shuts its data at once; opening again starts the app afresh (PIN asked as usual).
+  if (!POPUP) setTimeout(() => { import('./core/notice.js').then((m) => m.startNotices({ close: async () => (await import('./features/lock/lock-controller.js')).closeForMaintenance(router) })).catch((e) => log.warn('boot', 'notices failed', e)); }, 2500);
   // v2.6.2 (owner): the sensitive-content lists (domains, words) and the shared "not sensitive" whitelist, in the background, at most every 12 hours; the built-in lists work without them
   setTimeout(() => { import('./core/sensitive-lists.js').then((m) => { m.refreshLists(); m.refreshSafe(); }).catch((e) => log.warn('boot', 'sensitive lists failed', e)); }, 4000);
   // v2.7.4 (owner): shared settings are kept on the device and fetched again only when they changed

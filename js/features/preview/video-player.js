@@ -6,7 +6,9 @@
  *          Controls: play/pause (also a tap on the picture), time, seek bar, mute + volume, speed (1x, 1.25x, 1.5x, 2x, 0.75x), fullscreen. Keys (box focused): Space or K play, Left/Right 5 s, M mute, F fullscreen.
  *          v2.7.4: gestures (video-gestures.js: double tap, hold for 2x), volume slider, Up/Down and J/L keys, fullscreen turns a wide video sideways and has a Rotate button (where the browser allows).
  *          The bar fades away while a video plays and nobody moves; it comes back on move, tap, focus or pause.
- * API: createVideoPlayer({ src, title, openHref }) -> { el, dispose }       fmtTime(sec) -> 'm:ss' | 'h:mm:ss'      clampAspect(w, h) -> number      nextSpeed(cur) -> number      SPEEDS
+ * v2.7.5 (owner): a video address often expires. `renew()` (given by the preview) reads the page again; the player then tries the new address ONCE by itself,
+ *          keeping the place it was at. Only when that fails too does it say so, with "Try again".
+ * API: createVideoPlayer({ src, title, openHref, renew? }) -> { el, dispose }       fmtTime(sec) -> 'm:ss' | 'h:mm:ss'      clampAspect(w, h) -> number      nextSpeed(cur) -> number      SPEEDS
  */
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -20,7 +22,8 @@ export function fmtTime(sec) {
   return hr ? `${hr}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
+export function createVideoPlayer({ src, title = 'Video', openHref = '', renew = null }) {
+  let renewed = false, gone = false, current = src;
   const video = h('video', { class: 'vp-v', playsinline: true, preload: 'metadata', 'aria-label': title });
   video.src = src;
   const spinner = h('div', { class: 'vp-state', role: 'status' }, h('span', { class: 'dots', 'aria-hidden': 'true' }), h('span', { text: 'Loading' }));
@@ -65,11 +68,23 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
   video.addEventListener('play', () => { sync(); wake(); }); video.addEventListener('pause', () => { sync(); wake(); }); video.addEventListener('ended', () => { sync(); wake(); });
   video.addEventListener('timeupdate', clock); video.addEventListener('durationchange', clock);
   video.addEventListener('volumechange', () => { const m = video.muted || video.volume === 0; mute.replaceChildren(icon(m ? 'volume-off' : 'volume', { size: 20 })); mute.setAttribute('aria-label', m ? 'Unmute' : 'Mute'); });
-  video.addEventListener('error', () => {
+  const load = (url, at = 0) => {
+    box.querySelector('.vp-err')?.remove(); box.classList.remove('is-error'); box.classList.add('is-loading');
+    current = url; video.src = url; video.load();
+    if (at > 0) video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
+  };
+  const showError = () => {
     box.classList.remove('is-loading', 'is-buffering'); box.classList.add('is-error');
     const msg = h('div', { class: 'vp-state vp-err', role: 'alert' }, h('strong', { text: 'This video could not be played here.' }), h('span', { text: 'The site may only allow it on its own page, or the address expired.' }),
-      openHref ? h('a', { class: 'btn btn-sm btn-primary', href: openHref, target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), 'Open in new tab') : null);
+      h('div', { class: 'vp-err-a' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => { renewed = false; load(current); } } }, icon('refresh', { size: 16 }), 'Try again'),
+        openHref ? h('a', { class: 'btn btn-sm btn-primary', href: openHref, target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), 'Open in new tab') : null));
     box.querySelector('.vp-err')?.remove(); box.appendChild(msg);
+  };
+  video.addEventListener('error', () => {
+    if (gone) return;
+    if (!renew || renewed) return showError();
+    renewed = true; const at = video.currentTime || 0; box.classList.add('is-loading');
+    Promise.resolve().then(renew).then((next) => { if (gone) return; if (next) load(next, at); else showError(); }, () => { if (!gone) showError(); });
   });
 
   big.addEventListener('click', toggle); play.addEventListener('click', toggle);
@@ -97,5 +112,5 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '' }) {
   });
   document.addEventListener('fullscreenchange', fsChange);
   sync(); wake();
-  return { el: box, dispose: () => { clearTimeout(idleTimer); gestures.dispose(); if (sideways) orient(''); document.removeEventListener('fullscreenchange', fsChange); try { video.pause(); } catch { /* ignore */ } video.removeAttribute('src'); video.load(); } };
+  return { el: box, dispose: () => { gone = true; clearTimeout(idleTimer); gestures.dispose(); if (sideways) orient(''); document.removeEventListener('fullscreenchange', fsChange); try { video.pause(); } catch { /* ignore */ } video.removeAttribute('src'); video.load(); } };
 }

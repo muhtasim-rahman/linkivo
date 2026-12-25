@@ -18,7 +18,7 @@ import { bulk } from '../library/link-actions.js';
 import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, SHOT_ERROR_RETRIES, canonicalShot, isShotPlaceholder, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
-import { contributeMeta, masterShot } from '../../core/worker-client.js';   // v2.6.1
+import { contributeMeta, masterShot, fetchMeta } from '../../core/worker-client.js';   // v2.6.1; v2.7.5: fetchMeta for an expired video address
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
 import { sensitiveSection } from './sens-section.js';   // v2.6.3
 
@@ -48,7 +48,13 @@ function videoTab({ link, meta }) {
   const v = videoSource(link, meta);
   if (v.kind === 'file') {
     // v2.6.12 (owner): our own minimal player (features/preview/video-player.js) instead of the browser's bar; it keeps a 16:9 box while loading. ! old: <video controls> (130 px tall until the video loaded)
-    const player = createVideoPlayer({ src: v.src, title: link.title || 'Video', openHref: safeHref(link.url) });
+    // v2.7.5 (owner): an expired video address is read again from the page, once, before anything is said
+    const renew = async () => {
+      const got = (await fetchMeta([link.url], { refresh: true, vault: !!link.lk })).get(link.url);
+      const next = got && got.ok !== false ? videoSource(link, { video: got.video }) : null;
+      return next && next.kind === 'file' ? next.src : null;
+    };
+    const player = createVideoPlayer({ src: v.src, title: link.title || 'Video', openHref: safeHref(link.url), renew });
     return { el: h('div', { class: 'pv-tabbody' }, player.el), dispose: player.dispose };
   }
   const { wrap, frame: f } = frame(v.src, `Video: ${link.title || link.host}`, { allow: 'fullscreen; picture-in-picture; encrypted-media' });

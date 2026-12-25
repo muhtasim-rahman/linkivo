@@ -56,6 +56,8 @@ export async function mount(container) {
   const eye = h('button', { type: 'button', class: 'btn btn-icon', 'aria-label': 'Show password', on: { click: () => { const show = pass.type === 'password'; pass.type = show ? 'text' : 'password'; eye.replaceChildren(icon(show ? 'eye-off' : 'eye')); eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); } } }, icon('eye'));
   const passHelp = h('p', { class: 'help', hidden: true, text: 'At least 6 characters. A verification email is sent after you sign up.' });
   const legal = h('p', { class: 'auth-legal' }, 'By continuing you agree to the ', h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' and ', h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy Policy'), '.');
+  // v2.7.5 (owner): the same sentence sits under the Google button too (Google can create the account there)
+  const googleLegal = legal.cloneNode(true); googleLegal.classList.add('is-google');
   const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block' });
   const google = h('button', { type: 'button', class: 'btn btn-block', on: { click: () => { run(() => signInWithGoogle(prefill && prefill.email ? prefill.email : ''), 'google'); } } }, googleMark(18), h('span', { text: 'Continue with Google' }));
   const forgot = h('button', { type: 'button', class: 'link-btn', text: 'Forgot password?', on: { click: openReset } });
@@ -137,8 +139,7 @@ export async function mount(container) {
   const body = h('div', { class: 'auth-body' },
     h('div', null, title, sub),
     offline && h('div', { class: 'alert is-error', role: 'alert' }, icon('wifi-off', { size: 18 }), h('span', { text: 'Sign-in could not load. Check your connection and reload. Guest mode still works.' })),
-    google, h('div', { class: 'auth-or', text: 'or use email' }), form,
-    h('p', { class: 'help auth-guesthelp', text: 'No account needed to look around: guest data stays on this device.' }),
+    h('div', { class: 'auth-google' }, google, googleLegal), h('div', { class: 'auth-or', text: 'or use email' }), form,
     h('div', { class: 'auth-install is-phone' }, loginInstallCard()));
   const highlight = ([ic, t, d]) => h('li', null, h('span', { class: 'art-ic' }, icon(ic, { size: 20 })), h('div', null, h('strong', { text: t }), h('span', { class: 't', text: d })));
   const art = h('aside', { class: 'auth-art', 'aria-label': 'About Linkivo' },

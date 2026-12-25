@@ -11,7 +11,7 @@ import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { openSheet } from '../../ui/sheet.js';
 import { toast } from '../../ui/toast.js';
-import { REASONS, cleanReportInput, submitReport, undoReport, getOverride, setOverride } from '../../core/sensitive-reports.js';
+import { REASONS, cleanReportInput, submitReport, undoReport, getOverride, setOverride, noteReportChoice } from '../../core/sensitive-reports.js';
 import { flagsOf } from '../../core/sensitive-lists.js';
 
 const COPY = {
@@ -54,12 +54,12 @@ export function openReportFlow({ link, t = 's', engine = null, onChange = () => 
 
   const stepDone = () => {
     const mode = getOverride(link) || (flagsOf(link) ? 'b' : 's');
-    const seg = h('div', { class: 'seg rp-seg', role: 'radiogroup', 'aria-label': 'For me' }, [['b', 'Blur for me'], ['s', 'Do not blur for me']].map(([v, label]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(mode === v), on: { click: async () => { await setOverride({ link, value: v, adapter, uid }); onChange(); paint(); } } }, label)));
+    const seg = h('div', { class: 'seg rp-seg', role: 'radiogroup', 'aria-label': 'For me' }, [['b', 'Blur for me'], ['s', 'Do not blur for me']].map(([v, label]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(mode === v), on: { click: async () => { await setOverride({ link, value: v, adapter, uid }); noteReportChoice(link, v); onChange(); paint(); } } }, label)));
     return [
       h('div', { class: 'rp-ok' }, h('span', { class: 'rp-tick', 'aria-hidden': 'true' }, icon('check', { size: 22 })), h('div', null, h('strong', { text: 'Submitted' }), h('p', { class: 'rp-p', text: signedIn ? (st.sent ? c0.done : 'Saved on this device. It could not be sent now; it will not be sent later by itself.') : 'Saved on this device only.' }))),
       h('p', { class: 'rp-lead', text: 'For you, this link only' }), seg, h('p', { class: 'rp-p', text: c0.blurNote }),
       h('div', { class: 'rp-actions' },
-        h('button', { type: 'button', class: 'btn btn-quiet', on: { click: async () => { const r = await undoReport({ link, adapter, uid }); if (r.undone) { await setOverride({ link, value: '', adapter, uid }); toast('Report withdrawn.'); onChange(); done(); } } } }, icon('undo', { size: 16 }), 'Undo report'),
+        h('button', { type: 'button', class: 'btn btn-quiet', on: { click: async () => { const r = await undoReport({ link, adapter, uid }); if (r.undone) { toast('Report withdrawn.'); onChange(); done(); } } } }, icon('undo', { size: 16 }), 'Undo report'),
         h('button', { type: 'button', class: 'btn btn-primary', on: { click: done } }, 'Done'))
     ];
   };

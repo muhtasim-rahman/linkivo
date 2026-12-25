@@ -14,6 +14,8 @@ const layers = [];
 let skip = 0;        // popstate events that WE caused with history.back(): the router must not see them
 let nextId = 1;
 let busy = 0;        // v2.6.8: > 0 while the router is opening a page; a closing layer must not step Back in that time (it would undo the new address)
+let leaving = false; // v2.7.5: a full page load is under way; no closing layer may step Back now (that step CANCELS the load)
+if (typeof addEventListener === 'function') addEventListener('pageshow', () => { leaving = false; });
 const hist = () => (typeof history !== 'undefined' && typeof history.pushState === 'function' ? history : null);
 const marker = (id) => ({ lk: 'layer', id });
 const isMarker = (s) => !!s && s.lk === 'layer';
@@ -32,12 +34,21 @@ export function pushLayer(close, { soft = false } = {}) {   // v2.6.5: `soft` = 
       // v2.6.8 (owner: after "Show in folder" the address bar and the page title stayed at the OLD place): a menu item that opens a page starts the navigation, but the page module loads
       // asynchronously, so this timer used to fire BEFORE the new address was pushed and stepped Back from the menu's entry, which then won. Now it waits while the router is busy.
       const tryBack = (n) => {
+        if (leaving) return;
         if (busy > 0 && n < 60) { setTimeout(() => tryBack(n + 1), 50); return; }
         const h = hist(); if (h && isMarker(h.state) && h.state.id === layer.id) { skip++; h.back(); }
       };
       setTimeout(() => tryBack(0), 0);
     }
   };
+}
+
+/** v2.7.5 (owner: "Admin panel" in the sidebar menu did nothing): leave the app for another full page (/admin). The menu that was just closed must not
+ *  step Back (that cancelled the load), and the new page takes the place of the menu's history entry, so one Back returns to where the person was. */
+export function leaveTo(url) {
+  leaving = true;
+  const h = hist();
+  if (h && isMarker(h.state)) location.replace(url); else location.assign(url);
 }
 
 /** Close the top layer from code (not from the Back button). Its history entry is left for handlePop() to skip later. */

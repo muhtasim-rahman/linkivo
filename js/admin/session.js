@@ -2,14 +2,14 @@
  * Linkivo — js/admin/session.js  (v2.7.4)
  * Purpose: (1) the panel locks after 10 minutes WITHOUT activity and never while the admin is working (the old fixed 30 minutes are gone); the Worker keeps the same rule: only /admin/touch,
  *              sent when there really was activity, pushes the end of the session forward. A quiet auto refresh is not activity, so it can never keep the panel open.
- *          (2) every minute the open view is read again, but only if there was activity in that minute. (3) the Refresh button: it turns while reading, finishes the full turn, and says how old
+ *          (2) every minute the open view is read again while the tab is visible and there was activity in the last 5 minutes, and at once on returning. (3) the Refresh button: it turns while reading, finishes the full turn, and says how old
  *              the data is ("2m ago").
  * API: decide({ now, active, touched }) -> 'lock' | 'touch' | ''   ago(ms) -> string   watchActivity({ onLock, onTouch, onAuto, signal })   refreshButton(read, signal) -> { el, run(), stamp(at) }
  */
 import { h } from '../core/dom.js';
 import { ic } from './icons.js';
 
-export const IDLE_MS = 10 * 60000, TOUCH_MS = 60000, AUTO_MS = 60000;
+export const IDLE_MS = 10 * 60000, TOUCH_MS = 60000, AUTO_MS = 60000, HERE_MS = 5 * 60000, BACK_MS = 20000;
 
 export function decide({ now, active, touched }) {
   if (now - active >= IDLE_MS) return 'lock';
@@ -25,11 +25,17 @@ export function watchActivity({ onLock, onTouch, onAuto, signal }) {
     const now = Date.now(), what = decide({ now, active, touched });
     if (what === 'lock') { locked = true; onLock(); return; }
     if (what === 'touch') { touched = now; onTouch(); }
-    if (now - auto >= AUTO_MS) { const worked = active > auto; auto = now; if (worked && !document.hidden) onAuto(); }
+    // v2.7.5 (owner: "auto refresh does not work well"): it used to need a mouse move inside that very minute, and a hidden tab used up its turn.
+    //   Now a visible panel is read again every minute for as long as somebody has been there in the last 5 minutes, and at once on coming back to the tab.
+    if (!document.hidden && now - auto >= AUTO_MS && now - active < HERE_MS) { auto = now; onAuto(); }
   };
   const seen = () => { if (Date.now() - active >= IDLE_MS) { tick(); return; } active = Date.now(); };   // a laptop that slept: lock first, do not count the wake-up as work
   for (const e of EVENTS) document.addEventListener(e, seen, { capture: true, passive: true, signal });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }, { signal });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    tick();
+    const now = Date.now(); if (!locked && now - auto >= BACK_MS) { auto = now; onAuto(); }
+  }, { signal });
   const t = setInterval(tick, 5000);
   signal.addEventListener('abort', () => clearInterval(t));
 }

@@ -16,7 +16,7 @@ const CHOICES = [['', 'Automatic'], ['b', 'Blur'], ['s', 'Do not blur']];
 export function sensitiveSection({ link, engine, onChange = () => {} }) {
   const adapter = (engine && engine.adapter) || null, uid = (engine && engine.uid) || '';
   const root = h('section', { class: 'pv-sens', 'aria-label': 'Sensitive content?' });
-  const changed = () => { announceSensChange(); onChange(); paint(); };   // v2.6.5: every thumbnail and the cover look again
+  const changed = () => { announceSensChange(); onChange(); if (!root.isConnected) paint(); };   // (when on screen the 'lk:sens' listener below paints)   // v2.6.5: every thumbnail and the cover look again
   function paint() {
     const ov = getOverride(link), flagged = flagsOf(link) !== '', mine = getMyReport(link), listed = listFlagsOf(link) !== '';   // listed = what the database lists say, without the person's own choice
     const state = ov === 'b' ? 'You chose to blur this link.' : ov === 's' ? 'You chose not to blur this link.' : flagged ? 'Linkivo treats this link as sensitive.' : 'Linkivo does not treat this link as sensitive.';
@@ -37,5 +37,9 @@ export function sensitiveSection({ link, engine, onChange = () => {} }) {
     );
   }
   paint();
+  // v2.7.5: a report sent or cancelled elsewhere (the three-dot menu) updates this block too; the listener goes away with the block
+  const born = Date.now();
+  const sync = () => { if (root.isConnected) paint(); else if (Date.now() - born > 1000) window.removeEventListener('lk:sens', sync); };
+  window.addEventListener('lk:sens', sync);
   return root;
 }

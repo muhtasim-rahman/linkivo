@@ -14,6 +14,7 @@ const ERR = {
   wrong_pin: 'Wrong PIN.', locked_out: 'Too many tries. Wait a moment.', bad_pin: 'Use 4 to 8 digits.', no_pin: 'There is no PIN yet.',
   stale_login: 'Sign out and sign in again in the app, then come back: a fresh sign-in is needed to create a PIN.',
   forbidden: 'Your level cannot do this.', locked: 'The panel is locked. Enter your PIN.', bad_request: 'That was not accepted. Check the values.', bad_value: 'That value is not allowed.',
+  pin_needed: 'Enter the admin PIN again.', not_yourself: 'You cannot do this to your own account.', not_ready: 'Run sql/v2.7/v2.7.5.sql first.', auth_failed: 'Firebase did not accept that. Try again.', not_found: 'That is gone already.',
   worker_old: 'Update the Worker.', no_such_account: 'No account with that e-mail. They must have signed in to Linkivo once.', rate_limited: 'Slow down for a moment.', firebase_db_failed: 'The Firebase list could not be changed. Try again.'
 };
 export const say = (code) => ERR[code] || `Something went wrong (${code || 'offline'}).`;
@@ -30,6 +31,19 @@ export async function call(path, body = {}) {
     if (e.code === 'not_found' && /^\/admin\//.test(path)) { e.code = 'worker_old'; e.message = 'worker_old'; }   // v2.7.3: that route does not exist on this Worker: it is older than the panel
     throw e;
   }
+  return data;
+}
+
+/** v2.7.5: the signed-in admin's id, and the reset e-mail Firebase sends to a person who signs in with a password. */
+export const myUid = () => (fb && fb.auth.currentUser ? fb.auth.currentUser.uid : '');
+export const sendReset = (email) => fb.mods.auth.sendPasswordResetEmail(fb.auth, email);
+
+/** v2.7.5: "Fetch again": a fresh read of one page (the Worker also updates the shared record). */
+export async function metaFetch(url) {
+  const user = fb && fb.auth.currentUser;
+  if (!user) { const e = new Error('unauthorized'); e.code = 'unauthorized'; throw e; }
+  const res = await fetch(`${WORKER_URL}/meta`, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [url], refresh: true }) });
+  const data = await res.json().catch(() => ({})); if (!res.ok) { const e = new Error(data.error || `http_${res.status}`); e.code = data.error; throw e; }
   return data;
 }
 

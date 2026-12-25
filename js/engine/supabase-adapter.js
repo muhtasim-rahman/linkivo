@@ -17,6 +17,8 @@ const synced = new Map();   // uid -> promise of the /auth/sync of this start
 export function dbError(status, body = {}) {
   const e = new Error(body.message || `database request failed (${status})`);
   e.status = status;
+  // v2.7.5: the database refuses writes during maintenance; the app then looks at the notice at once instead of waiting for its next check
+  if (body.message === 'maintenance') { try { window.dispatchEvent(new Event('lk:closed')); } catch { /* no window (tests, Worker) */ } }
   e.code = status === 401 || status === 403 || body.code === '42501' ? 'PERMISSION_DENIED' : body.code || `HTTP_${status}`;
   e.permanent = /^(22|23|42(?!501)|P0|PGRST[12])/.test(String(body.code || '')) || status === 413;   // v2.7.2: a request the database can never accept (PGRST1xx/2xx, unknown column 42703, ...) must not block the queue; 42501 (no permission) is retried
   return e;

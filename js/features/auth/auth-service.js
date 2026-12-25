@@ -147,6 +147,7 @@ export async function signOutUser() {
   const { auth, mods } = await sdk();
   try { await (await import('../../core/app-data.js')).getDevices()?.forgetSelf(); } catch { /* the list is only a convenience */ }   // v2.2.2: this device leaves the signed-in list
   await mods.auth.signOut(auth);
+  try { (await import('../../core/admin.js')).endNormalView(); } catch { /* ignore */ }   // v2.7.5: only a real sign-out ends "View as a normal user"
 }
 
 export function enterGuest() { prefs.set('mode', 'guest'); setSession({ mode: 'guest', user: null, status: 'active', ready: true }); }

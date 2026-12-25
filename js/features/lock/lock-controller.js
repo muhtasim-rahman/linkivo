@@ -75,7 +75,7 @@ export async function ensureUnlocked(session) {
 const when = (s) => (s >= 60 ? `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? '' : 's'}` : `${s} seconds`);
 export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, idle: `Locked after ${when(away)} without activity.`, session: '', manual: 'Locked.' }[r] || '');
 export async function lockApp(router, reinit, reason = 'manual') {
-  const st = getLock(); if (!st.enabled || screen) return;
+  const st = getLock(); if (!st.enabled || screen || shut) return;
   log.info('lock', 'locked', { reason, away: st.away });
   if (st.open) await lockNow();   // (Settings > Lock now already did this; the page and data still have to go)
   resetSecurityGate();   // v2.5.3: the Security popups ask for the PIN again after a lock
@@ -85,6 +85,16 @@ export async function lockApp(router, reinit, reason = 'manual') {
   router.suspend(); await teardownData();
   const session = getSession();
   screen = await showLockScreen({ session, router, reason: lockReasonText(reason, st.away), onUnlocked: async () => { markVerified(); screen = null; closeStaleVaultSession(); await reinit(); } });   // v2.6.3: a vault session left open on the server is ended before the library starts again
+}
+
+/** v2.7.5 (owner): maintenance mode closes the app: popups, vault, page and data go, and the app lock is engaged, so the PIN is asked when the app starts again. */
+let shut = false;
+export async function closeForMaintenance(router) {
+  shut = true; resetSecurityGate(); closeVault({ remote: true }); closeAllOverlays();
+  if (screen) { screen.dispose(); screen = null; }
+  router?.suspend();
+  await teardownData();
+  if (getLock().enabled && getLock().open) await lockNow().catch(() => {});
 }
 
 export function startLockWatch({ router, reinit }) {

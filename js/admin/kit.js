@@ -38,6 +38,11 @@ export function pinInput(label = 'Admin PIN') {
     name: `k${Math.random().toString(36).slice(2, 9)}`, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-bwignore': 'true', 'data-form-type': 'other' });
 }
 
+/** v2.7.5 (owner: "after the PIN, Enter does nothing"): Enter in any one-line box of a dialog presses its main button (never in a big text box or a list). */
+export function submitOnEnter(dlg, go) {
+  dlg.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing || !(e.target instanceof HTMLInputElement)) return; e.preventDefault(); if (!go.disabled) go.click(); });
+}
+
 /** A native <dialog>: focus stays inside, Esc closes. `word` = the person must type it; `pin` = the admin PIN is asked again (work that destroys or hands out power). */
 export function askConfirm({ title, text, word = '', pin = false, action = 'Confirm', danger = false }) {
   return new Promise((resolve) => {
@@ -49,19 +54,35 @@ export function askConfirm({ title, text, word = '', pin = false, action = 'Conf
     let out = null;
     go.addEventListener('click', () => { out = { pin: code ? code.value : '' }; dlg.close(); }); no.addEventListener('click', () => dlg.close());
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
+    submitOnEnter(dlg, go);
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, typed, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go));
     document.body.appendChild(dlg); dlg.showModal(); (typed || code || go).focus();
   });
 }
 
 /** A dialog with one big text box (JSON to edit). Resolves with the text, or null when cancelled. */
-export function askText({ title, text, value = '', action = 'Save' }) {
+export function askText({ title, text, value = '', action = 'Save', check = null }) {
   return new Promise((resolve) => {
-    const dlg = h('dialog', { class: 'adm-dlg', style: 'width:min(640px,calc(100vw - 32px))', 'aria-label': title }), ta = h('textarea', { class: 'adm-ta', spellcheck: 'false', 'aria-label': title }); ta.value = value;
-    let out = null; const go = btn(action, { kind: 'main', onClick: () => { out = ta.value; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
+    // v2.7.5 (owner: the box was too low to read a record): a large editor; `check` keeps the dialog open and says what is wrong
+    const dlg = h('dialog', { class: 'adm-dlg is-editor', 'aria-label': title }), ta = h('textarea', { class: 'adm-ta is-code', spellcheck: 'false', 'aria-label': title }); ta.value = value;
+    const bad = h('p', { class: 'adm-dlg-bad', role: 'alert' });
+    let out = null; const go = btn(action, { kind: 'main', onClick: () => { const why = check ? check(ta.value) : ''; if (why) { bad.textContent = why; ta.focus(); return; } out = ta.value; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
-    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ta, h('div', { class: 'adm-dlg-row' }, no, go));
-    document.body.appendChild(dlg); dlg.showModal(); ta.focus();
+    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ta, bad, h('div', { class: 'adm-dlg-row' }, no, go));
+    document.body.appendChild(dlg); dlg.showModal(); ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+  });
+}
+
+/** v2.7.5: "this is what was found": a few facts and a picture before anything is saved. */
+export function askPreview({ title, rows = [], image = '', action = 'Save' }) {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'adm-dlg is-editor', 'aria-label': title }); let out = false;
+    const img = image ? h('img', { class: 'adm-dlg-img', src: image, alt: 'Picture found', referrerpolicy: 'no-referrer' }) : null;
+    img?.addEventListener('error', () => img.replaceWith(h('p', { class: 'adm-fine', text: 'The picture did not load yet. A screenshot service can take a moment.' })), { once: true });
+    const go = btn(action, { kind: 'main', onClick: () => { out = true; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
+    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), ...[img, h('dl', { class: 'adm-dlg-facts' }, ...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })]))].filter(Boolean), h('div', { class: 'adm-dlg-row' }, no, go));
+    document.body.appendChild(dlg); dlg.showModal(); go.focus();
   });
 }
 
@@ -75,7 +96,7 @@ export function tabs(items, current, onPick, label = 'Views') {
   return h('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': label }, ...items.map(([id, icon, text]) => h('button', { type: 'button', role: 'tab', class: 'adm-tab', 'aria-selected': String(id === current), 'data-id': id, title: text, on: { click: () => onPick(id) } }, ic(icon, 16), h('span', { text }))));
 }
 
-export const switchEl = (checked, label) => { const i = h('input', { type: 'checkbox', role: 'switch', 'aria-label': label }); i.checked = !!checked; return { input: i, el: h('label', { class: 'adm-sw', title: label }, i, h('span', { class: 'adm-sw-t' })) }; };
+export const switchEl = (checked, label, { lock = false } = {}) => { const i = h('input', { type: 'checkbox', role: 'switch', 'aria-label': label }); i.checked = !!checked; return { input: i, el: h('label', { class: ['adm-sw', lock && 'is-lock'], title: label }, i, h('span', { class: 'adm-sw-t' })) }; };
 export const statusLine = (kind, text) => h('span', { class: `adm-st is-${kind}` }, h('i', { class: 'adm-dot' }), text);
 export const emptyState = (icon, text, action) => h('div', { class: 'adm-es' }, ic(icon, 30), h('p', { text }), action || null);
 /** Grey shimmering lines while the first answer is on its way. `widths` in percent. */
@@ -93,6 +114,7 @@ export function askFields({ title, text = '', fields, action = 'Save', pin = fal
     let out = null;
     go.addEventListener('click', () => { out = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()])); if (code) out.pin = code.value; dlg.close(); }); no.addEventListener('click', () => dlg.close());
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
+    submitOnEnter(dlg, go);
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ...nodes, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go));
     document.body.appendChild(dlg); dlg.showModal(); (Object.values(inputs)[0] || go).focus();
   });

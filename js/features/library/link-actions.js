@@ -11,6 +11,7 @@ import { savedOn } from './saved-prefs.js';
 import { toast } from '../../ui/toast.js';
 import { h } from '../../core/dom.js';
 import { openSheet } from '../../ui/sheet.js';
+import { flashIcon } from '../../ui/flash-icon.js';
 import { icon } from '../../ui/icons.js';
 import { dedupeKey, hostOf, parseUrl } from '../../core/url-tools.js';
 import { confirmDialog } from '../../ui/confirm.js';
@@ -42,13 +43,8 @@ export async function copyText(text, el = null) {
   try { await navigator.clipboard.writeText(text); if (el && el.nodeType === 1) flashIcon(el); return true; }
   catch { toast('Copy is blocked by the browser.', { type: 'error' }); return false; }
 }
-/** The first icon inside `el` becomes a tick for `ms`, then the old icon is put back (a second press while it shows just restarts the time). */
-export function flashIcon(el, ms = 2500) {
-  const svg = el.querySelector(':scope > svg') || el.querySelector('svg'); if (!svg) return;
-  if (el.__flash) { clearTimeout(el.__flash.t); } else { el.__flash = { old: svg, t: 0 }; svg.replaceWith(icon('check', { size: Number(svg.getAttribute('width')) || 20 })); }
-  el.classList.add('is-copied');
-  el.__flash.t = setTimeout(() => { const f = el.__flash; el.__flash = null; el.classList.remove('is-copied'); const cur = el.querySelector(':scope > svg') || el.querySelector('svg'); if (cur && f) cur.replaceWith(f.old); }, ms);
-}
+/* v2.7.5: the tick moved to ui/flash-icon.js; it is passed on here because older pages import it from this file. */
+export { flashIcon };
 export function normalizeTags(text) {
   const seen = new Set(), out = [];
   for (const t of String(text || '').split(/[,\n;]/)) { const v = t.trim().replace(/\s+/g, ' ').slice(0, 30); if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push(v); } }

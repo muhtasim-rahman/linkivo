@@ -69,16 +69,15 @@ function appLockPopup(row) {
     const sel = createSelect({ options: AUTO_LOCK, value: String(s.away), label: 'Auto lock', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) { await setAway(Number(v)); /* v2.6.1: no toast, the screen already shows the result */ } }) });
     kids.push(row('Auto lock', 'Locks after Linkivo has been minimized or on another tab for this long. It follows your account on every device.', sel));
     if (s.away > 0) {   // v2.7.4: see away-watch.js
-      const grace = createSelect({ options: GRACE_CHOICES, value: String(getGrace()), label: 'After opening a link', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) setGrace(Number(v)); }) });
-      kids.push(row('After opening a link', 'Time to read a link you opened from Linkivo before it locks. This device only.', grace));
-      if (smartSupported()) {
-        const flipSmart = () => guard(async () => {
-          if (getSmart()) { if (await requireSensitive('security')) await setSmart(false); return; }
+      // v2.7.5 (owner: "do we need both? keep one"): one list. A time covers reading a link you opened; on a supported computer the last choice instead watches whether you are at the computer.
+      const mode = getSmart() ? 'computer' : String(getGrace());
+      const away = createSelect({ options: smartSupported() ? [...GRACE_CHOICES, { value: 'computer', label: 'While I use this computer' }] : GRACE_CHOICES, value: mode, label: 'Stay unlocked while away', align: 'end', onChange: (v) => guard(async () => {
+        if (v === 'computer') {
           if (!(await setSmart(true))) { toast('The browser did not allow it.', { type: 'error' }); return; }   // asked first: the permission needs the tap
           if (!(await requireSensitive('security'))) await setSmart(false);
-        });
-        kids.push(toggleRow(row, 'Stay unlocked while I use this computer', 'Another tab or program in front does not lock Linkivo while you are at the computer. It locks when you are idle for the Auto lock time, and at once when the screen locks. This device only.', getSmart(), flipSmart));
-      }
+        } else if (await requireSensitive('security')) { await setSmart(false); setGrace(Number(v)); }
+      }) });
+      kids.push(row('Stay unlocked while away', mode === 'computer' ? 'Another tab or program in front does not lock Linkivo while you are at the computer. It locks when you are idle for the Auto lock time, and at once when the screen locks. This device only.' : 'After opening a link from Linkivo, you get this long to read it before it locks. This device only.', away));
     }
     if (s.scope === 'account') {   // v2.7.4 (owner): what a sensitive change asks for while the lock is on
       const how = createSelect({ options: [{ value: 'pin', label: 'PIN' }, { value: 'account', label: 'Account sign-in' }], value: prefs.get(CONFIRM_KEY, 'pin'), label: 'Confirm sensitive changes with', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) prefs.set(CONFIRM_KEY, v); }) });

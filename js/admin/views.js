@@ -2,6 +2,7 @@
  * Linkivo — js/admin/views.js  (v2.7.3; v2.7.4: table.js + panel.js, server paging and sorting, covered sensitive records)
  * Purpose: every LIST of the panel: reports, sensitive lists, shared pages, audit log, accounts, team, and the backup button. Each is one browser() spec and one details spec.
  *          (The overview is dashboard.js, the setting forms are control.js, the testing tools testing.js.) Never anyone's links, folders or locked data.
+ *          v2.7.5: one record view (record.js) for shared pages and reports, a Reviewed list with 7 days to undo, the account details of account.js, the PIN before any download.
  * API: reports(ctx)  lists(ctx)  metadata(ctx)  audit(ctx)  accounts(ctx)  team(ctx) -> { el, refresh(), reopen() }      backup() -> Element
  */
 import { h } from '../core/dom.js';
@@ -9,8 +10,9 @@ import { sensKey } from '../core/sensitive-lists.js';
 import { call, downloadJson } from './api.js';
 import { tag, when, fmt, flash, run, askConfirm, askText, askFields, iconBtn, emptyState } from './kit.js';
 import { browser } from './table.js';
-import { picture } from './panel.js';
 import { makeWhy } from './why.js';
+import { judgeRecord, mediaStage, recordSections, fetchAgain } from './record.js';
+import { accountCard } from './account.js';
 import { ic } from './icons.js';
 
 const iso = (d) => new Date(d).toISOString().slice(0, 10);
@@ -43,33 +45,52 @@ async function coverSite(host) {
 }
 
 /* ============================================================================================================ moderate */
+const DECIDED = { safe: ['Not sensitive', 'good'], blur: ['Site covered', 'warn'], dismiss: ['Dismissed', ''] };
 export function reports(ctx) {
   let L = null;
-  const judge = (g) => L.why({ host: hostOf(g.url), text: decodeText(g.url) });
-  const covered = (g) => !!judge(g).flags;
-  const shown = (g) => (!g.url ? g.key : covered(g) ? `${hostOf(g.url)} / path covered` : g.url);
-  const load = async () => { const [r, l] = await Promise.all([call('/admin/reports'), sensitiveLists()]); L = l; ctx.setBadge('moderate', r.reports.length); return { rows: r.reports }; };
-  const decide = (g, action, text, api) => (b) => run(b, async () => { await call('/admin/reports', { action, key: g.key, url: g.url }); await sensitiveLists(true); api.close(); await api.reload(); }, text);
-  return browser({ ctx, client: true, load, rowKey: (g) => g.key, search: 'Search address', filters: [['all', 'All'], ['sens', 'Sensitive'], ['safe', 'Not sensitive']], empty: ['flag', 'No open reports'], sort: { key: 'ts', dir: 'desc' },
-    match: (g, q, f) => (f === 'all' || (f === 'sens' ? g.s >= g.n : g.n > g.s)) && (!q || (g.url || g.key).toLowerCase().includes(q)),
-    columns: [{ key: 'st', label: '', phone: 'end', render: (g) => dot(g.s >= g.n ? 'warn' : 'good', g.s >= g.n ? 'Mostly reported sensitive' : 'Mostly reported not sensitive') },
+  /* v2.7.5 (owner: "the column shows nothing"): the address is readable again and each report brings the shared record of its page. */
+  const judge = (g) => judgeRecord(L, { data: g.page && g.page.data, url: g.url, reasons: g.reasons });
+  const shown = (g) => (!g.url ? g.key : judge(g).graphic ? `${hostOf(g.url)} / path covered` : g.url.replace(/^https?:\/\//, ''));
+  const load = async () => {
+    const [open, l] = await Promise.all([call('/admin/reports'), sensitiveLists()]); L = l; ctx.setBadge('moderate', open.reports.length);
+    let done = []; try { done = (await call('/admin/reports', { op: 'reviewed' })).reviewed || []; } catch (e) { if (e.code !== 'not_ready') throw e; }
+    return { rows: [...open.reports, ...done.map((x) => ({ ...x, done: true }))] };
+  };
+  const decide = (g, action, text, api) => (b) => run(b, async () => {
+    const r = await call('/admin/reports', { action, key: g.key, url: g.url }); await sensitiveLists(true); api.close(); await api.reload();
+    flash(r.kept === false ? `${text}. It cannot be undone: run sql/v2.7/v2.7.5.sql.` : `${text}. Undo it under Reviewed within 7 days.`, r.kept === false);
+  });
+  const undo = (g, api) => (b) => run(b, async () => {
+    const c = await askConfirm({ title: 'Undo this decision?', text: 'The reports come back to the open list and the change is reversed for everyone.', action: 'Undo' }); if (!c) return;
+    await call('/admin/reports', { action: 'undo', id: g.id }); await sensitiveLists(true); api.close(); await api.reload(); flash('Undone');
+  });
+  const detail = (g, api) => {
+    const j = judge(g), data = (g.page && g.page.data) || {};
+    const record = g.page ? recordSections(g.page.key, g.page, j) : [{ note: 'No page details are saved for this address yet. "Fetch again" reads them now.' }, { title: 'Page', rows: [['Site', j.host], ['Address', g.url, { link: !j.graphic, copy: true, wide: true }]] }];
+    const decided = g.done ? DECIDED[g.action] || [g.action, ''] : null;
+    return { kicker: g.done ? 'Reviewed report' : 'Report', badge: iconBadge('flag'), title: j.graphic ? j.host || 'Covered page' : data.t || j.host || 'Address not sent', sub: g.url ? shown(g) : 'Only a hashed key was sent',
+      stage: g.url || g.page ? mediaStage(g.page ? g.page.key : g.key, data, j) : null,
+      chips: [decided, j.adult ? ['Adult', 'warn'] : null, j.flags.includes('v') ? ['Violence', 'warn'] : null],
+      stats: [['Said sensitive', fmt(g.s)], ['Said not', fmt(g.n)], [g.done ? 'Decided' : 'Last', when(g.ts) || '-']],
+      sections: [{ title: 'What people chose', tags: Object.entries(g.reasons || {}).map(([k, n]) => `${k}${n > 1 ? ` × ${n}` : ''}`) },
+        { title: 'Messages', quotes: g.messages || [] },
+        { title: 'Why it is marked', tags: j.reasons },
+        ...record,
+        { title: 'Report', rows: [['Report key', g.key, { copy: true, wide: true }], ['Decided by', g.done ? g.by : ''], ['Undo until', g.done ? day(g.until) : '']] }],
+      actions: g.done ? [{ label: 'Undo', icon: 'back', run: undo(g, api) }] : [
+        j.listed ? null : { label: 'Not sensitive', icon: 'check', run: decide(g, 'safe', 'Marked as not sensitive for everyone', api) },
+        g.url && !j.listed ? { label: 'Cover this site', icon: 'eyeoff', run: decide(g, 'blur', 'Site added to the covered list', api) } : null,
+        g.url ? { label: 'Fetch again', icon: 'refresh', run: (b) => fetchAgain({ row: g.page, key: g.page ? g.page.key : '', url: j.url, graphic: j.graphic }, b).then((ok) => (ok ? api.reload() : null)) } : null,
+        { label: 'Dismiss', icon: 'x', kind: 'quiet', run: decide(g, 'dismiss', 'Dismissed', api) }] };
+  };
+  return browser({ ctx, client: true, load, detail, rowKey: (g) => (g.done ? `r${g.id}` : g.key), search: 'Search address', filters: [['all', 'Open'], ['sens', 'Sensitive'], ['safe', 'Not sensitive'], ['done', 'Reviewed']], empty: ['flag', 'Nothing here'], sort: { key: 'ts', dir: 'desc' },
+    match: (g, q, f) => (f === 'done' ? !!g.done : !g.done && (f === 'all' || (f === 'sens' ? g.s >= g.n : g.n > g.s))) && (!q || (g.url || g.key).toLowerCase().includes(q)),
+    columns: [{ key: 'st', label: '', phone: 'end', render: (g) => dot(g.done ? 'off' : g.s >= g.n ? 'warn' : 'good', g.done ? 'Reviewed' : g.s >= g.n ? 'Mostly reported sensitive' : 'Mostly reported not sensitive') },
       { key: 'url', label: 'Address', sort: true, mono: true, phone: 'title', value: (g) => g.url || g.key, render: shown },
-      { key: 's', label: 'Sensitive', sort: true, num: true, value: (g) => g.s || 0 }, { key: 'n', label: 'Not', sort: true, num: true, phone: 'sub', value: (g) => g.n || 0 },
-      { key: 'ts', label: 'When', sort: true, num: true, value: (g) => g.ts || 0, render: (g) => when(g.ts) }],
-    detail: (g, api) => {
-      const w = judge(g), host = hostOf(g.url);
-      return { kicker: 'Report', badge: iconBadge('flag'), title: host || 'Address not sent', sub: host ? shown(g) : 'Only a hashed key was sent',
-        stage: covered(g) ? { covered: w.reasons } : null,
-        stats: [['Said sensitive', fmt(g.s)], ['Said not', fmt(g.n)], ['Last', when(g.ts) || '-']],
-        sections: [{ title: 'What people chose', tags: Object.entries(g.reasons || {}).map(([k, n]) => `${k}${n > 1 ? ` × ${n}` : ''}`) },
-          { title: 'Message', quote: covered(g) ? '' : (g.messages || [])[0] || '' },
-          { title: 'Record', rows: [['Key', g.key, { copy: true, wide: true }], ['Address', covered(g) ? '' : g.url, { link: true, wide: true }]] }],
-        actions: [w.listed ? null : { label: 'Not sensitive', icon: 'check', run: decide(g, 'safe', 'Marked as not sensitive for everyone', api) },
-          g.url && !w.listed ? { label: 'Cover this site', icon: 'eyeoff', run: decide(g, 'blur', 'Site added to the covered list', api) } : null,
-          { label: 'Dismiss', icon: 'x', kind: 'quiet', run: decide(g, 'dismiss', 'Dismissed', api) }] };
-    } });
+      { key: 's', label: 'Sensitive', sort: true, num: true, value: (g) => g.s || 0 }, { key: 'n', label: 'Not', sort: true, num: true, value: (g) => g.n || 0 },
+      { key: 'what', label: 'Decision', phone: 'sub', render: (g) => (g.done ? tag(...(DECIDED[g.action] || [g.action])) : '') },
+      { key: 'ts', label: 'When', sort: true, num: true, value: (g) => g.ts || 0, render: (g) => when(g.ts) }] });
 }
-function decodeText(u) { try { return decodeURIComponent(new URL(u).pathname).replace(/[-_./+]+/g, ' '); } catch { return ''; } }
 
 /** The sensitive lists: the row `sensitiveLists` of app_config. One search, one choice (all, sites, words), one Add button. */
 export function lists(ctx) {
@@ -97,21 +118,21 @@ export function lists(ctx) {
 }
 
 /* ============================================================================================================== data */
-const videoNode = (url) => {
-  const yt = /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/.exec(url);
-  if (yt) return h('iframe', { class: 'adm-pic is-on', src: `https://www.youtube-nocookie.com/embed/${yt[1]}`, title: 'Video', allow: 'fullscreen; encrypted-media; picture-in-picture', loading: 'lazy' });
-  if (/\.(mp4|webm|ogv)(\?|$)/i.test(url)) { const v = h('video', { class: 'adm-pic is-on', controls: true, playsinline: true, preload: 'metadata' }); v.src = url; return v; }
-  return h('p', { class: 'adm-stage-none', text: 'This video plays only on its own page. Use Open page.' });
-};
-const shotOf = (url) => `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=960`;
+/** Asks the admin PIN, then opens the page-by-page export for a few minutes (owner v2.7.5: no download without the PIN). */
+async function exportGrant(title, text) {
+  const c = await askConfirm({ title, text, pin: true, action: 'Download' }); if (!c) return null;
+  return c.pin;
+}
+const allPages = async () => { const rows = []; for (let p = 0; p < 60; p++) { const r = await call('/admin/master', { op: 'export', page: p }); rows.push(...r.rows.map((x) => ({ key: x.key, data: x.data }))); if (!r.more) break; } return rows; };
 
 export function metadata(ctx) {
   let L = null, table = null;
-  const judge = (r) => { const d = r.data || {}; return L.why({ host: d.h || '', text: [d.t, d.d, d.k].filter(Boolean).join(' '), fl: d.fl, reviewed: !!d.ok }); };
+  const judge = (r) => judgeRecord(L, { data: r.data || {} });
   const load = async ({ page, size, q, sort, dir }) => { const [r, l] = await Promise.all([call('/admin/master', { page, size, q, sort, dir }), sensitiveLists()]); L = l; return { rows: r.rows, total: r.total }; };
   const getFull = async (key) => (await call('/admin/master', { op: 'get', key })).row;
   const patch = async (r, change) => { const full = await getFull(r.key); if (!full) throw Object.assign(new Error('gone'), { code: 'bad_request' }); const data = { ...full.data, ...change }; for (const k of Object.keys(change)) if (change[k] === null) delete data[k]; await call('/admin/master', { op: 'put', key: r.key, data }); };
-  const exportAll = (b) => run(b, async () => { const rows = []; for (let p = 0; p < 50; p++) { const r = await call('/admin/master', { op: 'export', page: p }); rows.push(...r.rows.map((x) => ({ key: x.key, data: x.data }))); if (!r.more) break; } downloadJson(`linkivo-metadata-${iso(Date.now())}.json`, { app: 'linkivo', kind: 'metadata', rows }); }, 'Downloaded');
+  const exportAll = async (b) => { const pin = await exportGrant('Download all shared pages?', 'The admin PIN opens the download for a few minutes.'); if (!pin) return;
+    await run(b, async () => { await call('/admin/backup', { grantOnly: true, confirm: pin }); downloadJson(`linkivo-metadata-${iso(Date.now())}.json`, { app: 'linkivo', kind: 'metadata', rows: await allPages() }); }, 'Downloaded'); };
   const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
   const imp = iconBtn('upload', 'Import a JSON file', () => file.click());
   file.addEventListener('change', () => run(imp, async () => {
@@ -123,25 +144,22 @@ export function metadata(ctx) {
     flash(`${n} records imported`); table.refresh();
   }));
   const spec = (r, api) => {
-    const d = r.data || {}, w = judge(r), hidden = !!w.flags, url = d.c || '';
-    const tabs = [d.i ? { id: 'image', label: 'Image', make: () => picture(d.i, 'Picture of the page') } : null,
-      d.sh || url ? { id: 'shot', label: 'Screenshot', make: () => picture(d.sh || shotOf(url), 'Screenshot of the page') } : null,
-      d.v ? { id: 'video', label: 'Video', make: () => videoNode(d.v) } : null,
-      d.a ? { id: 'audio', label: 'Sound', make: () => { const a = h('audio', { class: 'adm-audio', controls: true, preload: 'none' }); a.src = d.a; return a; } } : null].filter(Boolean);
-    const done = async (text) => { flash(text); await api.reload(); };
-    return { kicker: d.h || 'Shared page', badge: hidden ? iconBadge('eyeoff') : favicon(d.f, d.h || d.t), title: hidden ? 'Covered page' : d.t || '(no title)', sub: !hidden && d.s && d.s !== d.h ? d.s : '',
-      stage: hidden ? { covered: w.reasons } : { tabs, href: url },
-      text: hidden ? '' : d.d || '',
-      chips: [[d.ty || 'website'], d.l && !hidden ? [d.l] : null, w.flags.includes('a') ? ['Adult', 'warn'] : null, w.flags.includes('v') ? ['Violence', 'warn'] : null, d.ok ? ['Cleared', 'good'] : d.rv ? ['Reviewed', 'good'] : null, d.w ? ['No page text', 'bad'] : null],
+    const d = r.data || {}, j = judge(r), covered = !!j.flags || j.graphic, done = async (text) => { flash(text); await api.reload(); };
+    return { kicker: d.h || 'Shared page', badge: covered ? iconBadge('eyeoff') : favicon(d.f, d.h || d.t), title: j.graphic ? d.h || 'Covered page' : d.t || '(no title)', sub: !j.graphic && d.s && d.s !== d.h ? d.s : '',
+      stage: mediaStage(r.key, d, j),
+      chips: [[d.ty || 'website'], d.l ? [d.l] : null, j.adult ? ['Adult', 'warn'] : null, j.flags.includes('v') ? ['Violence', 'warn'] : null, d.ok ? ['Cleared', 'good'] : d.rv ? ['Reviewed', 'good'] : null, d.w ? ['No page text', 'bad'] : null],
       stats: [['Updated', when(r.updated_at)], ['Quality', d.q ?? '-'], ['Retries', d.n || 0]],
-      sections: [{ title: 'Page', rows: hidden ? [] : [['Author', d.au], ['Published', d.p], ['Language', d.l], ['Fetched by', d.e], ['Can be framed', d.fr === 1 ? 'Yes' : d.fr === 0 ? 'No' : ''], ['Address', url, { link: true, copy: true, wide: true }]] },
-        { title: 'Keywords', tags: hidden ? [] : String(d.k || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 16) },
-        { title: 'Record', rows: [['Key', r.key, { copy: true, wide: true }], ['Saved', day(r.updated_at), { wide: true }]] }],
+      sections: [{ title: 'Why it is marked', tags: j.reasons }, ...recordSections(r.key, r, j)],
       actions: [
-        hidden && !d.rv && !w.listed ? { label: 'Keep covered', icon: 'lock', run: (b) => run(b, async () => { await patch(r, { rv: 1 }); await done('Marked as reviewed'); }) } : null,
-        hidden && !w.listed ? { label: 'Not sensitive', icon: 'check', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Clear the mark for everyone?', text: 'Do this only when the site and the reason above show the page is safe.', action: 'Not sensitive' }); if (!c) return; await patch(r, { ok: 1, rv: 1, fl: null }); if (url) await call('/admin/reports', { action: 'safe', key: sensKey(url) }); await sensitiveLists(true); await done('Cleared'); }) } : null,
-        !hidden && d.h && !w.listed ? { label: 'Cover this site', icon: 'eyeoff', run: (b) => run(b, async () => { if (await coverSite(d.h)) await api.reload(); }) } : null,
-        hidden ? null : { label: 'Edit', icon: 'file', run: (b) => run(b, async () => { const full = await getFull(r.key); if (!full) return flash('That record is gone.', true); const text = await askText({ title: `Edit ${r.key}`, text: 'The keys are short on purpose: t title, d description, h site, i image.', value: JSON.stringify(full.data, null, 2) }); if (text == null) return; let data; try { data = JSON.parse(text); } catch { return flash('That is not valid JSON.', true); } await call('/admin/master', { op: 'put', key: r.key, data }); await done('Saved'); }) },
+        covered && !d.rv && !j.listed ? { label: 'Keep covered', icon: 'lock', run: (b) => run(b, async () => { await patch(r, { rv: 1 }); await done('Marked as reviewed'); }) } : null,
+        covered && !j.listed ? { label: 'Not sensitive', icon: 'check', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Clear the mark for everyone?', text: 'Do this only when the details above show the page is safe. You can undo it under Reports > Reviewed for 7 days.', action: 'Not sensitive' }); if (!c) return;
+          await patch(r, { ok: 1, rv: 1, fl: null }); if (j.url) await call('/admin/reports', { action: 'safe', key: sensKey(j.url), url: j.url, record: { key: r.key, prev: { ok: d.ok ?? null, rv: d.rv ?? null, fl: d.fl ?? null } } }); await sensitiveLists(true); await done('Cleared'); }) } : null,
+        !covered && d.h && !j.listed ? { label: 'Cover this site', icon: 'eyeoff', run: (b) => run(b, async () => { if (await coverSite(d.h)) await api.reload(); }) } : null,
+        j.url ? { label: 'Fetch again', icon: 'refresh', run: (b) => fetchAgain({ row: r, key: r.key, url: j.url, graphic: j.graphic }, b).then((ok) => (ok ? api.reload() : null)) } : null,
+        { label: 'Edit', icon: 'file', run: (b) => run(b, async () => { const full = await getFull(r.key); if (!full) return flash('That record is gone.', true);
+          const text = await askText({ title: 'Edit the record', text: 't title · d description · h site · i picture · sh screenshot · v video · c address', value: JSON.stringify(full.data, null, 2),
+            check: (v) => { try { const x = JSON.parse(v); if (!x || typeof x !== 'object' || Array.isArray(x)) return 'The record must be one object { ... }.'; return JSON.stringify(x).length > 4000 ? 'Too long: a record holds 4,000 characters.' : ''; } catch (e) { return `Not valid JSON: ${e.message}`; } } });
+          if (text == null) return; await call('/admin/master', { op: 'put', key: r.key, data: JSON.parse(text) }); await done('Saved'); }) },
         { label: 'Delete', icon: 'trash', kind: 'danger', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Delete this record?', text: 'Apps fetch the page again the next time someone saves that link.', word: 'delete', pin: true, action: 'Delete', danger: true }); if (!c) return; await call('/admin/master', { op: 'delete', key: r.key, confirm: c.pin }); api.close(); await done('Deleted'); }) }] };
   };
   table = browser({ ctx, load, detail: spec, rowKey: (r) => r.key, search: 'Search title, site or key', empty: ['db', 'No records'], sort: { key: 'updated', dir: 'desc' },
@@ -163,7 +181,10 @@ export function audit(ctx) {
 
 export function backup() {
   const go = h('button', { type: 'button', class: 'adm-btn is-main' }, ic('download', 18), h('span', { text: 'Download backup' }));
-  go.addEventListener('click', () => run(go, async () => { const { backup: b } = await call('/admin/backup'); b.metadata = []; for (let p = 0; p < 60; p++) { const r = await call('/admin/master', { op: 'export', page: p }); b.metadata.push(...r.rows.map((x) => ({ key: x.key, data: x.data }))); if (!r.more) break; } downloadJson(`linkivo-admin-backup-${iso(Date.now())}.json`, b); }, 'Backup downloaded'));
+  go.addEventListener('click', async () => {
+    const pin = await exportGrant('Download the backup?', 'It holds the shared data of everyone who uses Linkivo. Enter the admin PIN.'); if (!pin) return;
+    await run(go, async () => { const { backup: b } = await call('/admin/backup', { confirm: pin }); b.metadata = await allPages(); downloadJson(`linkivo-admin-backup-${iso(Date.now())}.json`, b); }, 'Backup downloaded');
+  });
   return h('div', { class: 'adm-solo' }, emptyState('download', 'Shared data only: defaults, notices, lists, shared pages, team, audit. Never anyone’s links.', go));
 }
 
@@ -171,15 +192,16 @@ export function backup() {
 const state = (u) => (u.disabled ? ['bad', 'Disabled'] : u.deleteAt ? ['warn', 'Being deleted'] : ['good', 'Active']);
 export function accounts(ctx) {
   const load = async ({ page, size, q, sort, dir }) => { const r = await call('/admin/users', { page, size, q, sort, dir }); return { rows: r.users, total: r.total }; };
+  const card = accountCard(ctx);
   return browser({ ctx, load, rowKey: (u) => u.uid, search: 'Search by e-mail', empty: ['users', 'No accounts match'], sort: { key: 'seen', dir: 'desc' },
     columns: [{ key: 's', label: '', phone: 'end', render: (u) => dot(...state(u)) }, { key: 'email', label: 'Account', sort: true, phone: 'title', render: (u) => u.email || u.uid },
       { key: 'seen', label: 'Seen', sort: true, num: true, phone: 'sub', render: (u) => when(u.seen) }, { key: 'created', label: 'Joined', sort: true, num: true, render: (u) => when(u.created) }],
-    detail: (u) => ({ kicker: 'Account', badge: initial(u.email), title: u.email || u.uid, chips: [[state(u)[1], state(u)[0]]], stats: [['Last seen', when(u.seen) || '-'], ['Joined', when(u.created) || '-']],
-      sections: [{ title: 'Record', rows: [['Id', u.uid, { copy: true, wide: true }], ['Joined', day(u.created), { wide: true }], ['Last seen', day(u.seen), { wide: true }]] }, { note: 'Only the e-mail and dates are shown. Nobody’s links or folders, by design.' }] }) });
+    detail: (u, api) => card(u, api) });
 }
 
 export function team(ctx) {
   const isOwner = ctx.me.level === 'owner'; let table = null, you = '';
+  const card = accountCard(ctx);
   const load = async () => { const r = await call('/admin/team'); you = r.you; return { rows: r.team }; };
   const add = h('button', { type: 'button', class: 'adm-btn is-main adm-add' }, ic('plus', 16), h('span', { text: 'Add admin' }));
   add.addEventListener('click', async () => {
@@ -192,8 +214,9 @@ export function team(ctx) {
       const mine = m.uid === you, can = !mine && m.level !== 'owner' && (isOwner || m.level === 'moderator'), acts = [];
       if (can && isOwner) acts.push({ label: m.level === 'admin' ? 'Make moderator' : 'Make admin', icon: 'key', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Change this level?', text: m.email || m.uid, pin: true, action: 'Change' }); if (!c) return; await call('/admin/team', { op: 'level', uid: m.uid, level: m.level === 'admin' ? 'moderator' : 'admin', confirm: c.pin }); flash('Level changed'); await api.reload(); }) });
       if (can) acts.push({ label: 'Remove access', icon: 'trash', kind: 'danger', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Remove this admin?', text: `${m.email || m.uid} loses access at once, in both lists.`, word: 'remove', pin: true, action: 'Remove', danger: true }); if (!c) return; await call('/admin/team', { op: 'remove', uid: m.uid, confirm: c.pin }); flash('Removed'); api.close(); await api.reload(); }) });
-      return { kicker: mine ? 'You' : 'Team member', badge: initial(m.email), title: m.email || m.uid, chips: [[m.level, m.level === 'owner' ? 'good' : '']],
-        sections: [{ title: 'Access', rows: [['Since', day(m.since), { wide: true }], ['Id', m.uid, { copy: true, wide: true }]] }, { note: 'An admin must be in the Firebase list and the Supabase list. This panel keeps both in step.' }], actions: acts };
+      const access = { title: 'Admin access', rows: [['Level', m.level], ['Since', day(m.since), { wide: true }]], note: 'An admin must be in the Firebase list and the Supabase list. This panel keeps both in step.' };
+      if (ctx.me.level === 'moderator') return { kicker: mine ? 'You' : 'Team member', badge: initial(m.email), title: m.email || m.uid, sections: [access], actions: acts };
+      return card({ uid: m.uid, email: m.email }, api, { kicker: mine ? 'You' : 'Team member', first: access, actions: acts, row: m, self: mine });
     } });
   return table;
 }

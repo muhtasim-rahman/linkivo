@@ -5,7 +5,7 @@
  *          A record marked adult or violent is COVERED: no picture, video or screenshot is even requested, the title and description are not written into the page, and the column says why it
  *          was marked, so it can be judged without looking.
  * API: panel(spec, nav) -> Element
- *      spec: { kicker, title, sub, badge (Node), stage: { tabs: [{ id, label, make() }], href } | { covered: [reasons] }, text, chips: [[text, kind]], stats: [[label, value]],
+ *      spec: { kicker, title, sub, badge (Node), stage: { tabs: [{ id, label, make() }], href, key, veil: { key } } | { covered: [reasons], note }, text, chips: [[text, kind]], stats: [[label, value]],
  *              sections: [{ title, rows: [[label, value, { copy, link }]], tags: [], quote, code, note }], actions: [{ label, icon, kind, run(button) }] }
  *      nav: { pos, total, prev(), next(), close() }
  */
@@ -16,12 +16,20 @@ import { ic } from './icons.js';
 let lastTab = '';
 const webOnly = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
 
-function copyBtn(text) {
-  return iconBtn('copy', 'Copy', async () => { try { await navigator.clipboard.writeText(text); flash('Copied'); } catch { flash('Could not copy.', true); } }, { kind: 'small' });
+/** v2.7.5 (owner): the copy button itself turns into a green tick for a moment (no message at the bottom of the screen). */
+export function copyBtn(text, label = 'Copy') {
+  let timer = 0;
+  const b = iconBtn('copy', label, async () => {
+    try { await navigator.clipboard.writeText(text); } catch { flash('Could not copy.', true); return; }
+    clearTimeout(timer); b.replaceChildren(ic('check', 16)); b.classList.add('is-copied'); b.setAttribute('aria-label', 'Copied');
+    timer = setTimeout(() => { b.replaceChildren(ic('copy', 16)); b.classList.remove('is-copied'); b.setAttribute('aria-label', label); }, 1800);
+  }, { kind: 'small' });
+  return b;
 }
 
+const shownKeys = new Set();   // v2.7.5: a blurred record the admin chose to see stays open while the panel is open
 function stage(s) {
-  if (s.covered) return h('div', { class: 'adm-stage-m is-covered' }, ic('eyeoff', 28), h('p', { text: 'Covered' }), h('ul', null, ...s.covered.map((r) => h('li', { text: r }))));
+  if (s.covered) return h('div', { class: 'adm-stage-m is-covered' }, ic('eyeoff', 28), h('p', { text: 'Covered' }), h('ul', null, ...s.covered.map((r) => h('li', { text: r }))), s.note ? h('small', { text: s.note }) : null);
   if (!s.tabs || !s.tabs.length) return null;
   const box = h('div', { class: 'adm-stage-m' }), made = new Map();
   const bar = h('div', { class: 'adm-stage-t', role: 'tablist', 'aria-label': 'Preview' });
@@ -34,7 +42,13 @@ function stage(s) {
   };
   bar.append(...s.tabs.map((t) => h('button', { type: 'button', role: 'tab', class: 'adm-stage-b', 'data-id': t.id, text: t.label, on: { click: () => { lastTab = t.id; show(t.id); } } })));
   show(s.tabs.some((t) => t.id === lastTab) ? lastTab : s.tabs[0].id);
-  return h('div', null, box, h('div', { class: 'adm-stage-row' }, s.tabs.length > 1 ? bar : h('span'), webOnly(s.href) ? h('a', { class: 'adm-stage-open', href: webOnly(s.href), target: '_blank', rel: 'noopener noreferrer nofollow', text: 'Open page' }) : null));
+  let media = box;
+  if (s.veil && !shownKeys.has(s.veil.key)) {   // v2.7.5 (owner): marked media is blurred, with a button to see it
+    box.classList.add('is-veiled');
+    const open = h('button', { type: 'button', class: 'adm-veil-b', on: { click: () => { shownKeys.add(s.veil.key); box.classList.remove('is-veiled'); open.remove(); } } }, ic('eye', 16), h('span', { text: 'Show' }));
+    media = h('div', { class: 'adm-veil' }, box, open);
+  }
+  return h('div', null, media, h('div', { class: 'adm-stage-row' }, s.tabs.length > 1 ? bar : h('span'), webOnly(s.href) ? h('a', { class: 'adm-stage-open', href: webOnly(s.href), target: '_blank', rel: 'noopener noreferrer nofollow', text: 'Open page' }) : null));
 }
 
 /** A picture that says so when it cannot load. */
@@ -52,9 +66,14 @@ function row([label, value, opt = {}]) {
 }
 
 function section(s) {
-  const rows = (s.rows || []).map(row).filter(Boolean);
-  if (!rows.length && !(s.tags && s.tags.length) && !s.quote && !s.code && !s.note) return null;
-  return h('section', { class: 'adm-ps' }, s.title ? h('h3', { text: s.title }) : null,
+  if (s.fold) {   // v2.7.5: details that open on a click (the raw record, the text of a covered page)
+    const inner = [(s.fold.rows || []).length ? h('dl', { class: 'adm-facts' }, ...s.fold.rows.map(row).filter(Boolean)) : null, s.fold.code ? h('pre', { class: 'adm-code', text: s.fold.code }) : null].filter(Boolean);
+    return inner.length ? h('details', { class: 'adm-ps adm-fold' }, h('summary', null, ic('chev', 14), h('span', { text: s.fold.label })), ...inner) : null;
+  }
+  const rows = (s.rows || []).map(row).filter(Boolean), quotes = (s.quotes || []).filter(Boolean);
+  if (!rows.length && !quotes.length && !(s.tags && s.tags.length) && !s.quote && !s.code && !s.note && !s.node) return null;
+  return h('section', { class: 'adm-ps' }, s.title ? h('h3', { text: s.title }) : null, s.node || null,
+    ...quotes.map((q) => h('blockquote', { class: 'adm-quote', text: q })),
     rows.length ? h('dl', { class: 'adm-facts' }, ...rows) : null,
     s.tags && s.tags.length ? h('div', { class: 'adm-tagrow' }, ...s.tags.map((t) => h('span', { class: 'adm-tag', text: t }))) : null,
     s.quote ? h('blockquote', { class: 'adm-quote', text: s.quote }) : null,
@@ -67,12 +86,14 @@ export function panel(spec, nav) {
     h('span', { class: 'adm-ph-n', text: nav.total ? `${nav.pos} of ${nav.total}` : '' }), h('span', { class: 'adm-sp' }), iconBtn('x', 'Close details (Esc)', nav.close));
   const body = h('div', { class: 'adm-pb' },
     spec.stage ? stage(spec.stage) : null,
-    h('div', { class: 'adm-pt' }, spec.badge || null, h('div', null, spec.kicker ? h('p', { class: 'adm-pt-k', text: spec.kicker }) : null, h('h2', { text: spec.title }), spec.sub ? h('p', { class: 'adm-pt-s', text: spec.sub }) : null)),
+    h('div', { class: ['adm-pt', spec.big && 'is-big'] }, spec.badge || null, h('div', null, spec.kicker ? h('p', { class: 'adm-pt-k', text: spec.kicker }) : null, h('h2', { text: spec.title }), spec.sub ? h('p', { class: 'adm-pt-s', text: spec.sub }) : null)),
     spec.text ? h('p', { class: 'adm-pt-d', text: spec.text }) : null,
     spec.chips && spec.chips.length ? h('div', { class: 'adm-tagrow' }, ...spec.chips.filter(Boolean).map(([t, k]) => h('span', { class: ['adm-tag', k && `is-${k}`], text: t }))) : null,
     spec.stats && spec.stats.length ? h('div', { class: 'adm-strip' }, ...spec.stats.map(([l, v]) => h('div', null, h('b', { text: String(v) }), h('span', { text: l })))) : null,
     ...(spec.sections || []).map(section));
   const acts = (spec.actions || []).filter(Boolean);
   const foot = acts.length ? h('div', { class: 'adm-pf' }, ...acts.map((a) => { const b = h('button', { type: 'button', class: ['adm-act', a.kind && `is-${a.kind}`] }, a.icon ? ic(a.icon, 16) : null, h('span', { text: a.label })); b.addEventListener('click', () => a.run(b)); return b; })) : null;
-  return h('div', { class: 'adm-dt' }, head, body, foot);
+  // what is on screen, so a quiet refresh can leave an unchanged column alone (a playing video, a shown picture and an open fold survive)
+  const sig = `${nav.pos}/${nav.total}|${JSON.stringify(spec, (k, v) => (typeof v === 'function' || (typeof Node === 'function' && v instanceof Node) ? undefined : v))}`;
+  return h('div', { class: 'adm-dt', 'data-sig': sig }, head, body, foot);
 }

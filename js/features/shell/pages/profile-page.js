@@ -14,7 +14,8 @@ import { savedOnProfile } from '../../library/saved-prefs.js';
 import { flagsOf } from '../../../core/sensitive-lists.js';   // v2.6.2
 import { h } from '../../../core/dom.js';
 import { icon } from '../../../ui/icons.js';
-import { flashIcon } from '../../library/link-actions.js';   // v2.6.3
+import { flashIcon, copyTick } from '../../../ui/flash-icon.js';   // v2.7.5: shared copy tick
+import { myReportsRow } from './my-reports.js';
 import { toast } from '../../../ui/toast.js';
 import { getSession } from '../../../core/session.js';
 import { maskEmail } from '../../../core/mask.js';
@@ -74,7 +75,8 @@ export async function mount(container, ctx) {
     const copyBtn = h('button', { type: 'button', class: 'pf2-uid-b', 'aria-label': 'Copy your account id', 'data-tip': 'Copy id', on: { click: copyUid } }, icon('copy', { size: 14 }));
     const uidBtn = guest ? null : h('div', { class: 'pf2-uid', role: 'group', 'aria-label': 'Account id' }, h('span', { class: 'pf2-uid-k', text: 'ID' }), uidCode, eyeBtn, copyBtn);
     hero.replaceChildren(...[banner, edit, h('div', { class: 'pf2-id' }, avatar(name, true, photo, !guest),
-      h('div', { class: 'pf2-who' }, h('h1', { class: 'pf2-name' + ([...String(name)].length > 16 ? ' is-long' : ''), title: name, text: name }), h('p', { class: 'pf2-mail', text: guest ? 'Stored only on this device' : maskEmail(me.user.email) }))),
+      h('div', { class: 'pf2-who' }, h('h1', { class: 'pf2-name' + ([...String(name)].length > 16 ? ' is-long' : ''), title: name, text: name }), guest ? h('p', { class: 'pf2-mail', text: 'Stored only on this device' }) : h('p', { class: 'pf2-mail' }, h('span', { text: maskEmail(me.user.email) }),
+        h('button', { type: 'button', class: 'pf2-uid-b', 'aria-label': 'Copy your e-mail address', 'data-tip': 'Copy e-mail', on: { click: (e) => { copyTick(e.currentTarget, me.user.email); } } }, icon('copy', { size: 14 }))))),
       profile.headline ? h('p', { class: 'pf2-headline', text: profile.headline }) : null,
       h('div', { class: 'pf2-badges' }, ...badges),
       profile.bio ? h('p', { class: 'pf2-bio', text: profile.bio }) : (guest ? null : h('button', { type: 'button', class: 'pf2-bio is-empty', on: { click: openEdit } }, 'Add a short bio')),
@@ -111,7 +113,7 @@ export async function mount(container, ctx) {
     requestAnimationFrame(() => { more.hidden = list.scrollHeight <= CLAMP + 2; if (more.hidden) { list.style.maxHeight = ''; list.classList.remove('is-clamped'); } else apply(); });
     return h('div', { class: 'pf2-int-box' }, h('h3', { class: 'pf2-int-h', text: 'Interests' }), list, more);
   }
-  async function copyUid() { try { await navigator.clipboard.writeText(uid); toast('Account id copied.'); } catch { toast('Could not copy. Select the id and copy it.'); } }
+  async function copyUid(e) { if (!(await copyTick(e.currentTarget, uid))) toast('Could not copy. Select the id and copy it.'); }   // v2.7.5: green tick on the button
   function openEdit() { import('../../profile/profile-edit.js').then((m) => m.openProfileEdit({ session: getSession(), adapter: engine && engine.adapter, profile, isAdmin: isAdminAccount(), onSaved: (p) => { profile = p; paintHero(); } })); }
 
   // ---- highlights -----------------------------------------------------------------------------------------------------------------------
@@ -188,6 +190,7 @@ export async function mount(container, ctx) {
     dataBox.replaceChildren(h('h2', { class: 'pf2-h', id: 'pf2-data-h', text: 'Your data' }), h('div', { class: 'pf2-card-list' }, kv('cloud', 'Stored in', 'Your account, cached on this device'), kv('refresh', 'Last synced', last ? relativeTime(last) : 'Not yet in this session'), kv('clock', 'Waiting to upload', st ? plural(st.pending, 'change') : 'Nothing'),
       h('a', { class: 'pf2-kv is-link', href: '/settings/account' }, h('span', { class: 'pf2-kv-ic', 'aria-hidden': 'true' }, icon('shield', { size: 18 })), h('span', { class: 'pf2-kv-k', text: 'Account and security' }), h('span', { class: 'pf2-kv-v' }, icon('chevron-right', { size: 18 })))));
   }
+  const reportsRow = myReportsRow({ engine, router: ctx.router, guest });   // v2.7.5 (owner): every report this person sent, in one popup
   async function shareApp() {
     const data = { title: 'Linkivo', text: 'Linkivo keeps all my links in one fast, private place.', url: APP_URL };
     try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -204,9 +207,9 @@ export async function mount(container, ctx) {
   if (!guest) import('../switch-account.js').then((m) => switchSlot.appendChild(m.switchButton(ctx.router))).catch(() => {});
   const page = h('div', { class: 'page pf2 page-enter' }, h('header', { class: 'pf2-bar' }, h('span', { class: 'pf2-bar-t', text: 'Profile' }), h('span', { class: 'pf2-bar-act' }, switchSlot, settingsShortcut('account', 'Account settings'))),
     h('div', { class: 'pf2-grid' }, h('div', { class: 'pf2-left' }, hero, adminEntry(), highlights),
-      h('div', { class: 'pf2-main' }, favBox, savedBox, recentBox, h('section', { class: 'pf2-sec', 'aria-labelledby': 'pf2-explore-h' }, h('h2', { class: 'pf2-h', id: 'pf2-explore-h', text: 'Explore' }), h('div', { class: 'pf2-tiles' }, tiles)), dataBox, shareCard, logout)));
+      h('div', { class: 'pf2-main' }, favBox, savedBox, recentBox, h('section', { class: 'pf2-sec', 'aria-labelledby': 'pf2-explore-h' }, h('h2', { class: 'pf2-h', id: 'pf2-explore-h', text: 'Explore' }), h('div', { class: 'pf2-tiles' }, tiles)), dataBox, h('div', { class: 'pf2-card-list' }, reportsRow.el), shareCard, logout)));
   container.appendChild(page);
-  paintHero(); paintHighlights(); paintData(); paintSliders();
+  paintHero(); paintHighlights(); paintData(); paintSliders(); reportsRow.refresh();
   reload = async () => { if (!guest && engine && engine.adapter) { profile = await loadProfile(engine.adapter, uid); if (isAdminAccount()) applyProfileLook(profile); paintHero(); } paintHighlights(); paintSliders(); paintData(); };
   if (!guest) reload();   // the saved profile arrives a moment after the page (the copy on this device is already shown)
   const offs = [hist ? hist.subscribe(() => { paintHighlights(); paintSliders(); }) : null, engine && engine.subscribe ? engine.subscribe((ev) => { if (ev.type === 'sync' || ev.type === 'change') { paintHighlights(); paintData(); } }) : null].filter(Boolean);

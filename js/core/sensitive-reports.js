@@ -9,12 +9,14 @@
  *      Guests have no account: their choice stays on the device and the dialog says so; nothing is sent.
  * Privacy: the person confirms before anything is sent, and the dialog says what is sent (the cleaned address, the reason and the message, nothing else).
  * API: REASONS  reasonLabel(t, c)  getOverride(link) -> 'b'|'s'|''   setOverride({ link, value, adapter?, uid? }) -> Promise<boolean>   loadOverrides({ adapter, uid }) -> Promise<number>
- *      getMyReport(link) -> { t, c, o, m, ts } | null      submitReport({ link, t, c, o, m, adapter?, uid? }) -> Promise<{ local, sent }>      undoReport({ link, adapter?, uid? }) -> Promise<{ undone, sent }>
+ *      noteReportChoice(link, value) (v2.7.5)      getMyReport(link) -> { t, c, o, m, ts, prev, u } | null      submitReport({ link, t, c, o, m, adapter?, uid? }) -> Promise<{ local, sent }>      undoReport({ link, adapter?, uid? }) -> Promise<{ undone, sent }>
+ *      reportAddress(url) (v2.7.5, pure)      localReports() -> [{ key, ...record }] (v2.7.5, this device's reports, newest first)
  *      cleanReportInput({ c, o, m }, t) -> { ok, c, o, m }  (pure)
  */
 import { prefs } from './local-prefs.js';
 import { dedupeKey } from './url-tools.js';
 import { sensKey, REPORT_NODE } from './sensitive-lists.js';
+import { metaKey } from './meta-key.js';
 import { log } from './logger.js';
 
 export const FEEDBACK_NODE = 'sensitiveFeedback';
@@ -65,14 +67,20 @@ export function getMyReport(link) {
   const k = link && sensKey(link.url); if (!k) return null;
   const r = readMap(K_REPORTS)[k]; return r && (r.t === 's' || r.t === 'n') ? r : null;
 }
+export const localReports = () => Object.entries(readMap(K_REPORTS)).map(([key, r]) => ({ key, ...r })).filter((r) => r.t === 's' || r.t === 'n').sort((a, b) => (b.ts || 0) - (a.ts || 0));
+/** The blur choice made inside the report popup belongs to the report: cancelling the report takes it back too. */
+export function noteReportChoice(link, value) { const key = sensKey(link.url), map = readMap(K_REPORTS); if (map[key]) { map[key].set = value; writeMap(K_REPORTS, map); } }
 export async function submitReport({ link, t, c, o = '', m = '', adapter = null, uid = '' } = {}) {
   const key = link && sensKey(link.url), clean = cleanReportInput({ c, o, m }, t);
   if (!key || !clean.ok || (t !== 's' && t !== 'n')) return { local: false, sent: false };
-  const ts = Date.now(), map = readMap(K_REPORTS); map[key] = { t, c: clean.c, ...(clean.o ? { o: clean.o } : {}), ...(clean.m ? { m: clean.m } : {}), ts }; writeMap(K_REPORTS, map);
+  // v2.7.5 (owner: cancelling a report must undo the automatic blur / unblur too): remember what the person's own choice was BEFORE this report
+  const ts = Date.now(), map = readMap(K_REPORTS), prev = map[key] && 'prev' in map[key] ? map[key].prev : getOverride(link);
+  map[key] = { t, c: clean.c, ...(clean.o ? { o: clean.o } : {}), ...(clean.m ? { m: clean.m } : {}), ts, prev, u: reportAddress(link.url) }; writeMap(K_REPORTS, map);
   const res = { local: true, sent: false };
   if (!adapter || !uid) return res;
   try {
-    const upd = { [`${FEEDBACK_NODE}/${key}/${uid}`]: { t, c: clean.c, ...(clean.o ? { o: clean.o } : {}), ...(clean.m ? { m: clean.m } : {}), u: String(dedupeKey(link.url) || link.url).slice(0, 300), ts } };
+    const mk = await metaKey(link.url).catch(() => null);   // v2.7.5: lets the admin see the page's shared details (picture, screenshot, text)
+    const upd = { [`${FEEDBACK_NODE}/${key}/${uid}`]: { t, c: clean.c, ...(clean.o ? { o: clean.o } : {}), ...(clean.m ? { m: clean.m } : {}), u: reportAddress(link.url), ...(mk ? { mk } : {}), ts } };
     if (t === 'n') {   // a "not sensitive" report is also one vote for the shared whitelist (one per person; the rules check it)
       const mine = await adapter.get(`${REPORT_NODE}/${key}/by/${uid}`);
       if (mine !== true) { const n = Number(await adapter.get(`${REPORT_NODE}/${key}/n`)) || 0; upd[`${REPORT_NODE}/${key}/by/${uid}`] = true; upd[`${REPORT_NODE}/${key}/n`] = n + 1; }
@@ -81,11 +89,20 @@ export async function submitReport({ link, t, c, o = '', m = '', adapter = null,
   } catch (e) { log.debug?.('sensitive', 'report not sent (offline, or already reported)', { message: e && e.message }); }
   return res;
 }
-/** Withdraw this person's report: the record goes, and so does their vote (the counter goes down by one in the same write). The personal choice is left as it is. */
+/** v2.7.5: the cleaned address WITH its scheme (it was stored without one, so the admin panel could not read it). Pure. */
+export function reportAddress(url) {
+  const clean = dedupeKey(url);
+  return (clean ? `${/^http:\/\//i.test(url) ? 'http' : 'https'}://${clean}` : String(url || '')).slice(0, 300);
+}
+/** Withdraw this person's report: the record goes, and so does their vote (the counter goes down by one in the same write). v2.7.5: the blur / unblur that the report set for this person goes back to what it was. */
 export async function undoReport({ link, adapter = null, uid = '' } = {}) {
   const key = link && sensKey(link.url); if (!key) return { undone: false, sent: false };
   const mine = getMyReport(link), map = readMap(K_REPORTS); delete map[key]; writeMap(K_REPORTS, map);
   const res = { undone: true, sent: false };
+  // only when the choice is still the one the report made: a later choice by the person stays
+  const setByReport = mine ? mine.set || (mine.t === 's' ? 'b' : 's') : '';   // `set`: flipped in the report popup
+  if (setByReport && getOverride(link) === setByReport) await setOverride({ link, value: mine.prev || '', adapter, uid });
+  else if (!mine) await setOverride({ link, value: '', adapter, uid });   // a report made on another device: back to automatic
   if (!adapter || !uid) return res;
   try {
     const upd = { [`${FEEDBACK_NODE}/${key}/${uid}`]: null };

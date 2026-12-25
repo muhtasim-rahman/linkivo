@@ -218,3 +218,6 @@ html[data-kb='open'] .task-chip.is-moved { opacity: 1; pointer-events: auto; tra
 :is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .pv-log) > :first-child > :is(a, button, div):first-child { border-top-left-radius: calc(var(--r-group) - 1px); border-top-right-radius: calc(var(--r-group) - 1px); }
 :is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .lib-grid.is-list, .pv-log) > :last-child,
 :is(.group, .sp-list, .sh-list, .hs-ul, .sv-list, .pf2-card-list, .pv-log) > :last-child > :is(a, button, div):first-child { border-bottom-left-radius: calc(var(--r-group) - 1px); border-bottom-right-radius: calc(var(--r-group) - 1px); }
+
+/* v2.7.5 (owner): a pressed copy button answers with a green tick (ui/flash-icon.js, menu items with a tick) */
+.is-copied, .is-copied > svg { color: var(--success) !important; }

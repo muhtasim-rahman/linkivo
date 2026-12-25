@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.7.4';
+const VERSION = '2.7.5';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -99,6 +99,7 @@ const PRECACHE = [
   '/css/pages/settings.css',
   '/css/pages/share.css',
   '/css/pages/splash.css',
+  '/js/admin/account.js',
   '/js/admin/admin.js',
   '/js/admin/api.js',
   '/js/admin/boot.js',
@@ -109,6 +110,7 @@ const PRECACHE = [
   '/js/admin/kit.js',
   '/js/admin/panel.js',
   '/js/admin/pin-tools.js',
+  '/js/admin/record.js',
   '/js/admin/session.js',
   '/js/admin/table.js',
   '/js/admin/testing.js',
@@ -336,6 +338,7 @@ const PRECACHE = [
   '/js/features/shell/install-card.js',
   '/js/features/shell/offline-notice.js',
   '/js/features/shell/pages/menu-page.js',
+  '/js/features/shell/pages/my-reports.js',
   '/js/features/shell/pages/not-found-page.js',
   '/js/features/shell/pages/profile-page.js',
   '/js/features/shell/pages/profile-thumbs.js',
@@ -368,6 +371,7 @@ const PRECACHE = [
   '/js/ui/drag-select.js',
   '/js/ui/edge-fade.js',
   '/js/ui/empty-state.js',
+  '/js/ui/flash-icon.js',
   '/js/ui/float-scroll.js',
   '/js/ui/global-drop.js',
   '/js/ui/icons.js',

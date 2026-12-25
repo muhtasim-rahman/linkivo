@@ -11,6 +11,7 @@ import { loadFirebase } from '../core/firebase-loader.js';
 import { sessionPrefs, prefs } from '../core/local-prefs.js';
 import { applyAppearance, resolvedTheme, KEYS } from '../core/appearance.js';
 import { setTokenProvider } from '../core/worker-client.js';
+import { isAdminHidden } from '../core/admin.js';
 import { h } from '../core/dom.js';
 import { setAuth, call, say, workerInfo } from './api.js';
 import { btn, pinInput, iconBtn, tabs, emptyState, bones, askConfirm } from './kit.js';
@@ -44,6 +45,8 @@ const groups = () => GROUPS.filter((g) => tabsOf(g).length);
 const backTarget = () => { const t = sessionPrefs.get('admin.from', '/'); return typeof t === 'string' && t.startsWith('/') && !t.startsWith('//') && !t.startsWith('/admin') ? t : '/'; };
 const notFound = () => { location.replace('/404'); };
 const stop = () => { if (life) life.abort(); life = null; };
+// v2.7.5 (owner): the grey bar under the logo said nothing. The start screen is the logo alone with a light sweep across it (css/admin/admin.css .adm-loader).
+const loader = () => h('main', { class: 'adm-gate' }, h('span', { class: 'adm-loader', role: 'status', 'aria-label': 'Loading' }, h('span', { class: 'logo-mark adm-boot' })));
 const gateScreen = (...kids) => { stop(); for (const d of document.querySelectorAll('dialog')) d.remove(); root.replaceChildren(h('main', { class: 'adm-gate' }, ...kids)); };
 const retryScreen = (code) => gateScreen(emptyState('cloud', code === 'offline' ? 'You seem to be offline.' : 'The server did not answer.', btn('Try again', { kind: 'main', onClick: () => start() })));
 
@@ -92,6 +95,7 @@ async function shell() {
   const detailOpen = () => app.classList.contains('has-detail');
   function openDetail(node, { quiet = false } = {}) {
     const old = detail.querySelector('.adm-pb'), at = quiet && old ? old.scrollTop : 0;
+    if (quiet && old && app.classList.contains('has-detail') && node.dataset.sig && detail.firstElementChild?.dataset.sig === node.dataset.sig) return;   // v2.7.5: nothing changed
     if (!quiet) node.classList.add('is-in');
     detail.replaceChildren(node); app.classList.add('has-detail');
     const body = detail.querySelector('.adm-pb'); if (body) body.scrollTop = at;
@@ -125,7 +129,14 @@ async function shell() {
   account.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') closing = setTimeout(() => setMenu(false), 250); });
   document.addEventListener('pointerdown', (e) => { if (!account.contains(e.target)) setMenu(false); }, { signal });
 
-  const item = (x, cls, current) => h('a', { class: cls, href: `#/${x.id}/${tabsOf(x)[0][0]}`, 'data-g': x.id, 'aria-current': current ? 'page' : null, title: x.name, 'aria-label': x.name }, ic(x.icon, 20), cls === 'adm-bar-i' ? h('span', { text: x.name }) : null, x.id === 'moderate' && badges.moderate ? h('span', { class: 'adm-n', text: badges.moderate > 99 ? '99+' : String(badges.moderate) }) : null);
+  const item = (x, cls, current) => h('a', { class: cls, href: `#/${x.id}/${tabsOf(x)[0][0]}`, 'data-g': x.id, 'aria-current': current ? 'page' : null, title: cls === 'adm-bar-i' ? x.name : null, 'aria-label': x.name }, ic(x.icon, 20), cls === 'adm-bar-i' ? h('span', { text: x.name }) : null, x.id === 'moderate' && badges.moderate ? h('span', { class: 'adm-n', text: badges.moderate > 99 ? '99+' : String(badges.moderate) }) : null);
+  /* v2.7.5 (owner): pointing at a sidebar icon shows its name; a page with sub-pages lists them, and a click opens that one. */
+  const railItem = (x, g, t) => {
+    const subs = tabsOf(x), quiet = (e) => { rail.classList.add('is-quiet'); e.currentTarget.blur(); };
+    return h('div', { class: 'adm-rail-w' }, item(x, 'adm-rail-i', g.id === x.id), h('div', { class: 'adm-fly' }, h('div', { class: 'adm-fly-b' }, h('b', { text: x.name }),
+      ...(subs.length > 1 ? subs.map((s) => h('a', { class: 'adm-fly-i', href: `#/${x.id}/${s[0]}`, 'aria-current': g.id === x.id && t[0] === s[0] ? 'page' : null, on: { click: quiet } }, ic(s[1], 15), h('span', { text: s[2] }))) : []))));
+  };
+  rail.addEventListener('pointerleave', () => rail.classList.remove('is-quiet'));
   function moreSheet(more) {
     const dlg = h('dialog', { class: 'adm-sheet', 'aria-label': 'More' });
     const cell = (x) => h('button', { type: 'button', class: 'adm-menu-i', on: { click: () => { dlg.close(); go(x.id); } } }, ic(x.icon, 18), h('span', { text: x.name }));
@@ -135,7 +146,7 @@ async function shell() {
   }
   function drawNav() {
     const [g, t] = route(), all = groups();
-    rail.replaceChildren(h('a', { class: 'adm-logo', href: '#/overview/home', title: 'Linkivo admin', 'aria-label': 'Overview' }, h('span', { class: 'logo-mark' })), ...all.map((x) => item(x, 'adm-rail-i', g.id === x.id)), h('span', { class: 'adm-sp' }), account);
+    rail.replaceChildren(h('a', { class: 'adm-logo', href: '#/overview/home', title: 'Linkivo admin', 'aria-label': 'Overview' }, h('span', { class: 'logo-mark' })), ...all.map((x) => railItem(x, g, t)), h('span', { class: 'adm-sp' }), account);
     const first4 = all.slice(0, 4), more = all.slice(4);
     bar.replaceChildren(...first4.map((x) => item(x, 'adm-bar-i', g.id === x.id)), h('button', { type: 'button', class: 'adm-bar-i', 'aria-label': 'More', on: { click: () => moreSheet(more) } }, ic('more', 20), h('span', { text: 'More' })));
     crumb.replaceChildren(h('b', { text: g.name }), tabsOf(g).length > 1 ? h('span', { class: 'adm-crumb-s', text: ` / ${t[2]}` }) : null);
@@ -204,7 +215,7 @@ async function shell() {
     for (const v of views.values()) v.el.hidden = true;
     main.querySelector('.adm-old')?.remove();
     if (worker.old && g.id !== 'testing') { main.append(h('div', { class: 'adm-page adm-old' }, outdated())); return; }
-    let entry = views.get(key);
+    let entry = views.get(key);   // (a tab switch inside one group keeps a tab as it was; the minute refresh keeps it current)
     if (!entry) {
       entry = { el: h('div', { class: 'adm-page adm-view' }), view: null, at: Date.now() };
       views.set(key, entry); main.append(entry.el);
@@ -234,7 +245,8 @@ async function shell() {
 
 async function start() {
   stop();
-  root.replaceChildren(h('main', { class: 'adm-gate' }, h('span', { class: 'logo-mark adm-boot' }), bones(60)));
+  if (isAdminHidden()) return notFound();   // v2.7.5 (owner): while "View as a normal user" is on, this device gets what a normal user gets
+  root.replaceChildren(loader());
   try {
     fb = fb || await loadFirebase(); setAuth(fb); setTokenProvider(async () => (fb.auth.currentUser ? fb.auth.currentUser.getIdToken() : null));   // the Testing tools use the app's Worker client
     user = await new Promise((res) => { const off = fb.mods.auth.onAuthStateChanged(fb.auth, (u) => { off(); res(u); }); });

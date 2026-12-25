@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 import { loadCss } from '../core/css-loader.js';
 import { prefs } from '../core/local-prefs.js';
 import { toast } from './toast.js';
+import { flashIcon } from './flash-icon.js';
 import { overlayCount, requestCloseAll } from '../core/overlay-registry.js';
 
 const MAX_TEXT = 4000;
@@ -62,8 +63,8 @@ export function installSelectionBar({ navigate = () => {} } = {}) {
     return { sel, text };
   }
 
-  async function run(id, text) {
-    if (id === 'copy') { toast((await copyPlain(text)) ? 'Copied' : 'Copy is blocked by the browser.', { type: 'info', duration: 1400 }); }
+  async function run(id, text, button = null) {
+    if (id === 'copy') { if (await copyPlain(text)) flashIcon(button); else toast('Copy is blocked by the browser.', { type: 'info', duration: 1400 }); }
     else if (id === 'search' || id === 'save') {
       const had = overlayCount();
       if (!(await requestCloseAll())) { hide(); return; }   // a popup with unsaved work said no
@@ -98,7 +99,7 @@ export function installSelectionBar({ navigate = () => {} } = {}) {
     if (bar) { bar.remove(); bar = null; }
     shownFor = got.text;
     const el = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Actions for the selected text' },
-      ...acts.map((id) => h('button', { type: 'button', class: 'selbar-b', 'aria-label': META[id].label, 'data-tip': META[id].label, on: { pointerdown: (e) => e.preventDefault(), click: () => run(id, got.text) } }, icon(META[id].icon, { size: 18 }), id === 'copy' || id === 'search' ? h('span', { class: 'selbar-t', text: id === 'copy' ? 'Copy' : 'Search' }) : null)));
+      ...acts.map((id) => h('button', { type: 'button', class: 'selbar-b', 'aria-label': META[id].label, 'data-tip': META[id].label, on: { pointerdown: (e) => e.preventDefault(), click: (e) => run(id, got.text, e.currentTarget) } }, icon(META[id].icon, { size: 18 }), id === 'copy' || id === 'search' ? h('span', { class: 'selbar-t', text: id === 'copy' ? 'Copy' : 'Search' }) : null)));
     document.body.appendChild(el); bar = el; place(el, r);
     requestAnimationFrame(() => el.classList.add('is-on'));
   }

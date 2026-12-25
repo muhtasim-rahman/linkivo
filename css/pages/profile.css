@@ -246,3 +246,22 @@ html[data-admin='true'] .pe-prev-chip.admin-chip { display: inline-block; }
 /* ---- v2.6.3 (owner): a long link title with no spaces ends with "..." on one line instead of breaking or pushing the card wider ---- */
 .pf2-card { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .pf2-card-t.is-one { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+
+/* v2.7.5: the e-mail copy button, and "My reports" with its popup */
+.pf2-mail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.pf2-reports { width: 100%; border: 0; background: none; font: inherit; text-align: left; }
+.pf2-reps { display: grid; margin: 0; padding: 0; list-style: none; }
+.pf2-rep { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.pf2-rep:last-child { border-bottom: 0; }
+.pf2-rep-tx { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.pf2-rep-tx strong, .pf2-rep-u { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf2-rep-u { color: var(--sub); font-size: var(--fs-xs); font-family: var(--font-mono); }
+.pf2-rep-m { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--sub); font-size: var(--fs-xs); }
+.pf2-rep-s { padding: 1px 8px; border: 1px solid var(--line); border-radius: 99px; font-style: normal; font-weight: 600; }
+.pf2-rep-s.is-good { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.pf2-rep-s.is-wait { color: var(--caution); border-color: color-mix(in srgb, var(--caution) 45%, transparent); }
+.pf2-rep-a { display: flex; flex: none; }
+.pf2-rep-b { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--sub); cursor: pointer; }
+.pf2-rep-b:disabled { opacity: 0.4; }
+@media (hover: hover) { .pf2-rep-b:hover { background: var(--accent-soft); color: var(--text); } }
+@media (max-width: 420px) { .pf2-rep { flex-wrap: wrap; } .pf2-rep-tx { flex-basis: 100%; } .pf2-rep-a { margin-left: auto; } }

@@ -284,3 +284,5 @@ html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n { display: none !
 .vp-bar .vp-vol { flex: 0 0 84px; min-width: 0; }
 @media (max-width: 599px) { .vp-bar .vp-vol { display: none; } .vp.is-fs .vp-bar .vp-vol { display: block; } }
 @media (prefers-reduced-motion: reduce) { .vp-hud.is-on { animation: none; } }
+
+.vp-err-a { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); } .vp-err .vp-err-a .btn:not(.btn-primary) { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.28); }

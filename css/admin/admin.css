@@ -67,6 +67,8 @@
 .adm-act.is-danger, .adm-btn.is-danger { color: var(--danger); } .adm-btn.is-quiet, .adm-act.is-quiet { color: var(--sub); }
 .adm-btn[disabled], .adm-act[disabled] { opacity: 0.55; cursor: default; }
 .adm-doc :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* v2.7.5 (owner: the border of an active text field was too heavy: border + glow + outline). A text field shows one thin accent border and a hairline glow, nothing else. */
+.adm-doc :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea):focus-visible { outline: none; }
 
 /* ---- tabs and segmented choices */
 .adm-tabs { display: flex; gap: var(--s1); margin: calc(var(--s2) * -1) 0 var(--s4); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
@@ -82,7 +84,7 @@
 .adm-br { display: grid; gap: var(--s3); min-width: 0; }
 .adm-tools { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
 .adm-searchbox { position: relative; display: inline-flex; align-items: center; gap: var(--s2); height: 38px; padding: 0 var(--s3); min-width: 180px; flex: 0 1 320px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); color: var(--sub); transition: border-color var(--t-micro), box-shadow var(--t-micro); }
-.adm-searchbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); } .adm-searchbox.is-big { height: 46px; flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
+.adm-searchbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); } .adm-searchbox.is-big { height: 46px; flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
 .adm-search { flex: 1; min-width: 0; border: 0; outline: 0 !important; background: none; color: var(--text); font: var(--fs)/1 var(--font-ui); height: 100%; }
 .adm-note-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r-control); background: var(--danger-soft); color: var(--danger); font-size: var(--fs-sm); }
 .adm-tablewrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-group); overflow: hidden; transition: opacity var(--t-std); }
@@ -128,7 +130,7 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 
 /* ---- status, tags */
 .adm-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); vertical-align: middle; flex: none; }
-.adm-dot.is-good { background: var(--success); } .adm-dot.is-warn { background: var(--caution); } .adm-dot.is-bad { background: var(--danger); }
+.adm-dot.is-good { background: var(--success); } .adm-dot.is-warn { background: var(--caution); } .adm-dot.is-bad { background: var(--danger); } .adm-dot.is-off { background: var(--line-strong); }
 .adm-st { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-xs)/1 var(--font-mono); color: var(--sub); white-space: nowrap; }
 .adm-st.is-good .adm-dot { background: var(--success); } .adm-st.is-bad { color: var(--danger); } .adm-st.is-bad .adm-dot { background: var(--danger); }
 .adm-tag { display: inline-block; padding: 2px 9px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); color: var(--sub); font: 600 var(--fs-xs)/1.4 var(--font-ui); white-space: nowrap; }
@@ -146,6 +148,38 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 .adm-ov-bar { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); margin-bottom: calc(var(--s2) * -1); }
 .adm-ov-bar h2 { margin: 0; color: var(--sub); font: 500 var(--fs-xs)/1 var(--font-ui); }
 .adm-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); grid-auto-flow: dense; gap: var(--s4); align-items: start; }
+/* v2.7.5: a wide row (the chart beside what needs you), then independent columns: no card leaves a hole under it */
+.adm-ov-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s4); }
+.adm-ov-top > .adm-col:only-child { grid-column: 1 / -1; }
+.adm-col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.adm-ov-top > .adm-col:last-child > .adm-card:first-child { flex: 1; }
+.adm-ov-cols { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; }
+.adm-ov-cols > .adm-col { flex: 1 1 300px; }
+@media (max-width: 1100px) { .adm-ov-top { grid-template-columns: minmax(0, 1fr); } }
+.adm-card { position: relative; }
+.adm-card .adm-h { flex-wrap: wrap; row-gap: var(--s2); }
+.adm-card-b { transition: opacity var(--t-std); }
+.adm-card.is-busy > .adm-card-b { opacity: 0.45; pointer-events: none; }
+.adm-card.is-busy::before { content: ''; position: absolute; left: var(--s4); right: var(--s4); top: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: adm-busy 1s linear infinite; }
+@keyframes adm-busy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+.adm-seg.is-mini { padding: 2px; border-radius: 9px; } .adm-seg.is-mini .adm-seg-b { min-height: 24px; padding: 0 8px; border-radius: 7px; font-size: 11px; }
+.adm-chart-b { position: relative; }
+.adm-chart-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--accent); pointer-events: none; }
+.adm-tip { position: fixed; left: 0; top: 0; z-index: 60; display: grid; gap: 2px; max-width: 260px; padding: var(--s2) var(--s3); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--text); box-shadow: var(--shadow-float); pointer-events: none; opacity: 0; transition: opacity var(--t-micro); font-size: var(--fs-xs); }
+.adm-tip.is-on { opacity: 1; }
+.adm-tip-h { color: var(--sub); overflow-wrap: anywhere; } .adm-tip b { font: 700 var(--fs-md)/1.2 var(--font-brand); font-variant-numeric: tabular-nums; } .adm-tip small { color: var(--sub); }
+/* v2.7.5: the sidebar names its page on hover or keyboard focus; a page with sub-pages lists them there */
+.adm-rail-w { position: relative; }
+.adm-fly { position: absolute; left: 100%; top: 0; z-index: 20; padding-left: 14px; opacity: 0; visibility: hidden; transform: translateX(-4px); transition: opacity var(--t-micro), transform var(--t-micro) var(--ease), visibility 0s linear 120ms; }
+.adm-fly-b { display: grid; gap: 2px; min-width: 150px; padding: var(--s2); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); text-align: left; }
+.adm-fly-b > b { padding: 4px var(--s2); font: 700 var(--fs-sm)/1.3 var(--font-brand); white-space: nowrap; }
+.adm-fly-b > b:not(:only-child) { border-bottom: 1px solid var(--line); margin-bottom: 2px; padding-bottom: var(--s2); }
+.adm-fly-i { display: flex; align-items: center; gap: var(--s2); min-height: 34px; padding: 0 var(--s2); border-radius: 8px; color: var(--sub); font: 600 var(--fs-sm)/1 var(--font-ui); text-decoration: none; white-space: nowrap; }
+.adm-fly-i[aria-current='page'] { color: var(--accent-text); background: var(--accent-soft); }
+@media (hover: hover) { .adm-fly-i:hover { background: var(--accent-soft); color: var(--text); text-decoration: none; } }
+@media (hover: hover) { .adm-rail-w:hover > .adm-fly { opacity: 1; visibility: visible; transform: none; transition-delay: 90ms, 90ms, 90ms; } }
+.adm-rail-w:has(:focus-visible) > .adm-fly { opacity: 1; visibility: visible; transform: none; }
+.adm-rail.is-quiet .adm-fly { display: none; }
 .adm-card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-group); padding: var(--s4); }
 .adm-card.is-wide { grid-column: span 2; }
 .adm-card.is-danger { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
@@ -184,7 +218,7 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 .adm-tick { display: inline-grid; color: var(--success); opacity: 0; width: 14px; flex: none; } .adm-tick.is-on { animation: adm-tick 1.8s var(--ease); }
 @keyframes adm-tick { 0% { opacity: 0; transform: scale(0.5); } 12% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 .adm-in, .adm-sel, .adm-ta { min-height: 38px; padding: 0 var(--s3); border-radius: var(--r-control); border: 1px solid var(--line); background: var(--surface); color: var(--text); font: var(--fs)/1.3 var(--font-ui); width: 100%; box-sizing: border-box; transition: border-color var(--t-micro), box-shadow var(--t-micro); }
-.adm-in:focus, .adm-sel:focus, .adm-ta:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.adm-in:focus, .adm-sel:focus, .adm-ta:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
 .adm-ta { padding: var(--s2) var(--s3); resize: vertical; min-height: 76px; margin: var(--s2) 0; } .adm-num { max-width: 120px; text-align: right; }
 .adm-pin { letter-spacing: 0.3em; text-align: center; font-family: var(--font-mono); -webkit-text-security: disc; }
 .adm-field { display: grid; gap: 4px; margin: var(--s3) 0; } .adm-flabel { font: 600 var(--fs-xs)/1 var(--font-ui); color: var(--sub); } .adm-hint { font-size: var(--fs-xs); color: var(--sub); }
@@ -192,6 +226,19 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 .adm-sw-t { position: absolute; inset: 0; border-radius: 11px; background: var(--line-strong); transition: background var(--t-std); } .adm-sw-t::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform var(--t-std) var(--spring); }
 .adm-sw input:checked + .adm-sw-t { background: var(--accent); } .adm-sw input:checked + .adm-sw-t::after { transform: translateX(16px); } .adm-sw input:focus-visible + .adm-sw-t { outline: 2px solid var(--accent); outline-offset: 2px; }
 .adm-tool { max-width: 920px; margin: 0 auto; }
+/* v2.7.5: a lock switch carries its state inside the knob (off = open lock, on = closed lock), so no separate icon is needed beside it */
+.adm-sw.is-lock .adm-sw-t::after { width: 18px; height: 18px; left: 2px; top: 2px; background: #fff url(/assets/icons/knob-open.svg) center / 11px 11px no-repeat; }
+.adm-sw.is-lock input:checked + .adm-sw-t::after { background-image: url(/assets/icons/knob-locked.svg); transform: translateX(16px); }
+/* v2.7.5: settings rows. The saved tick has its own fixed place at the far right, so it never pushes a title or a control. */
+.adm-frow.is-setting { grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) 38px 18px; }
+.adm-frow.is-limit { grid-template-columns: minmax(0, 1fr) 104px 36px 76px 18px; }
+.adm-frow.is-limit .adm-num { max-width: none; width: 100%; }
+.adm-frow.is-limit > .adm-fine { margin: 0; white-space: nowrap; }
+.adm-slot { display: inline-grid; place-items: center; min-width: 0; } .adm-slot > * { grid-area: 1 / 1; }
+@media (max-width: 640px) {
+  .adm-frow.is-setting { grid-template-columns: minmax(0, 1fr) 38px 18px; } .adm-frow.is-setting > .adm-frow-l { grid-column: 1 / -1; } .adm-frow.is-setting > .adm-sel { grid-column: 1; grid-row: 2; }
+  .adm-frow.is-limit { grid-template-columns: minmax(0, 1fr) 36px 18px; } .adm-frow.is-limit > .adm-frow-l { grid-column: 1 / -1; } .adm-frow.is-limit > .adm-num { grid-column: 1; } .adm-frow.is-limit > .adm-fine { display: none; }
+}
 .adm-dlg, .adm-pal, .adm-sheet { border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: var(--s5); border-radius: var(--r-group); box-shadow: var(--shadow-float); width: min(440px, calc(100vw - 32px)); box-sizing: border-box; }
 .adm-dlg[open], .adm-pal[open] { animation: adm-dlg-in 220ms var(--ease); }
 @keyframes adm-dlg-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
@@ -207,12 +254,20 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 .adm-gate-ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-text); } .adm-title { margin: 0; font: 700 var(--fs-xl)/1.15 var(--font-brand); } .adm-lede { margin: 0; color: var(--sub); max-width: 38ch; }
 .adm-gateform { display: grid; gap: var(--s3); width: min(280px, 100%); margin-top: var(--s2); } .adm-err { min-height: 1.2em; margin: 0; color: var(--danger); font-size: var(--fs-sm); } .adm-gate-back { position: absolute; top: var(--s4); left: var(--s4); }
 .adm-gate .adm-bones { width: min(200px, 60%); justify-items: center; } .adm-boot { --w: 56px; }
+/* v2.7.5: the start screen is the logo alone; a light sweeps across it (the logo mask clips the sweep). It only appears if loading takes a moment, so a fast start never flashes it. */
+.adm-loader { display: grid; place-items: center; animation: adm-fade 220ms 90ms both; }
+.adm-loader .adm-boot { --w: 64px; position: relative; overflow: hidden; }
+.adm-loader .adm-boot::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.92) 50%, transparent 70%); transform: translateX(-110%); animation: adm-shine 1.1s cubic-bezier(0.45, 0.05, 0.35, 1) infinite; }
+@keyframes adm-shine { 0% { transform: translateX(-110%); } 70%, 100% { transform: translateX(110%); } }
+@media (prefers-reduced-motion: reduce) { .adm-loader .adm-boot::after { animation: none; display: none; } }
+:root[data-motion='reduce'] .adm-loader .adm-boot::after { animation: none; display: none; }
 
 /* ---- loading lines */
 .adm-bones { display: grid; gap: var(--s3); width: 100%; }
 .adm-bones i { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%) 0 0 / 200% 100%; animation: adm-sh 1.3s linear infinite; }
 @keyframes adm-sh { to { background-position: -200% 0; } }
 @keyframes adm-fade { from { opacity: 0; } }
+@keyframes lk-spin { to { transform: rotate(360deg); } }   /* v2.7.5: buttons.css spins .btn.is-loading with this; motion.css (where it lives for the app) is not loaded here */
 @keyframes adm-up { from { transform: translateY(24px); opacity: 0; } }
 
 /* ---- phone and small tablet: bottom bar, no rail, cards instead of a table, sheets */

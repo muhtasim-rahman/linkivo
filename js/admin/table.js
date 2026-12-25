@@ -42,7 +42,11 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
   const st = { all: [], rows: [], total: 0, page: 1, size: PAGE_SIZES.includes(prefs.get(SIZE_KEY, 25)) ? prefs.get(SIZE_KEY, 25) : 25, q: '', filter: filters ? filters[0][0] : '', sort: sort ? sort.key : '', dir: sort ? sort.dir : 'asc', sel: '', loaded: false, run: 0 };
   const tbody = h('tbody'), note = h('div', { class: 'adm-note-bar', role: 'alert', hidden: true }), foot = h('div', { class: 'adm-pg' });
   const keyOf = (r) => String(rowKey(r));
-  const api = { reload: () => fetchRows(true), close: () => close() };
+  /* v2.7.5: `redraw` paints the open details again (their data arrived after the panel opened); `page` size changes go back to the top of the list. */
+  /* v2.7.5 (owner: "pagination does not work well"): a press answers at once (the numbers move before the rows arrive, so a second press goes one further), and the
+     list is brought back to its top, or the new rows were above the screen and nothing seemed to happen. */
+  const toTop = () => { const sc = wrap.closest('#adm-main'); if (sc && wrap.getBoundingClientRect().top < sc.getBoundingClientRect().top) sc.scrollTop = Math.max(0, sc.scrollTop + wrap.getBoundingClientRect().top - sc.getBoundingClientRect().top - 72); };
+  const api = { reload: () => fetchRows(true), close: () => close(), redraw: (row) => { const i = st.rows.findIndex((r) => keyOf(r) === keyOf(row)); if (i >= 0 && st.sel === keyOf(row) && ctx.detailOpen()) ctx.openDetail(panel(detail(st.rows[i], api), nav(i)), { quiet: true }); } };
 
   /* ---- selection and the details column */
   const mark = () => { for (const tr of tbody.children) tr.classList.toggle('is-sel', !!st.sel && tr.dataset.k === st.sel); };
@@ -116,7 +120,11 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
       ctx.fail(e);
     } finally { if (mine === st.run) wrap.classList.remove('is-loading'); }
   }
-  const goPage = (n) => { st.page = n; if (client) { apply(); return Promise.resolve(); } return fetchRows(); };
+  const goPage = (n) => {
+    st.page = Math.min(Math.max(1, n), Math.max(1, Math.ceil(st.total / st.size)));
+    if (client) { apply(); toTop(); return Promise.resolve(); }
+    pager(); return fetchRows().then(toTop);
+  };
   const restart = () => { st.page = 1; return client && st.loaded ? apply() : fetchRows(); };
 
   /* ---- headers, search, filter, pages */
@@ -131,9 +139,14 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
     const pages = Math.max(1, Math.ceil(st.total / st.size)), from = st.total ? (st.page - 1) * st.size + 1 : 0;
     const size = h('select', { class: 'adm-sel adm-pg-size', 'aria-label': 'Rows per page' }, ...PAGE_SIZES.map((n) => h('option', { value: String(n), text: String(n) })));
     size.value = String(st.size); size.addEventListener('change', () => { st.size = Number(size.value); prefs.set(SIZE_KEY, st.size); restart(); });
-    const num = (n, label, text, off) => h('button', { type: 'button', class: 'adm-pg-b', 'aria-label': label, 'aria-current': n === st.page && !text ? 'page' : null, disabled: off || null, on: { click: () => goPage(n) } }, text || String(n));
+    const num = (n, label, text, off) => h('button', { type: 'button', class: 'adm-pg-b', 'aria-label': label, 'aria-current': n === st.page && !text ? 'page' : null, disabled: off || null, on: { click: () => goPage(text ? st.page + (text === '‹' ? -1 : 1) : n) } }, text || String(n));
     const goto = h('input', { class: 'adm-in adm-pg-go', type: 'number', min: '1', max: String(pages), value: String(st.page), inputmode: 'numeric', 'aria-label': 'Go to page' });
-    goto.addEventListener('change', () => { const n = Math.min(pages, Math.max(1, Math.round(Number(goto.value)) || 1)); goto.value = String(n); if (n !== st.page) goPage(n); });
+    goto.addEventListener('change', () => { const n = Math.min(pages, Math.max(1, Math.round(Number(goto.value)) || 1)); goto.value = String(n); goto.blur(); if (n !== st.page) goPage(n); });
+    // v2.7.5: a background refresh must not take the box away while a page number is being typed, or drop keyboard focus from the pressed button
+    const at = foot.contains(document.activeElement) ? document.activeElement : null;
+    if (at && at.classList.contains('adm-pg-go') && at.value !== String(st.page)) return;
+    const focused = at ? at.getAttribute('aria-label') : '';
+    queueMicrotask(() => { if (focused) foot.querySelector(`[aria-label="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true }); });
     foot.replaceChildren(h('label', { class: 'adm-pg-rows' }, h('span', { text: 'Rows' }), size), h('span', { class: 'adm-pg-n', text: `${fmt(from)}–${fmt(Math.min(st.total, st.page * st.size))} of ${fmt(st.total)}` }), h('span', { class: 'adm-sp' }),
       ...(pages > 1 ? [h('nav', { class: 'adm-pg-nav', 'aria-label': 'Pages' }, num(st.page - 1, 'Previous page', '‹', st.page <= 1), ...pageList(st.page, pages).map((n) => (n === '…' ? h('span', { class: 'adm-pg-gap', text: n }) : num(n, `Page ${n}`))), num(st.page + 1, 'Next page', '›', st.page >= pages)), h('label', { class: 'adm-pg-rows' }, h('span', { text: 'Go to' }), goto)] : []));
   }

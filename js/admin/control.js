@@ -22,7 +22,7 @@ const queued = (fn) => { const next = chain.then(fn, fn); chain = next.catch(() 
 const tick = () => { const el = h('span', { class: 'adm-tick', role: 'status', 'aria-label': '' }, ic('check', 14)); return { el, show: () => { el.setAttribute('aria-label', 'Saved'); el.classList.remove('is-on'); void el.offsetWidth; el.classList.add('is-on'); } }; };
 
 /** A typed value: the Save button appears only while it differs from what is stored. */
-export function typedField(input, save) {
+export function typedField(input, save, { split = false } = {}) {
   let was = input.value;
   const ok = tick(), b = h('button', { type: 'button', class: 'adm-ib adm-save', title: 'Save', 'aria-label': `Save ${input.getAttribute('aria-label') || ''}`.trim(), hidden: true }, ic('check', 18));
   const dirty = () => input.value !== was;
@@ -30,7 +30,7 @@ export function typedField(input, save) {
   const go = () => run(b, () => queued(async () => { const sent = input.value, stored = await save(sent); was = stored === undefined ? sent : String(stored); if (input.value === sent) input.value = was; mark(); ok.show(); }));
   input.addEventListener('input', mark); b.addEventListener('click', go);
   if (input.tagName !== 'TEXTAREA') input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (dirty()) go(); } });
-  return { el: h('span', { class: 'adm-typed' }, input, b, ok.el), dirty, set: (v) => { if (!dirty()) { input.value = String(v); was = input.value; } } };
+  return { el: split ? null : h('span', { class: 'adm-typed' }, input, b, ok.el), save: b, tick: ok.el, dirty, set: (v) => { if (!dirty()) { input.value = String(v); was = input.value; } } };
 }
 
 /** A choice or switch: saved on change; if the save fails the control goes back. */
@@ -48,8 +48,9 @@ export async function defaults() {
   await read();
   const limits = LIMITS.map(([k, label, max]) => {
     const i = h('input', { class: 'adm-in adm-num', type: 'number', min: '1', max: String(max), inputmode: 'numeric', value: String(state.lim[k] ?? max), 'aria-label': `${label} (up to ${max})` });
-    const f = typedField(i, async (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1) throw Object.assign(new Error('bad'), { code: 'bad_value' }); state.lim = await setCfg('limits', { ...state.lim, [k]: n }); return state.lim[k] ?? max; });
-    return { k, max, f, node: h('div', { class: 'adm-frow' }, h('span', { class: 'adm-frow-l', text: label }), f.el, h('span', { class: 'adm-fine', text: `up to ${max}` })) };
+    const f = typedField(i, async (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1) throw Object.assign(new Error('bad'), { code: 'bad_value' }); state.lim = await setCfg('limits', { ...state.lim, [k]: n }); return state.lim[k] ?? max; }, { split: true });
+    // v2.7.5 (owner: the boxes did not line up): every part has its own grid column, so the box keeps its place whether or not Save or the tick shows
+    return { k, max, f, node: h('div', { class: 'adm-frow is-limit' }, h('span', { class: 'adm-frow-l', text: label }), i, h('span', { class: 'adm-slot' }, f.save), h('span', { class: 'adm-fine', text: `up to ${max}` }), h('span', { class: 'adm-slot' }, f.tick)) };
   });
   const rows = [], blocks = [], bySection = new Map();
   for (const e of eligibleEntries(CATALOG)) { if (!bySection.has(e.section)) bySection.set(e.section, []); bySection.get(e.section).push(e); }
@@ -58,13 +59,13 @@ export async function defaults() {
     for (const e of entries) {
       const opts = e.type === 'switch' ? [['true', 'On'], ['false', 'Off']] : (e.options || []).map((o) => [String(o.value), o.label]); if (!opts.length) continue;
       const k = encodeKey(e.key), sel = h('select', { class: 'adm-sel', 'aria-label': `${e.label} default` }, h('option', { value: '', text: 'App default' }), ...opts.map(([v, l]) => h('option', { value: v, text: l })));
-      const lock = switchEl(state.locks.has(k), `Lock ${e.label} for everyone`);
+      const lock = switchEl(state.locks.has(k), `Lock ${e.label} for everyone (the app then cannot change it)`, { lock: true });
       const value = () => (state.cur[k] === undefined ? '' : String(state.cur[k]));
       sel.value = value();
       const a = instant(sel, () => sel.value, (v) => { sel.value = v; }, async (v) => { const next = { ...state.cur }; if (v === '') delete next[k]; else next[k] = e.type === 'switch' ? v === 'true' : v; state.cur = await setCfg('appDefaults', next); });
       const b = instant(lock.input, () => lock.input.checked, (v) => { lock.input.checked = v; }, async (v) => { const next = new Set(state.locks); if (v) next.add(k); else next.delete(k); state.locks = new Set(await setCfg('appLocks', [...next])); });
       rows.push({ sync: () => { a.set(value()); b.set(state.locks.has(k)); } });
-      body.push(h('div', { class: 'adm-frow', title: e.desc || '' }, h('span', { class: 'adm-frow-l' }, h('span', { text: e.label }), a.el, b.el), sel, h('span', { class: 'adm-frow-k', title: 'Locked: the same for everyone and not changeable in the app' }, ic('lock', 14), lock.el)));
+      body.push(h('div', { class: 'adm-frow is-setting', title: e.desc || '' }, h('span', { class: 'adm-frow-l' }, h('span', { text: e.label })), sel, lock.el, h('span', { class: 'adm-slot' }, a.el, b.el)));
     }
     if (body.length) blocks.push(h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h', text: cap(section) }), ...body));
   }
@@ -93,8 +94,8 @@ export async function notices() {
     queued(async () => { try { await put({ maintenance: { on } }); mTick.show(); } catch { mOn.input.checked = !on; flash('That could not be saved.', true); } });
   });
   return { el: h('div', { class: 'adm-forms' },
-    h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('mega', 16), 'Announcement', aSw.el, h('span', { class: 'adm-sp' }), aOn.el), h('p', { class: 'adm-fine', text: 'A small bar people can dismiss.' }), a.el, h('div', { class: 'adm-typed' }, tone, toneSw.el)),
-    h('section', { class: 'adm-card is-danger' }, h('h3', { class: 'adm-h' }, ic('alert', 16), 'Maintenance', mTick.el, h('span', { class: 'adm-sp' }), mOn.el), h('p', { class: 'adm-fine', text: 'Stops the app for everyone except admins. Use only when you must.' }), m.el)),
+    h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('mega', 16), 'Announcement', h('span', { class: 'adm-sp' }), aOn.el, h('span', { class: 'adm-slot' }, aSw.el)), h('p', { class: 'adm-fine', text: 'A small bar people can dismiss.' }), a.el, h('div', { class: 'adm-typed' }, tone, h('span', { class: 'adm-slot' }, toneSw.el))),
+    h('section', { class: 'adm-card is-danger' }, h('h3', { class: 'adm-h' }, ic('alert', 16), 'Maintenance', h('span', { class: 'adm-sp' }), mOn.el, h('span', { class: 'adm-slot' }, mTick.el)), h('p', { class: 'adm-fine', text: 'Stops the app for everyone except admins. It reaches open apps within seconds. Use only when you must.' }), m.el)),
     dirty: () => Number(a.dirty()) + Number(m.dirty()),
     refresh: () => queued(async () => { v = (await getCfg('notice')) || {}; const s = stored(); a.set(s.announce.text); m.set(s.maintenance.text); aSw.set(s.announce.on); toneSw.set(s.announce.tone); mOn.input.checked = s.maintenance.on; }) };
 }

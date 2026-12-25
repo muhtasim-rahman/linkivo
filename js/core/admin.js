@@ -8,9 +8,10 @@
  * API: setAdminView('admin'|'normal') getAdminViewMode()   loadAdmin(adapter, uid) -> Promise<boolean>   clearAdmin()   isAdminAccount() -> boolean (listed as admin)   isAdminView() -> boolean (listed AND view = admin)
  *      subscribeAdmin(fn) -> off      SHOT_DAILY (10)      shotQuota() -> { used, limit|null, left|null, day }      canUseThum() -> boolean      countThum()
  */
-import { prefs } from './local-prefs.js';
+import { prefs, sessionPrefs } from './local-prefs.js';
 import { createStore } from './events.js';
 import { log } from './logger.js';
+import { leaveTo } from './nav-stack.js';
 
 export const SHOT_DAILY = 10;
 const K_SHOT = 'shot.day', K_OFF = 'admin.off';
@@ -27,15 +28,27 @@ export async function loadAdmin(adapter, uid) {
   try { const v = await adapter.get(`admins/${uid}`); state.set({ listed: v === true, view: 'admin', uid, off: false }); return v === true; }
   catch (e) { log.debug?.('admin', 'admin list not readable', e); state.set({ listed: false, view: 'admin', uid, off: false }); return false; }
 }
-// v2.6.4 (owner): Normal user is left ONLY by logging out and signing in again. Logging out clears the device flag; there is no /admin-reset page any more.
-export const clearAdmin = () => { prefs.remove(K_OFF); state.set({ listed: false, view: 'admin', uid: null, off: false }); };
+// v2.6.4 (owner): Normal user is left ONLY by logging out and signing in again.
+// v2.7.5 (owner: "it does not work"): clearAdmin() runs on every data teardown (also at the START of initData and on app lock), so it must only forget the
+//   in-memory state. It used to remove the device flag too, which made the account an admin again after any reload. Only a real sign-out calls endNormalView().
+export const clearAdmin = () => { state.set({ listed: false, view: 'admin', uid: null, off: false }); };
+export const endNormalView = () => { prefs.remove(K_OFF); clearAdmin(); };
 export const isAdminAccount = () => state.get().listed;
+/** v2.7.5: has the admin list been answered for this sign-in yet (yes or no)? Maintenance mode waits for it, so an admin is never locked out for a moment. */
+export const isAdminKnown = () => !!state.get().uid || state.get().off === true;
 /** Admin features are on only while the account is listed AND this device has not chosen Normal user. */
 export const isAdminView = () => state.get().listed;
 export const getAdminViewMode = () => (state.get().off ? 'normal' : 'admin');
 export const isAdminHidden = () => prefs.get(K_OFF, false) === true;
 /** Settings > Account "Normal user": the flag is stored on this device and the admin features go away at once. */
 export const hideAdmin = () => { prefs.set(K_OFF, true); state.set({ listed: false, off: true }); };
+/** v2.7.5: the full switch. The flag is stored, the admin's server session is ended, every admin trace of this tab is dropped and the app is loaded again,
+ *  so nothing built for an admin stays in memory. /admin answers "not found" while the flag is set (js/admin/admin.js). */
+export async function becomeNormalUser({ lockServer = null, reload = () => leaveTo('/') } = {}) {
+  hideAdmin(); sessionPrefs.remove('admin.from'); prefs.remove('admin.pageSize');
+  try { if (lockServer) await Promise.race([lockServer(), new Promise((r) => setTimeout(r, 2500))]); } catch { /* the server session ends by itself */ }
+  reload();
+}
 export const setAdminView = (v) => { if (v === 'normal' && state.get().listed) hideAdmin(); };   // (going back: log out and sign in again; the switch itself is gone in Normal user)
 export const subscribeAdmin = (fn) => state.subscribe(fn);
 

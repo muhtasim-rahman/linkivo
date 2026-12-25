@@ -22,7 +22,7 @@ import app from '../../core/app-info.js';
 import { syncRow } from './sync-picker.js';
 import { adminChip } from '../../ui/admin-badge.js';
 import { openSheet } from '../../ui/sheet.js';
-import { isAdminAccount, isAdminView, subscribeAdmin, hideAdmin } from '../../core/admin.js';
+import { isAdminAccount, isAdminView, subscribeAdmin, becomeNormalUser } from '../../core/admin.js';
 import { KEEP_OPTIONS } from '../../core/history.js';
 import { createSelect } from '../../ui/select.js';
 import { securityRows } from '../lock/security-popups.js';
@@ -119,7 +119,7 @@ function historyKeepRow() {
 function adminViewRow() {
   const box = h('div');
   const ask = () => openSheet({ title: 'View the app as a normal user?', body: 'For testing. Every admin feature and badge is hidden on this device, at once and after any reload, and this row goes away too. To get the admin features back, log out and sign in again.',
-    actions: [{ label: 'Cancel' }, { label: 'Switch', variant: 'primary', onClick: () => { hideAdmin(); toast('Now a normal user. Log out and sign in again to be an admin.', { duration: 5000 }); } }] });
+    actions: [{ label: 'Cancel' }, { label: 'Switch', variant: 'primary', onClick: () => { becomeNormalUser({ lockServer: async () => (await import('../../core/worker-client.js')).securePost('/admin/lock') }); } }] });
   const render = () => {
     box.hidden = !isAdminAccount();
     box.replaceChildren(...(box.hidden ? [] : [row('View as a normal user', 'For testing.', h('button', { type: 'button', class: 'btn btn-sm', on: { click: ask } }, 'Switch'), { admin: true })]));

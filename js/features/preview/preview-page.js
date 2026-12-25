@@ -35,7 +35,8 @@ import { clipTitle } from '../../core/page-meta.js';
 import { bulk, linkMenuItems, copyText, pointsStepper, SAVE_ON, SAVE_OFF } from '../library/link-actions.js';
 import { viewOnOpen, endPreviewVisit } from '../library/saved-later.js';
 import { relatedBlock, noteOpened, noteClosed } from './preview-related.js';   // v2.6.2; v2.6.12: noteOpened / noteClosed keep the links of this visit out of Suggested (mostly)
-import { flagsOf } from '../../core/sensitive-lists.js';
+import { flagsOf, listFlagsOf, announceSensChange } from '../../core/sensitive-lists.js';
+import { getMyReport, undoReport } from '../../core/sensitive-reports.js';
 import { motionOk } from '../../ui/motion.js';   // v2.7.2   // v2.6.2
 import { TABS, TAB_LABELS, TAB_ICONS, availableTabs, pickTab, needsFetch, relatedLinks, tabLabel } from './preview-model.js';
 import { buildPanel } from './preview-tabs.js';
@@ -238,6 +239,7 @@ export async function mount(container, ctx) {
         }
       }
       items.unshift({ label: 'Fetch details', icon: 'cloud-down', onSelect: () => load(true) }, { separator: true });   // v2.6.8 (owner): ONE name for this action everywhere; v2.6.12: always here (it left the wide bar), exactly once
+      items.push({ separator: true }, reportItem());   // v2.7.5 (owner): report from the three-dot menu, in the normal and the Random preview alike
       more._m = openMenu(more, tidy([...items]));
     });
     const open = h('a', { class: ['pv-act', 'pv-act-open'], href: safeHref(l.url), target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open in a new tab', 'data-tip': 'Open in new tab' }, icon('external', { size: 22 }));
@@ -247,6 +249,13 @@ export async function mount(container, ctx) {
       h('div', { class: 'pv-bar-g is-left' }, open, ...(save ? [save] : []), b('heart', l.fv ? 'Remove from favourites' : 'Add to favourites', () => bulk.favourite(engine, [lid]), !!l.fv)),
       h('div', { class: 'pv-bar-c' }, stepper),
       h('div', { class: 'pv-bar-g is-right' }, b('copy', 'Copy link', (e) => copyText(l.url, e.currentTarget)), edit, more, ...(emb && emb.bar ? emb.bar() : [])));   // v2.6.3: the copy icon turns into a tick, no toast
+  }
+  /** v2.7.5: the same two-way report as the Details tab (sens-section.js): a link the lists cover is reported "not sensitive", any other "sensitive"; a sent report can be cancelled. */
+  function reportItem() {
+    const l = link(), after = () => announceSensChange();   // the cover and the Details block both listen for it
+    const adapter = engine.adapter || null, uid = engine.uid || '';
+    if (getMyReport(l)) return { label: 'Cancel report', icon: 'flag', onSelect: async () => { const r = await undoReport({ link: l, adapter, uid }); if (r.undone) { toast('Report cancelled.'); after(); } } };
+    return { label: 'Report link', icon: 'flag', onSelect: () => import('./report-flow.js').then((m) => m.openReportFlow({ link: l, t: listFlagsOf(l) ? 'n' : 's', engine, onChange: after })) };
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
   const tidy = (items) => items.filter((it, i, a) => !(it.separator && (i === 0 || i === a.length - 1 || a[i - 1].separator)));

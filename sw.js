@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.7.5';
+const VERSION = '2.7.6';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -66,6 +66,7 @@ const PRECACHE = [
   // BEGIN GENERATED (node "@ Creator/tools/gen-precache.mjs")
   '/css/admin/admin.css',
   '/css/admin/panel.css',
+  '/css/admin/popups.css',
   '/css/admin/testing.css',
   '/css/components/buttons.css',
   '/css/components/feedback.css',
@@ -108,7 +109,9 @@ const PRECACHE = [
   '/js/admin/dashboard.js',
   '/js/admin/icons.js',
   '/js/admin/kit.js',
+  '/js/admin/overlay.js',
   '/js/admin/panel.js',
+  '/js/admin/people.js',
   '/js/admin/pin-tools.js',
   '/js/admin/record.js',
   '/js/admin/session.js',

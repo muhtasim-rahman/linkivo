@@ -255,7 +255,8 @@ export async function mount(container, ctx) {
     const l = link(), after = () => announceSensChange();   // the cover and the Details block both listen for it
     const adapter = engine.adapter || null, uid = engine.uid || '';
     if (getMyReport(l)) return { label: 'Cancel report', icon: 'flag', onSelect: async () => { const r = await undoReport({ link: l, adapter, uid }); if (r.undone) { toast('Report cancelled.'); after(); } } };
-    return { label: 'Report link', icon: 'flag', onSelect: () => import('./report-flow.js').then((m) => m.openReportFlow({ link: l, t: listFlagsOf(l) ? 'n' : 's', engine, onChange: after })) };
+    const t = listFlagsOf(l) ? 'n' : 's';   // v2.7.6 (owner): the item names the report it sends
+    return { label: t === 'n' ? 'Report not sensitive' : 'Report sensitive', icon: 'flag', onSelect: () => import('./report-flow.js').then((m) => m.openReportFlow({ link: l, t, engine, onChange: after })) };
   }
   /** Removing items can leave two separators in a row, or one at the start or end of the menu. */
   const tidy = (items) => items.filter((it, i, a) => !(it.separator && (i === 0 || i === a.length - 1 || a[i - 1].separator)));

@@ -24,7 +24,7 @@ export function mount(container, ctx) {
   const c = COPY[route.stub] || COPY.lost;
   const signedIn = getSession().mode !== 'none';
   const actions = route.stub === 'lost' || !signedIn
-    ? [{ label: signedIn ? 'Go to library' : 'Go to sign in', href: signedIn ? '/library' : '/login', primary: true }]
+    ? [{ label: signedIn ? 'Go to library' : 'Go to sign in', href: signedIn ? '/library' : '/auth', primary: true }]
     : route.id === 'library' ? [{ label: 'Open settings', href: '/settings' }] : [{ label: 'Go to library', href: '/library' }];
   container.appendChild(h('div', { class: 'page stub' },
     h('header', { class: 'page-head' }, h('h1', { class: 'page-title', text: route.stub === 'lost' ? 'Page not found' : route.title })),

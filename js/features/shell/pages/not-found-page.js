@@ -18,7 +18,7 @@ export async function mount(container, ctx) {
   await loadCss('/css/pages/pages.css');
   const signedIn = getSession().mode !== 'none';
   const asked = (location.pathname + location.search).slice(0, 80);
-  const home = signedIn ? { label: 'Go to library', href: '/library' } : { label: 'Go to sign in', href: '/login' };
+  const home = signedIn ? { label: 'Go to library', href: '/library' } : { label: 'Go to sign in', href: '/auth' };
   const back = h('button', { type: 'button', class: 'btn', on: { click: () => (ctx.from ? history.back() : ctx.router.navigate(home.href)) } }, icon('chevron-left', { size: 18 }), 'Go back');
   container.appendChild(h('div', { class: 'page nf page-enter' },
     h('div', { class: 'nf-box' },

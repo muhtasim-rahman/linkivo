@@ -43,20 +43,20 @@ export async function mount(container, ctx) {
   const act = readAction(ctx.query || {});
   const router = ctx.router;
   const title = h('h1', { class: 'auth-title' }), sub = h('p', { class: 'auth-sub' }), body = h('div', { class: 'auth-form' });
-  const panel = h('div', { class: 'auth-panel act-panel' }, h('a', { class: 'auth-brand', href: '/login', 'aria-label': 'Linkivo' }, h('img', { class: 'auth-tile', src: '/assets/brand/logo-tile.svg', alt: '', width: 36, height: 36 }), h('span', { class: 'wordmark' }, 'l', h('i', { text: 'i' }), 'nk', h('i', { text: 'i' }), 'vo')), title, sub, body);
+  const panel = h('div', { class: 'auth-panel act-panel' }, h('a', { class: 'auth-brand', href: '/auth', 'aria-label': 'Linkivo' }, h('img', { class: 'auth-tile', src: '/assets/brand/logo-tile.svg', alt: '', width: 36, height: 36 }), h('span', { class: 'wordmark' }, 'l', h('i', { text: 'i' }), 'nk', h('i', { text: 'i' }), 'vo')), title, sub, body);
   container.appendChild(h('main', { class: 'auth' }, h('div', { class: 'auth-main' }, h('div'), panel)));
 
-  const goTo = () => (getSession().mode === 'account' ? '/library' : '/login');
+  const goTo = () => (getSession().mode === 'account' ? '/library' : '/auth');
   const finish = (heading, text, { ok = true, label = 'Continue', to = goTo() } = {}) => {
     title.textContent = heading; sub.textContent = text;
     body.replaceChildren(h('div', { class: ['alert', ok ? 'is-ok' : 'is-error'] }, icon(ok ? 'check-circle' : 'alert', { size: 18 }), h('span', { text: ok ? 'Done.' : 'Nothing was changed.' })),
       h('button', { type: 'button', class: 'btn btn-primary btn-block', on: { click: () => router.navigate(to, { replace: true }) } }, label));
   };
 
-  if (!act.ok) { finish('This link is not complete', 'Open the link from your email again, or ask for a new one.', { ok: false, label: 'Go to sign in', to: '/login' }); return () => {}; }
+  if (!act.ok) { finish('This link is not complete', 'Open the link from your email again, or ask for a new one.', { ok: false, label: 'Go to sign in', to: '/auth' }); return () => {}; }
   title.textContent = 'One moment'; sub.textContent = 'Checking your link';
   let fb;
-  try { fb = await loadFirebase(); } catch (e) { log.error('action', 'sdk failed', e); finish('No connection', 'Check your network and open the link again.', { ok: false, label: 'Go to sign in', to: '/login' }); return () => {}; }
+  try { fb = await loadFirebase(); } catch (e) { log.error('action', 'sdk failed', e); finish('No connection', 'Check your network and open the link again.', { ok: false, label: 'Go to sign in', to: '/auth' }); return () => {}; }
   const { auth, mods } = fb;
 
   try {
@@ -80,13 +80,13 @@ export async function mount(container, ctx) {
       await mods.auth.applyActionCode(auth, act.code);
       try { await auth.currentUser?.reload(); } catch { /* signed out is fine */ }
       if (act.mode === 'verifyEmail') finish('Email verified', 'Thank you. Your address is confirmed.');
-      else finish('Email changed', 'Your new address is confirmed. Sign in with it from now on.', { label: 'Sign in', to: '/login' });
+      else finish('Email changed', 'Your new address is confirmed. Sign in with it from now on.', { label: 'Sign in', to: '/auth' });
     } else {
       const info = await mods.auth.checkActionCode(auth, act.code);
       const restored = info && info.data && info.data.email;
       await mods.auth.applyActionCode(auth, act.code);
-      finish('Email restored', `Your account email is ${restored ? maskEmail(restored) : 'back to the old address'}. If this change was not yours, reset your password now.`, { label: 'Go to sign in', to: '/login' });
+      finish('Email restored', `Your account email is ${restored ? maskEmail(restored) : 'back to the old address'}. If this change was not yours, reset your password now.`, { label: 'Go to sign in', to: '/auth' });
     }
-  } catch (e) { log.warn('action', 'action code failed', e); finish('This link can not be used', actionError(e), { ok: false, label: 'Go to sign in', to: '/login' }); }
+  } catch (e) { log.warn('action', 'action code failed', e); finish('This link can not be used', actionError(e), { ok: false, label: 'Go to sign in', to: '/auth' }); }
   return () => {};
 }

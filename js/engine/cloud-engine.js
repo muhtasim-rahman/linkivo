@@ -56,6 +56,7 @@ export class CloudEngine extends Engine {
   reconcileVault() { return reconcileVault(this); }
   isLocked(kind, id) { return this.lk[kind === 'folder' ? 'folders' : 'links'].has(id); }
 
+  locksChecked = false;   // v2.7.6: see _verifyLocks
   status() { return { kind: 'cloud', persistent: !!this.db.persistent, state: this.syncState, pending: this.pending, lastSync: this.lastSync || 0 }; }   // v2.2.4: lastSync = when a sync last finished
   _setState(state) { if (state !== this.syncState) { if (state === 'idle' && this.syncState === 'syncing') this.lastSync = Date.now(); this.syncState = state; this.bus.emit('event', { type: 'sync', state, pending: this.pending }); } }
 
@@ -261,6 +262,7 @@ export class CloudEngine extends Engine {
     this._setState('syncing');
     try {
       await this.flush(); // our own pending writes go out before remote data comes in
+      await this._verifyLocks();   // v2.7.6: before folders are shown, drop what was locked or deleted on another device
       for (const tree of TREES) {
         const sub = await this.adapter.sync(`${tree}/${this.uid}`, this.since[tree], {
           onUpsert: (id, val) => this._applyRemote(tree, id, val),
@@ -275,6 +277,7 @@ export class CloudEngine extends Engine {
       if (!this.repaired) this._repairOnce();   // v2.5.6: in the background, never blocks the start
     } catch (e) {
       log.warn('cloud', 'sync failed', { message: e && e.message, code: e && e.code });
+      this._markVerified();
       this._setState(e && e.code === 'PERMISSION_DENIED' ? 'error' : 'offline');
       this._scheduleRetry();
     }
@@ -323,6 +326,17 @@ export class CloudEngine extends Engine {
       for (const id of [...map.keys()]) if (!keys.has(id)) this._applyRemoteRemoval(tree, id);
     }
   }
+
+  /** v2.7.6 (owner): one tiny read at start. Until it has answered (or failed, or 4 s passed) pages show folder skeletons instead of a cached list that may hold folders locked elsewhere. */
+  async _verifyLocks() {
+    let timer = 0;
+    try {
+      const read = this.adapter.get(`users/${this.uid}/meta/purgeEpoch`).then((v) => this._checkEpoch(v));
+      await Promise.race([read, new Promise((res) => { timer = setTimeout(res, 4000); })]);
+    } catch (e) { log.warn('cloud', 'lock check not possible now', { code: e && e.code }); }
+    finally { clearTimeout(timer); this._markVerified(); }
+  }
+  _markVerified() { if (this.locksChecked) return; this.locksChecked = true; this.bus.emit('event', { type: 'change', folders: [], links: [] }); }
 
   async _checkEpoch(value) {
     if (value == null) return;

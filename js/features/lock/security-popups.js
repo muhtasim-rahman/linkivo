@@ -13,7 +13,7 @@ import { openSheet } from '../../ui/sheet.js';
 import { createSelect } from '../../ui/select.js';
 import { CONFIRM_KEY } from './account-confirm.js';
 import { prefs } from '../../core/local-prefs.js';
-import { GRACE_CHOICES, getGrace, setGrace, smartSupported, getSmart, setSmart } from './away-watch.js';
+import { GRACE_CHOICES, getGrace, setGrace } from './away-watch.js';
 import { getLock, subscribeLock, setAway, verifyPin, askOnReload, setAskOnReload } from '../../core/lock.js';   // v2.5.5: askOnReload, setAskOnReload   // v2.5.4: lockNow is no longer used here (the Lock now row left the App lock popup)
 import { requireSensitive } from '../../core/sensitive.js';
 import { GATE_MS, markSecurityVerified, securityVerifiedRecently, resetSecurityGate, markVaultVerified, vaultVerifiedRecently } from '../../core/security-gate.js';
@@ -69,15 +69,9 @@ function appLockPopup(row) {
     const sel = createSelect({ options: AUTO_LOCK, value: String(s.away), label: 'Auto lock', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) { await setAway(Number(v)); /* v2.6.1: no toast, the screen already shows the result */ } }) });
     kids.push(row('Auto lock', 'Locks after Linkivo has been minimized or on another tab for this long. It follows your account on every device.', sel));
     if (s.away > 0) {   // v2.7.4: see away-watch.js
-      // v2.7.5 (owner: "do we need both? keep one"): one list. A time covers reading a link you opened; on a supported computer the last choice instead watches whether you are at the computer.
-      const mode = getSmart() ? 'computer' : String(getGrace());
-      const away = createSelect({ options: smartSupported() ? [...GRACE_CHOICES, { value: 'computer', label: 'While I use this computer' }] : GRACE_CHOICES, value: mode, label: 'Stay unlocked while away', align: 'end', onChange: (v) => guard(async () => {
-        if (v === 'computer') {
-          if (!(await setSmart(true))) { toast('The browser did not allow it.', { type: 'error' }); return; }   // asked first: the permission needs the tap
-          if (!(await requireSensitive('security'))) await setSmart(false);
-        } else if (await requireSensitive('security')) { await setSmart(false); setGrace(Number(v)); }
-      }) });
-      kids.push(row('Stay unlocked while away', mode === 'computer' ? 'Another tab or program in front does not lock Linkivo while you are at the computer. It locks when you are idle for the Auto lock time, and at once when the screen locks. This device only.' : 'After opening a link from Linkivo, you get this long to read it before it locks. This device only.', away));
+      // v2.7.6 (owner): plain times only. The computer-idle choice is gone: with it the app never locked while the computer was in use.
+      const away = createSelect({ options: GRACE_CHOICES, value: String(getGrace()), label: 'Stay unlocked while away', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) setGrace(Number(v)); }) });
+      kids.push(row('Stay unlocked while away', 'After opening a link from Linkivo, you get this long to read it before it locks. This device only.', away));
     }
     if (s.scope === 'account') {   // v2.7.4 (owner): what a sensitive change asks for while the lock is on
       const how = createSelect({ options: [{ value: 'pin', label: 'PIN' }, { value: 'account', label: 'Account sign-in' }], value: prefs.get(CONFIRM_KEY, 'pin'), label: 'Confirm sensitive changes with', align: 'end', onChange: (v) => guard(async () => { if (await requireSensitive('security')) prefs.set(CONFIRM_KEY, v); }) });

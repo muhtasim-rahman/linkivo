@@ -11,6 +11,7 @@
  * API: openJobsPanel({ queue, engine }) -> sheet      jobsButton({ queue }) -> Element (header icon with a dot while something runs)      handOverToWorker({ queue, engine, job }) -> { moved, left }
  *      pruneOldJobs(queue, now) -> Promise<number> (removes finished jobs older than 24 hours)      isStale(job, now) -> boolean      jobStamp(job) -> string
  */
+import { NEEDS_UNLOCK, unlockForMove } from '../vault/lock-job.js';
 import { h } from '../../core/dom.js';
 import { loadCss } from '../../core/css-loader.js';
 import { icon } from '../../ui/icons.js';
@@ -104,7 +105,8 @@ export function openJobsPanel({ queue, engine }) {
     const acts = [];
     if (j.pausing || j.resuming) acts.push(h('button', { type: 'button', class: ['btn', 'btn-sm', 'is-loading'], disabled: true }, icon('refresh', { size: 14 }), j.pausing ? 'Pausing...' : 'Resuming...'), stopBtn(j));
     else if (j.status === 'running' || j.status === 'queued') acts.push(j.stopping ? null : btn('Pause', () => queue.pause(j.id)), stopBtn(j));
-    if (j.status === 'paused') acts.push(btn('Resume', () => queue.resume(j.id), 'btn-primary'), stopBtn(j));
+    // v2.7.6 (owner): a move that waits for the code offers Unlock (Resume alone would only pause it again)
+    if (j.status === 'paused') acts.push(j.type === 'vault-move' && j.error === NEEDS_UNLOCK ? btn('Unlock', unlockForMove, 'btn-primary') : btn('Resume', () => queue.resume(j.id), 'btn-primary'), stopBtn(j));
     if (j.status === 'failed' || j.status === 'stopped') acts.push(btn('Retry', () => queue.retry(j.id), 'btn-primary'), btn('Remove', () => queue.remove(j.id)));
     if (j.status === 'done') acts.push(btn('Remove', () => queue.remove(j.id)));
     // v2.6.2 (owner): the "Keep going in the background" button is gone: a job already runs in the background. (handOverToWorker below stays for the app-closed title fetching.)

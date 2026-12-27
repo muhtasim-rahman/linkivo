@@ -2,11 +2,12 @@
  * Linkivo — js/admin/control.js  (v2.7.4)
  * Purpose: the setting forms (defaults and limits, notices, analytics). Choices and switches save themselves the moment they change; a typed number or text shows a small Save button beside it
  *          and counts as "unsaved" until it is pressed (the shell asks before leaving the page or the tab).
- * API: defaults() notices() analytics() -> Promise<{ el, refresh(), dirty() }>      typedField(input, save) -> { el, dirty(), set(v) }
+ *          v2.7.6 (owner): the saved tick sits to the LEFT of the controls (on a phone beside the title); every dropdown is the app's own (ui/select.js), never the browser's.
+ * API: defaults() notices() analytics() -> Promise<{ el, refresh(), dirty() }>      typedField(input, save) -> { el, save, tick, dirty(), set(v) }
  */
 import { h } from '../core/dom.js';
 import { call } from './api.js';
-import { switchEl, flash, askConfirm, run } from './kit.js';
+import { switchEl, flash, askConfirm, run, dropdown } from './kit.js';
 import { ic } from './icons.js';
 import { CATALOG } from '../features/settings/catalog.js';
 import { eligibleEntries } from '../core/app-defaults.js';
@@ -22,7 +23,7 @@ const queued = (fn) => { const next = chain.then(fn, fn); chain = next.catch(() 
 const tick = () => { const el = h('span', { class: 'adm-tick', role: 'status', 'aria-label': '' }, ic('check', 14)); return { el, show: () => { el.setAttribute('aria-label', 'Saved'); el.classList.remove('is-on'); void el.offsetWidth; el.classList.add('is-on'); } }; };
 
 /** A typed value: the Save button appears only while it differs from what is stored. */
-export function typedField(input, save, { split = false } = {}) {
+export function typedField(input, save) {
   let was = input.value;
   const ok = tick(), b = h('button', { type: 'button', class: 'adm-ib adm-save', title: 'Save', 'aria-label': `Save ${input.getAttribute('aria-label') || ''}`.trim(), hidden: true }, ic('check', 18));
   const dirty = () => input.value !== was;
@@ -30,7 +31,7 @@ export function typedField(input, save, { split = false } = {}) {
   const go = () => run(b, () => queued(async () => { const sent = input.value, stored = await save(sent); was = stored === undefined ? sent : String(stored); if (input.value === sent) input.value = was; mark(); ok.show(); }));
   input.addEventListener('input', mark); b.addEventListener('click', go);
   if (input.tagName !== 'TEXTAREA') input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (dirty()) go(); } });
-  return { el: split ? null : h('span', { class: 'adm-typed' }, input, b, ok.el), save: b, tick: ok.el, dirty, set: (v) => { if (!dirty()) { input.value = String(v); was = input.value; } } };
+  return { el: h('span', { class: 'adm-typed' }, input, b), save: b, tick: ok.el, dirty, set: (v) => { if (!dirty()) { input.value = String(v); was = input.value; } } };
 }
 
 /** A choice or switch: saved on change; if the save fails the control goes back. */
@@ -38,6 +39,13 @@ function instant(control, read, write, save) {
   let was = read(); const ok = tick();
   control.addEventListener('change', () => { const now = read(); queued(async () => { try { await save(now); was = now; ok.show(); } catch (e) { write(was); flash('That could not be saved.', true); } }); });
   return { el: ok.el, set: (v) => { write(v); was = v; } };
+}
+
+/** The same for a dropdown of ours. */
+function instantChoice(options, value, label, save) {
+  let was = value; const ok = tick();
+  const el = dropdown(options, value, (now) => queued(async () => { try { await save(now); was = now; ok.show(); } catch { el.setValue(was); flash('That could not be saved.', true); } }), label);
+  return { el, tick: ok.el, set: (v) => { el.setValue(v); was = v; } };
 }
 
 const LIMITS = [['maxUrlsGuest', 'Links per request, guests', 10], ['maxUrlsAccount', 'Links per request, accounts', 25], ['guestPerMinute', 'Guest requests a minute', 120], ['accountPerMinute', 'Account requests a minute', 400]];
@@ -48,9 +56,9 @@ export async function defaults() {
   await read();
   const limits = LIMITS.map(([k, label, max]) => {
     const i = h('input', { class: 'adm-in adm-num', type: 'number', min: '1', max: String(max), inputmode: 'numeric', value: String(state.lim[k] ?? max), 'aria-label': `${label} (up to ${max})` });
-    const f = typedField(i, async (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1) throw Object.assign(new Error('bad'), { code: 'bad_value' }); state.lim = await setCfg('limits', { ...state.lim, [k]: n }); return state.lim[k] ?? max; }, { split: true });
+    const f = typedField(i, async (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1) throw Object.assign(new Error('bad'), { code: 'bad_value' }); state.lim = await setCfg('limits', { ...state.lim, [k]: n }); return state.lim[k] ?? max; });
     // v2.7.5 (owner: the boxes did not line up): every part has its own grid column, so the box keeps its place whether or not Save or the tick shows
-    return { k, max, f, node: h('div', { class: 'adm-frow is-limit' }, h('span', { class: 'adm-frow-l', text: label }), i, h('span', { class: 'adm-slot' }, f.save), h('span', { class: 'adm-fine', text: `up to ${max}` }), h('span', { class: 'adm-slot' }, f.tick)) };
+    return { k, max, f, node: h('div', { class: 'adm-frow is-limit' }, h('span', { class: 'adm-frow-l', text: label }), h('span', { class: 'adm-slot' }, f.tick), i, h('span', { class: 'adm-slot' }, f.save), h('span', { class: 'adm-fine', text: `up to ${max}` })) };
   });
   const rows = [], blocks = [], bySection = new Map();
   for (const e of eligibleEntries(CATALOG)) { if (!bySection.has(e.section)) bySection.set(e.section, []); bySection.get(e.section).push(e); }
@@ -58,14 +66,12 @@ export async function defaults() {
     const body = [];
     for (const e of entries) {
       const opts = e.type === 'switch' ? [['true', 'On'], ['false', 'Off']] : (e.options || []).map((o) => [String(o.value), o.label]); if (!opts.length) continue;
-      const k = encodeKey(e.key), sel = h('select', { class: 'adm-sel', 'aria-label': `${e.label} default` }, h('option', { value: '', text: 'App default' }), ...opts.map(([v, l]) => h('option', { value: v, text: l })));
+      const k = encodeKey(e.key), value = () => (state.cur[k] === undefined ? '' : String(state.cur[k]));
       const lock = switchEl(state.locks.has(k), `Lock ${e.label} for everyone (the app then cannot change it)`, { lock: true });
-      const value = () => (state.cur[k] === undefined ? '' : String(state.cur[k]));
-      sel.value = value();
-      const a = instant(sel, () => sel.value, (v) => { sel.value = v; }, async (v) => { const next = { ...state.cur }; if (v === '') delete next[k]; else next[k] = e.type === 'switch' ? v === 'true' : v; state.cur = await setCfg('appDefaults', next); });
+      const a = instantChoice([['', 'App default'], ...opts], value(), `${e.label} default`, async (v) => { const next = { ...state.cur }; if (v === '') delete next[k]; else next[k] = e.type === 'switch' ? v === 'true' : v; state.cur = await setCfg('appDefaults', next); });
       const b = instant(lock.input, () => lock.input.checked, (v) => { lock.input.checked = v; }, async (v) => { const next = new Set(state.locks); if (v) next.add(k); else next.delete(k); state.locks = new Set(await setCfg('appLocks', [...next])); });
       rows.push({ sync: () => { a.set(value()); b.set(state.locks.has(k)); } });
-      body.push(h('div', { class: 'adm-frow is-setting', title: e.desc || '' }, h('span', { class: 'adm-frow-l' }, h('span', { text: e.label })), sel, lock.el, h('span', { class: 'adm-slot' }, a.el, b.el)));
+      body.push(h('div', { class: 'adm-frow is-setting', title: e.desc || '' }, h('span', { class: 'adm-frow-l' }, h('span', { text: e.label })), h('span', { class: 'adm-slot' }, a.tick, b.el), a.el, lock.el));
     }
     if (body.length) blocks.push(h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h', text: cap(section) }), ...body));
   }
@@ -81,12 +87,11 @@ export async function notices() {
   const aOn = switchEl(stored().announce.on, 'Show the announcement'), mOn = switchEl(stored().maintenance.on, 'Maintenance mode');
   const aText = h('textarea', { class: 'adm-ta', maxlength: '280', 'aria-label': 'Announcement text', placeholder: 'Announcement (up to 280 characters)' });
   const mText = h('textarea', { class: 'adm-ta', maxlength: '280', 'aria-label': 'Maintenance message', placeholder: 'What people should know, and when it should be over' });
-  const tone = h('select', { class: 'adm-sel', 'aria-label': 'Style' }, h('option', { value: 'info', text: 'Information' }), h('option', { value: 'warn', text: 'Warning' }));
-  aText.value = stored().announce.text; mText.value = stored().maintenance.text; tone.value = stored().announce.tone;
+  aText.value = stored().announce.text; mText.value = stored().maintenance.text;
+  const tone = instantChoice([['info', 'Information'], ['warn', 'Warning']], stored().announce.tone, 'Style', (t) => put({ announce: { tone: t } }));
   const a = typedField(aText, async (text) => { await put({ announce: { text, id: String(Date.now()) } }); return v.announce.text; });
   const m = typedField(mText, async (text) => { await put({ maintenance: { text } }); return v.maintenance.text; });
   const aSw = instant(aOn.input, () => aOn.input.checked, (x) => { aOn.input.checked = x; }, (on) => put({ announce: { on } }));
-  const toneSw = instant(tone, () => tone.value, (x) => { tone.value = x; }, (t) => put({ announce: { tone: t } }));
   const mTick = tick();
   mOn.input.addEventListener('change', async () => {
     const on = mOn.input.checked;
@@ -94,10 +99,10 @@ export async function notices() {
     queued(async () => { try { await put({ maintenance: { on } }); mTick.show(); } catch { mOn.input.checked = !on; flash('That could not be saved.', true); } });
   });
   return { el: h('div', { class: 'adm-forms' },
-    h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('mega', 16), 'Announcement', h('span', { class: 'adm-sp' }), aOn.el, h('span', { class: 'adm-slot' }, aSw.el)), h('p', { class: 'adm-fine', text: 'A small bar people can dismiss.' }), a.el, h('div', { class: 'adm-typed' }, tone, h('span', { class: 'adm-slot' }, toneSw.el))),
-    h('section', { class: 'adm-card is-danger' }, h('h3', { class: 'adm-h' }, ic('alert', 16), 'Maintenance', h('span', { class: 'adm-sp' }), mOn.el, h('span', { class: 'adm-slot' }, mTick.el)), h('p', { class: 'adm-fine', text: 'Stops the app for everyone except admins. It reaches open apps within seconds. Use only when you must.' }), m.el)),
+    h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('mega', 16), 'Announcement', h('span', { class: 'adm-sp' }), h('span', { class: 'adm-slot' }, a.tick, aSw.el, tone.tick), aOn.el), h('p', { class: 'adm-fine', text: 'A small bar people can dismiss.' }), a.el, h('div', { class: 'adm-typed' }, tone.el)),
+    h('section', { class: 'adm-card is-danger' }, h('h3', { class: 'adm-h' }, ic('alert', 16), 'Maintenance', h('span', { class: 'adm-sp' }), h('span', { class: 'adm-slot' }, m.tick, mTick.el), mOn.el), h('p', { class: 'adm-fine', text: 'Stops the app for everyone except admins. It reaches open apps within seconds. Use only when you must.' }), m.el)),
     dirty: () => Number(a.dirty()) + Number(m.dirty()),
-    refresh: () => queued(async () => { v = (await getCfg('notice')) || {}; const s = stored(); a.set(s.announce.text); m.set(s.maintenance.text); aSw.set(s.announce.on); toneSw.set(s.announce.tone); mOn.input.checked = s.maintenance.on; }) };
+    refresh: () => queued(async () => { v = (await getCfg('notice')) || {}; const s = stored(); a.set(s.announce.text); m.set(s.maintenance.text); aSw.set(s.announce.on); tone.set(s.announce.tone); mOn.input.checked = s.maintenance.on; }) };
 }
 
 /** IDs of the outside statistics services. None of them is a secret; the secret Cloudflare token lives only in the Worker. */
@@ -113,7 +118,7 @@ export async function analytics() {
   const fields = IDS.map(([k, label, hint]) => {
     const i = h('input', { class: 'adm-in', type: 'text', value: v[k] || '', 'aria-label': label, autocomplete: 'off', spellcheck: 'false' });
     const f = typedField(i, async (text) => { v = await setCfg('analytics', { ...v, [k]: text.trim() }); if (text.trim() && !v[k]) flash('That does not look like a valid value.', true); return v[k] || ''; });
-    return { k, f, node: h('label', { class: 'adm-field' }, h('span', { class: 'adm-flabel', text: label }), f.el, h('span', { class: 'adm-hint', text: hint })) };
+    return { k, f, node: h('label', { class: 'adm-field' }, h('span', { class: 'adm-flabel is-row' }, h('span', { text: label }), f.tick), f.el, h('span', { class: 'adm-hint', text: hint })) };
   });
   return { el: h('div', { class: 'adm-forms' }, h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('pulse', 16), 'Statistics services'), h('p', { class: 'adm-fine', text: 'Leave a box empty to switch that service off. Step by step help: docs/ANALYTICS-SETUP.md.' }), ...fields.map((x) => x.node))),
     dirty: () => fields.filter((x) => x.f.dirty()).length,

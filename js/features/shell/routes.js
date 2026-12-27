@@ -14,10 +14,11 @@ const recyclePage = () => import('../library/recycle-bin-page.js');
 
 import { HOME_TITLE, HOME_DESC } from '../../core/seo-pages.js';
 export const ROUTES = [
-  // v2.5.3 (owner): the home page has its own address, title and description. Before, "/" sent a visitor to /login, so a crawler (and a link preview) saw the sign-in page's title. Now a signed-out visitor stays on "/"
-  // (the sign-in screen is the front door) and a signed-in one is sent to the library by the guard.
-  { id: 'root', pattern: '/', fullTitle: HOME_TITLE, title: 'Home', desc: HOME_DESC, index: true, parent: null, guard: 'public', shell: false, load: () => import('../auth/login-page.js') },
-  { id: 'login', pattern: '/login', title: 'Sign in', desc: 'Sign in to Linkivo with Google or email, or try it as a guest. Your links stay yours.', follow: true, parent: null, guard: 'public', shell: false, load: () => import('../auth/login-page.js') },
+  // v2.7.6 (owner): until the home page of v2.8, "/" sends a signed-in person to the library and everyone else to /auth. (The static index.html keeps the home text for crawlers.)
+  { id: 'root', pattern: '/', fullTitle: HOME_TITLE, title: 'Home', desc: HOME_DESC, index: true, parent: null, guard: 'public', redirect: (s) => (s.mode === 'none' ? '/auth' : null), shell: false, load: () => import('../auth/login-page.js') },
+  { id: 'login', pattern: '/auth', title: 'Sign in', desc: 'Sign in to Linkivo with Google or email, or try it as a guest. Your links stay yours.', follow: true, parent: null, guard: 'public', shell: false, load: () => import('../auth/login-page.js') },
+  // v2.7.6 (owner): every sign-in and sign-up happens on /auth; the old address keeps working.
+  { id: 'login-old', pattern: '/login', title: 'Sign in', parent: null, guard: 'open', redirect: () => '/auth', shell: false, load: () => import('../auth/login-page.js') },
   // v2.2.2: Linkivo's own page for the links in Firebase emails (password reset, verification). Used once Firebase's "Customize action URL" points here.
   { id: 'auth-action', pattern: '/auth/action', title: 'Account action', parent: null, guard: 'open', shell: false, load: () => import('../auth/action-page.js') },
   { id: 'reactivate', pattern: '/reactivate', title: 'Account scheduled for deletion', parent: null, guard: 'auth', shell: false, load: () => import('./pages/reactivate-page.js') },

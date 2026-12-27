@@ -72,8 +72,8 @@ export async function ensureUnlocked(session) {
 // v2.6.3 (owner: "it locks by itself after a while although I set 5 minutes"): every lock now says WHY on the lock screen and in the log. A lock on another device ends the one server session of the
 // account, so every device locks at its next keep-alive: that is shown as "Locked from another device or the session ended".
 // v2.7.3 (owner: that message kept showing although nothing was opened elsewhere, and "every device has its own timer and session"): sessions are per device now, the message is gone (`session` says nothing).
-const when = (s) => (s >= 60 ? `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? '' : 's'}` : `${s} seconds`);
-export const lockReasonText = (r, away = 0) => ({ left: 'Locked because you left the app.', away: `Locked because the app was away for ${when(away)}.`, idle: `Locked after ${when(away)} without activity.`, session: '', manual: 'Locked.' }[r] || '');
+// v2.7.6 (owner): say why it locked, not after how long.
+export const lockReasonText = (r) => ({ left: 'Locked because you left the app.', away: 'Locked while you were away.', idle: 'Locked after a while without activity.', session: '', manual: 'Locked.' }[r] || '');
 export async function lockApp(router, reinit, reason = 'manual') {
   const st = getLock(); if (!st.enabled || screen || shut) return;
   log.info('lock', 'locked', { reason, away: st.away });
@@ -84,7 +84,7 @@ export async function lockApp(router, reinit, reason = 'manual') {
   closeAllOverlays();   // v2.5.2 (owner 4): no popup, sheet or menu may stay open, or be reachable behind the lock screen
   router.suspend(); await teardownData();
   const session = getSession();
-  screen = await showLockScreen({ session, router, reason: lockReasonText(reason, st.away), onUnlocked: async () => { markVerified(); screen = null; closeStaleVaultSession(); await reinit(); } });   // v2.6.3: a vault session left open on the server is ended before the library starts again
+  screen = await showLockScreen({ session, router, reason: lockReasonText(reason), onUnlocked: async () => { markVerified(); screen = null; closeStaleVaultSession(); await reinit(); } });   // v2.6.3: a vault session left open on the server is ended before the library starts again
 }
 
 /** v2.7.5 (owner): maintenance mode closes the app: popups, vault, page and data go, and the app lock is engaged, so the PIN is asked when the app starts again. */
@@ -121,10 +121,10 @@ export function startLockWatch({ router, reinit }) {
   };
   const timer = setInterval(tick, TICK_MS);
   if (timer && typeof timer === 'object' && timer.unref) timer.unref();   // (tests in Node: this timer must not keep the process alive)
-  // v2.7.4: how long this tab may be out of sight (links you opened, other visible tabs, the computer's own idle state): js/features/lock/away-watch.js
+  // v2.7.4: how long this tab may be out of sight (links you opened, other visible tabs): js/features/lock/away-watch.js
   const watch = createAwayWatch({
     lockIt: () => { const t = getLock(); if (t.enabled && t.open && t.away >= 0) lockIt('away'); },
-    extend: (hold) => { extendSession(hold); }, hold: (seconds) => { touchSeen(seconds); if (seconds > 600) extendSession(seconds); }
+    hold: (seconds) => { touchSeen(seconds); if (seconds > 600) extendSession(seconds); }
   });
   // v2.7.0 (owner: "if the page stays open and nothing moves, the auto-lock time should still count"): the same `away` time also counts idle time while Linkivo is on screen. A playing video or sound counts as activity.
   let lastAct = Date.now();

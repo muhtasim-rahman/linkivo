@@ -21,7 +21,7 @@ import { jobsButton } from '../jobs/jobs-panel.js';   // v2.5.3: Background jobs
 import { registerShortcuts } from '../../core/shortcuts.js';
 import { openShortcutHelp } from '../../ui/shortcut-help.js';
 import { emptyState } from '../../ui/empty-state.js';
-import { skeletonRows, createSkelGate, dataWaiting } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList); v2.6.10: minimum skeleton time
+import { skeletonRows, createSkelGate, dataWaiting, locksUnverified } from '../../ui/skeleton.js';   // v2.6.9: exact-size folder skeleton (was skeletonList); v2.6.10: minimum skeleton time
 import { liveList, fadeText, fadeSwap, toggleClass } from '../../ui/live.js';   // v2.6.12 (owner): ONE in-place update rule (RULES.md section 11); liveList sits on ui/keyed.js reconcileList
 // ! old (v2.6.11): import { reconcileList } from '../../ui/keyed.js'; the page called reconcileList + flip + fadeRemove itself, and a changed card was REBUILT (its whole face blinked).
 import { watchSticky } from '../../ui/sticky-fade.js';   // v2.6.9
@@ -132,7 +132,7 @@ export async function mount(container, ctx) {
     sub.textContent = folders.length ? `${plural(counts.folders, 'folder')}  \u00b7  ${plural(counts.links, 'link')}` : '';
     if (st.viewSig !== st.view) { st.viewSig = st.view; viewBtn.replaceChildren(icon(st.view === 'grid' ? 'list' : 'grid', { size: 20 })); viewBtn.setAttribute('aria-label', st.view === 'grid' ? 'Switch to list' : 'Switch to grid'); }   // v2.6.9: not rebuilt on every change
     const syncing = dataWaiting(engine);   // v2.6.12: also while the first sync of a reload has not finished (it was: only while a sync runs)
-    if (!folders.length && syncing) { grid = null; gate.shown(); body.replaceChildren(skeletonRows('folder', 6, { list: st.view === 'list' })); return; }   // v2.7.3: the same grid or list the real folders use
+    if (locksUnverified(engine) || (!folders.length && syncing)) { sub.textContent = ''; grid = null; gate.shown(); body.replaceChildren(skeletonRows('folder', 6, { list: st.view === 'list' })); return; }   // v2.7.3: the same grid or list the real folders use
     { const w = gate.wait(); if (w) { clearTimeout(gateT); gateT = setTimeout(update, w); return; } }   // v2.6.10: keep the skeleton a moment
     if (gate.reveal()) softIn(body, { from: 0, ms: 320 });   // v2.6.10: the folders ease in where the skeleton was
     if (!folders.length) { grid = null; body.replaceChildren(emptyState({ art: 'library', title: 'Your library is empty', text: 'Create a folder for a topic, or import links and let Linkivo file them for you.', actions: [{ label: 'New folder', primary: true, onClick: () => createAndOpen(engine, router) }, { label: 'Import links', href: '/import' }] })); return; }

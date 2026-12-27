@@ -52,9 +52,9 @@ export function resolveGuard(route, session) {
   const signedIn = session.mode !== 'none';
   if (route.guard === 'open') return null;
   if (signedIn && session.status === 'deleted') return route.id === 'reactivate' ? null : '/reactivate';
-  if (route.id === 'reactivate') return signedIn ? '/library' : '/login';
+  if (route.id === 'reactivate') return signedIn ? '/library' : '/auth';
   if (route.guard === 'public') return signedIn ? '/library' : null;
-  if (route.guard === 'auth') return signedIn ? null : '/login';
+  if (route.guard === 'auth') return signedIn ? null : '/auth';
   return null;
 }
 

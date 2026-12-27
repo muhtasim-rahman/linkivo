@@ -68,7 +68,7 @@ export async function registerWithEmail(email, password) {
   markLogin();
   try { await mods.auth.sendEmailVerification(cred.user, CONTINUE()); } catch (e) { log.warn('auth', 'verification email not sent', e); } // soft: the app stays usable (A-002)
 }
-const CONTINUE = () => ({ url: `${location.origin}/login`, handleCodeInApp: false }); // where Firebase's own page sends you after the link was used
+const CONTINUE = () => ({ url: `${location.origin}/auth`, handleCodeInApp: false }); // where Firebase's own page sends you after the link was used
 const cooldown = (gate) => Object.assign(new Error('cooldown'), { code: 'lk/cooldown', waitMs: gate.waitMs });
 export async function sendReset(email) {
   const gate = sendAllowed('reset', email);

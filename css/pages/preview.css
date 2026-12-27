@@ -261,7 +261,8 @@ html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n { display: none !
 /* v2.6.13 (owner): click a picture to zoom in, click again to zoom out (mouse screens; preview-tabs.js attachZoom) */
 .pv-imgwrap.can-zoom .pv-img { cursor: zoom-in; transition: transform 200ms var(--ease); }
 .pv-imgwrap.is-zoomed { overflow: hidden; }
-.pv-imgwrap.is-zoomed .pv-img { cursor: zoom-out; transform: scale(2.4); }
+.pv-imgwrap.is-zoomed .pv-img { cursor: zoom-out; transform-origin: 0 0; }
+.pv-imgwrap.is-panning .pv-img { transition: transform 70ms linear; }   /* v2.7.6: the pan keeps up with the pointer */
 
 /* ---- v2.7.2 (owner) ---- */
 .pv-panel { touch-action: pan-y; }                                   /* a sideways swipe on the tab body switches tab (preview-page.js); pinch zoom is handled on the picture */

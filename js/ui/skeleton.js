@@ -8,6 +8,7 @@
  *      loadingDots() -> Element                           three dots for short waits
  *      createSkelGate({ min = 260 }) -> { shown(), wait(), reveal() }   keeps a skeleton on screen at least `min` ms, so a fast load never flashes one; reveal() tells the page to fade the content in
  *      dataWaiting(engine) -> boolean                      is data for this page still on its way?
+ *      locksUnverified(engine) -> boolean                  (v2.7.6) locked folders not checked yet
  */
 import { h } from '../core/dom.js';
 
@@ -53,6 +54,9 @@ export function createSkelGate({ min = 260 } = {}) {
  * True while a sync runs, AND while an account's FIRST sync of this session has not finished yet (a reload: the local copy may be empty or old, and the account is being asked), unless the device is offline
  * or the sync failed (then waiting would never end). A guest/local engine has nothing to wait for. Pure over the engine's status().
  */
+/** v2.7.6: true while a cloud engine has not yet checked which folders were locked elsewhere (never when offline: the device copy is all there is). */
+export const locksUnverified = (engine) => !!(engine && engine.locksChecked === false && !(typeof navigator !== 'undefined' && navigator.onLine === false));
+
 export function dataWaiting(engine) {
   const st = engine && engine.status ? engine.status() : null;
   if (!st) return false;

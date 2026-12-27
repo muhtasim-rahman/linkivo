@@ -2,14 +2,15 @@
  * Linkivo — js/admin/session.js  (v2.7.4)
  * Purpose: (1) the panel locks after 10 minutes WITHOUT activity and never while the admin is working (the old fixed 30 minutes are gone); the Worker keeps the same rule: only /admin/touch,
  *              sent when there really was activity, pushes the end of the session forward. A quiet auto refresh is not activity, so it can never keep the panel open.
- *          (2) every minute the open view is read again while the tab is visible and there was activity in the last 5 minutes, and at once on returning. (3) the Refresh button: it turns while reading, finishes the full turn, and says how old
+ *          (2) every 3 minutes (v2.7.6) the open view is read again while the tab is visible and there was activity in the last 5 minutes, and at once on returning. (3) the Refresh button: it turns while reading, finishes the full turn, and says how old
  *              the data is ("2m ago").
  * API: decide({ now, active, touched }) -> 'lock' | 'touch' | ''   ago(ms) -> string   watchActivity({ onLock, onTouch, onAuto, signal })   refreshButton(read, signal) -> { el, run(), stamp(at) }
  */
 import { h } from '../core/dom.js';
 import { ic } from './icons.js';
 
-export const IDLE_MS = 10 * 60000, TOUCH_MS = 60000, AUTO_MS = 60000, HERE_MS = 5 * 60000, BACK_MS = 20000;
+// v2.7.6 (owner: the refreshes were tiring): every 3 minutes, and coming back to the tab reads again only when the data is that old.
+export const IDLE_MS = 10 * 60000, TOUCH_MS = 60000, AUTO_MS = 3 * 60000, HERE_MS = 5 * 60000, BACK_MS = AUTO_MS;
 
 export function decide({ now, active, touched }) {
   if (now - active >= IDLE_MS) return 'lock';

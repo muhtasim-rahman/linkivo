@@ -19,7 +19,7 @@ export const topicBanner = (id) => (SHOW[id] ? `/assets/showcase/${SHOW[id]}.web
 export const topicImage = (id) => `/assets/social/og-${IMG[id] || 'overview'}.jpg`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const crumbs = (items) => ({ '@type': 'BreadcrumbList', itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: SITE.origin + path })) });
-const nav = '<nav aria-label="Linkivo"><a href="/">Home</a> <a href="/docs">Documentation</a> <a href="/privacy">Privacy</a> <a href="/terms">Terms</a> <a href="/login">Sign in</a></nav>';
+const nav = '<nav aria-label="Linkivo"><a href="/">Home</a> <a href="/docs">Documentation</a> <a href="/privacy">Privacy</a> <a href="/terms">Terms</a> <a href="/auth">Sign in</a></nav>';
 
 /** Route-like input for pageMeta() for one docs topic (used by docs-page.js after it knows the topic). */
 export const topicMeta = (t) => ({ fullTitle: `${t.title} - Linkivo documentation`, desc: `${t.lead} Linkivo documentation.`.slice(0, 200), index: true, pattern: `/docs/${t.id}`, image: topicImage(t.id), imageAlt: `Linkivo: ${t.title}`, ogType: 'article' });
@@ -46,7 +46,7 @@ export function publicPages(topics = []) {
 <h2>Privacy and security</h2><p>Your links are stored in your own account, or only on your device as a guest. They are never sold, shared or used for advertising. Access is enforced by database rules on the server, the app lock and the locked folders use a separate code that is checked on the server and never stored in plain text, and backups can be encrypted with your own passphrase. Read the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of use</a>.</p>
 <h2>Price</h2><p>Linkivo is free. It is built and maintained by Muhtasim Rahman (Turzo), a student developer in Bangladesh.</p>
 <p>Linkivo needs JavaScript to run. Enable it, or read the <a href="/docs">documentation</a>.</p>${nav}` }),
-    page({ path: '/login', file: 'login.html', title: 'Sign in - Linkivo', description: 'Sign in to Linkivo with Google or email, or try it as a guest. Your links stay yours.', robots: 'noindex,follow',
+    page({ path: '/auth', file: 'auth.html', title: 'Sign in - Linkivo', description: 'Sign in to Linkivo with Google or email, or try it as a guest. Your links stay yours.', robots: 'noindex,follow',
       noscript: `<h1>Sign in to Linkivo</h1><p>Linkivo is a private link manager. It needs JavaScript to sign you in.</p>${nav}` }),
     page({ path: '/docs', file: 'docs.html', title: 'Documentation - Linkivo', description: 'A guide to every Linkivo feature: folders, import, search, Random Discover, locked folders, backup and settings.', image: topicImage('start'),
       jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Linkivo documentation', url: O + '/docs', inLanguage: 'en', hasPart: topics.map((t) => ({ '@type': 'WebPage', name: t.title, url: `${O}/docs/${t.id}` })) }, { '@context': 'https://schema.org', ...crumbs([['Linkivo', '/'], ['Documentation', '/docs']]) }],

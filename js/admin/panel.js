@@ -8,6 +8,7 @@
  *      spec: { kicker, title, sub, badge (Node), stage: { tabs: [{ id, label, make() }], href, key, veil: { key } } | { covered: [reasons], note }, text, chips: [[text, kind]], stats: [[label, value]],
  *              sections: [{ title, rows: [[label, value, { copy, link }]], tags: [], quote, code, note }], actions: [{ label, icon, kind, run(button) }] }
  *      nav: { pos, total, prev(), next(), close() }
+ *      v2.7.6: a fact's value may be a Node; actions sit in one or two rows.
  */
 import { h } from '../core/dom.js';
 import { iconBtn, flash } from './kit.js';
@@ -86,13 +87,15 @@ export function panel(spec, nav) {
     h('span', { class: 'adm-ph-n', text: nav.total ? `${nav.pos} of ${nav.total}` : '' }), h('span', { class: 'adm-sp' }), iconBtn('x', 'Close details (Esc)', nav.close));
   const body = h('div', { class: 'adm-pb' },
     spec.stage ? stage(spec.stage) : null,
-    h('div', { class: ['adm-pt', spec.big && 'is-big'] }, spec.badge || null, h('div', null, spec.kicker ? h('p', { class: 'adm-pt-k', text: spec.kicker }) : null, h('h2', { text: spec.title }), spec.sub ? h('p', { class: 'adm-pt-s', text: spec.sub }) : null)),
+    h('div', { class: ['adm-pt', spec.big && 'is-big'] }, spec.badge || null, h('div', null, spec.kicker ? h('p', { class: 'adm-pt-k', text: spec.kicker }) : null, h('h2', { text: spec.title }), spec.sub ? h('p', { class: 'adm-pt-s' }, spec.sub) : null)),
     spec.text ? h('p', { class: 'adm-pt-d', text: spec.text }) : null,
     spec.chips && spec.chips.length ? h('div', { class: 'adm-tagrow' }, ...spec.chips.filter(Boolean).map(([t, k]) => h('span', { class: ['adm-tag', k && `is-${k}`], text: t }))) : null,
     spec.stats && spec.stats.length ? h('div', { class: 'adm-strip' }, ...spec.stats.map(([l, v]) => h('div', null, h('b', { text: String(v) }), h('span', { text: l })))) : null,
     ...(spec.sections || []).map(section));
   const acts = (spec.actions || []).filter(Boolean);
-  const foot = acts.length ? h('div', { class: 'adm-pf' }, ...acts.map((a) => { const b = h('button', { type: 'button', class: ['adm-act', a.kind && `is-${a.kind}`] }, a.icon ? ic(a.icon, 16) : null, h('span', { text: a.label })); b.addEventListener('click', () => a.run(b)); return b; })) : null;
+  // v2.7.6 (owner): up to 3 actions in one row, up to 6 in two, more in three
+  const cols = acts.length <= 3 ? acts.length : acts.length <= 8 ? Math.ceil(acts.length / 2) : Math.ceil(acts.length / 3);
+  const foot = acts.length ? h('div', { class: ['adm-pf', cols >= 3 && 'is-tight'], style: `--cols:${cols}` }, ...acts.map((a) => { const b = h('button', { type: 'button', class: ['adm-act', a.kind && `is-${a.kind}`] }, a.icon ? ic(a.icon, 16) : null, h('span', { text: a.label })); b.addEventListener('click', () => a.run(b)); return b; })) : null;
   // what is on screen, so a quiet refresh can leave an unchanged column alone (a playing video, a shown picture and an open fold survive)
   const sig = `${nav.pos}/${nav.total}|${JSON.stringify(spec, (k, v) => (typeof v === 'function' || (typeof Node === 'function' && v instanceof Node) ? undefined : v))}`;
   return h('div', { class: 'adm-dt', 'data-sig': sig }, head, body, foot);

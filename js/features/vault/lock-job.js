@@ -5,11 +5,19 @@
  * API: registerVaultMoveJob({ queue, engine, getHistory }) -> off     startVaultMove({ queue, dir: 'lock'|'unlock', fids, closeAfter, title })
  */
 import { getVault, closeVault, onVaultOpen } from '../../core/vault.js';
+import { toast } from '../../ui/toast.js';
+
+export const NEEDS_UNLOCK = 'Unlock your locked folders to finish this move.';
+/** v2.7.6 (owner): the message carries its own Unlock button. The code pad is loaded only when pressed. */
+export const unlockForMove = () => import('./vault-unlock.js').then((m) => m.unlockFlow()).catch(() => toast('Could not open the code pad.', { type: 'error' }));
 
 export function registerVaultMoveJob({ queue, engine, getHistory }) {
   queue.register('vault-move', async (job, ctx) => {
     const { dir, fids = [], closeAfter = false } = job.params || {};
-    if (!getVault().open) throw Object.assign(new Error('Unlock your locked folders to finish this move.'), { pause: true });
+    if (!getVault().open) {
+      toast(NEEDS_UNLOCK, { action: { label: 'Unlock', onClick: unlockForMove }, sticky: true });
+      throw Object.assign(new Error(NEEDS_UNLOCK), { pause: true });
+    }
     const set = new Set(fids);
     const lids = [...engine.links.values()].filter((l) => set.has(l.fid)).map((l) => l.id);   // before the move: the history must forget them
     const total = lids.length; ctx.progress({ done: 0, total });

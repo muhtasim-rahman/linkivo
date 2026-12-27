@@ -4,8 +4,7 @@
  *          v2.2.3: much more compact and responsive. One accent-coloured card: a white tile holding the Linkivo logo (it follows the accent colour), the
  *          title with one line of text, the Install button and three small perks. Phones: tile, text and button on one row, the perks as three equal
  *          cells under them. Wide screens: everything on ONE row (tile | text | perks | button). The card follows install.js live.
- *          States: not installed (the card above) | running as the installed app (a quiet row with a green tick) | installed but this is a browser tab
- *          (a small note; \"Installed\" is never claimed in a tab, owner request).
+ *          v2.7.6 (owner): the card shows ONLY while the app is not installed. Installed (running as the app, or a browser tab on a device that has it) shows nothing.
  * API: installCard() -> Element
  */
 import { h } from '../../core/dom.js';
@@ -50,16 +49,9 @@ export function installCard() {
   let wasIn = false;
   const render = () => {
     const st = installStatus();
-    if (st.kind === 'running') {
-      box.replaceChildren(h('div', { class: 'icard is-done' }, h('span', { class: 'icard-tick' }, icon('check', { size: 16 })),
-        h('div', { class: 'icard-text' }, h('strong', { text: 'Linkivo is installed' }), h('span', { text: 'You are using the app.' }))));
-      return;
-    }
-    if (st.kind === 'installed') {   // a browser tab on a device that has the app
-      box.replaceChildren(h('div', { class: 'icard is-done is-note' }, h('span', { class: 'icard-note-ic' }, icon('monitor', { size: 16 })),
-        h('div', { class: 'icard-text' }, h('strong', { text: 'Using the browser' }), browserNote())));
-      return;
-    }
+    // v2.7.6 (owner): once the app is installed there is nothing to advertise (the status is still in Settings > App)
+    box.hidden = st.kind === 'running' || st.kind === 'installed';
+    if (box.hidden) { box.replaceChildren(); return; }
     box.replaceChildren(h('div', { class: 'icard' },
       logoTile(44),
       h('div', { class: 'icard-text' }, h('strong', { text: 'Get the Linkivo app' }), h('span', { text: 'Opens like any app on your phone or computer.' })),

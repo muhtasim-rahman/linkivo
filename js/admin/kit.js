@@ -3,9 +3,13 @@
  * Purpose: the few building blocks every admin section uses, so the panel looks and behaves the same everywhere.
  * API: pageHead(eyebrow, title, lede)   btn(label, { kind, onClick })   field(label, input, hint)   tag(text, kind)   emptyNote(text)   when(iso)   fmt(n)
  *      say-status: flash(text, bad)   run(button, fn)   pinInput()   askConfirm({ title, text, word, pin, action, danger }) -> Promise<{ pin } | null>
+ *      choice(options, value, label) -> { el, value }   v2.7.6: the panel's own pick-one control (never the browser's <select>); questions open beside their button (overlay.js).
  */
 import { h } from '../core/dom.js';
 import { say } from './api.js';
+import { openDialog } from './overlay.js';
+import { createSelect } from '../ui/select.js';
+import { ic } from './icons.js';
 
 export const fmt = (n) => Number(n || 0).toLocaleString('en');
 export const when = (iso) => { if (!iso) return ''; const t = typeof iso === 'number' ? iso : new Date(iso).getTime(), d = (Date.now() - t) / 86400000; return d < 0.04 ? 'just now' : d < 1 ? `${Math.max(1, Math.round(d * 24))} h ago` : d < 2 ? 'yesterday' : `${Math.floor(d)} d ago`; };
@@ -56,7 +60,7 @@ export function askConfirm({ title, text, word = '', pin = false, action = 'Conf
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     submitOnEnter(dlg, go);
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, typed, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go));
-    document.body.appendChild(dlg); dlg.showModal(); (typed || code || go).focus();
+    openDialog(dlg); (typed || code || go).focus({ preventScroll: true });
   });
 }
 
@@ -69,7 +73,7 @@ export function askText({ title, text, value = '', action = 'Save', check = null
     let out = null; const go = btn(action, { kind: 'main', onClick: () => { const why = check ? check(ta.value) : ''; if (why) { bad.textContent = why; ta.focus(); return; } out = ta.value; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ta, bad, h('div', { class: 'adm-dlg-row' }, no, go));
-    document.body.appendChild(dlg); dlg.showModal(); ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+    openDialog(dlg, { beside: false }); ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;   // a large editor, not a question
   });
 }
 
@@ -82,11 +86,9 @@ export function askPreview({ title, rows = [], image = '', action = 'Save' }) {
     const go = btn(action, { kind: 'main', onClick: () => { out = true; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), ...[img, h('dl', { class: 'adm-dlg-facts' }, ...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })]))].filter(Boolean), h('div', { class: 'adm-dlg-row' }, no, go));
-    document.body.appendChild(dlg); dlg.showModal(); go.focus();
+    openDialog(dlg); go.focus({ preventScroll: true });
   });
 }
-
-import { ic } from './icons.js';
 
 /** A square icon button. The visible name is a tooltip and the accessible name; 44 px target on touch screens (css). */
 export const iconBtn = (name, label, onClick, { kind = '', on = false } = {}) => h('button', { type: 'button', class: ['adm-ib', kind && `is-${kind}`, on && 'is-on'], title: label, 'aria-label': label, on: onClick ? { click: onClick } : {} }, ic(name, 18));
@@ -102,20 +104,30 @@ export const emptyState = (icon, text, action) => h('div', { class: 'adm-es' }, 
 /** Grey shimmering lines while the first answer is on its way. `widths` in percent. */
 export const bones = (...widths) => h('div', { class: 'adm-bones', role: 'status', 'aria-label': 'Loading' }, ...widths.map((w) => h('i', { style: `width:${w}%` })));
 
-/** A small dialog with a few fields (text / email / select). Resolves { name: value } or null. `pin` also asks the admin PIN again and adds it as `pin`. */
+/** One choice out of a few, as rows that can all be seen (a dropdown list cannot open above a dialog, and two or three rows need none). */
+export function choice(options, value = options[0][0], label = 'Choose') {
+  let cur = value;
+  const el = h('div', { class: 'adm-choice', role: 'radiogroup', 'aria-label': label }, ...options.map(([v, l]) => h('button', { type: 'button', role: 'radio', class: 'adm-choice-b', 'aria-checked': String(v === cur), on: { click: (e) => { cur = v; for (const b of el.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); } } }, h('i', { 'aria-hidden': 'true' }), h('span', { text: l }))));
+  return { el, get value() { return cur; } };
+}
+/** The app's dropdown (ui/select.js) for pages. */
+export const dropdown = (options, value, onChange, label) => createSelect({ options: options.map(([v, l]) => ({ value: String(v), label: String(l) })), value: String(value), onChange, label, align: 'end' });
+
+/** A small dialog with a few fields (text / email / choice). Resolves { name: value } or null. `pin` also asks the admin PIN again and adds it as `pin`. */
 export function askFields({ title, text = '', fields, action = 'Save', pin = false, danger = false }) {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'adm-dlg', 'aria-label': title }), inputs = {};
     const nodes = fields.map((f) => {
-      const el = f.pin ? pinInput(f.label) : f.options ? h('select', { class: 'adm-sel', 'aria-label': f.label }, ...f.options.map(([v, l]) => h('option', { value: v, text: l }))) : h('input', { class: 'adm-in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off', 'aria-label': f.label });
+      if (f.options) { const c = choice(f.options, f.value !== undefined ? f.value : f.options[0][0], f.label); inputs[f.name] = c; return h('div', { class: 'adm-field' }, h('span', { class: 'adm-flabel', text: f.label }), c.el); }
+      const el = f.pin ? pinInput(f.label) : h('input', { class: 'adm-in', type: f.type || 'text', placeholder: f.placeholder || '', autocomplete: 'off', 'aria-label': f.label });
       if (f.value !== undefined) el.value = f.value; inputs[f.name] = el; return field(f.label, el, f.hint);
     });
     const code = pin ? pinInput() : null, go = btn(action, { kind: danger ? 'danger' : 'main' }), no = btn('Cancel', { kind: 'quiet' });
     let out = null;
-    go.addEventListener('click', () => { out = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()])); if (code) out.pin = code.value; dlg.close(); }); no.addEventListener('click', () => dlg.close());
+    go.addEventListener('click', () => { out = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, String(el.value).trim()])); if (code) out.pin = code.value; dlg.close(); }); no.addEventListener('click', () => dlg.close());
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     submitOnEnter(dlg, go);
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ...nodes, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go));
-    document.body.appendChild(dlg); dlg.showModal(); (Object.values(inputs)[0] || go).focus();
+    openDialog(dlg); const first = Object.values(inputs)[0]; (first && first.focus ? first : go).focus({ preventScroll: true });
   });
 }

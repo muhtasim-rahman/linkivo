@@ -6,11 +6,12 @@
  *      columns: [{ key, label, value(row) (sort key, text), render(row) -> Node|string, sort: true, num, mono, phone: 'title'|'sub'|'end' }]
  *      load({ page, size, q, filter, sort, dir }) -> { rows, total }  (server table) or { rows }  (client: true: searched, sorted and paged here with match / value)
  *      detail(row, api) -> spec for panel.js        pageList(page, pages), sortRows(rows, value, dir)  (pure, tested)
+ *      v2.7.6: api.advance() reloads and opens the next row (the column stays); closing the column from outside (dark area, Back, drag) unmarks the row.
  */
 import { h } from '../core/dom.js';
 import { prefs } from '../core/local-prefs.js';
 import { say } from './api.js';
-import { iconBtn, emptyState, fmt } from './kit.js';
+import { iconBtn, emptyState, fmt, dropdown } from './kit.js';
 import { panel } from './panel.js';
 import { ic } from './icons.js';
 
@@ -46,7 +47,16 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
   /* v2.7.5 (owner: "pagination does not work well"): a press answers at once (the numbers move before the rows arrive, so a second press goes one further), and the
      list is brought back to its top, or the new rows were above the screen and nothing seemed to happen. */
   const toTop = () => { const sc = wrap.closest('#adm-main'); if (sc && wrap.getBoundingClientRect().top < sc.getBoundingClientRect().top) sc.scrollTop = Math.max(0, sc.scrollTop + wrap.getBoundingClientRect().top - sc.getBoundingClientRect().top - 72); };
-  const api = { reload: () => fetchRows(true), close: () => close(), redraw: (row) => { const i = st.rows.findIndex((r) => keyOf(r) === keyOf(row)); if (i >= 0 && st.sel === keyOf(row) && ctx.detailOpen()) ctx.openDetail(panel(detail(st.rows[i], api), nav(i)), { quiet: true }); } };
+  const api = { reload: () => fetchRows(true), close: () => close(), redraw: (row) => { const i = st.rows.findIndex((r) => keyOf(r) === keyOf(row)); if (i >= 0 && st.sel === keyOf(row) && ctx.detailOpen()) show(i, true); }, advance: () => advance() };
+  const unmark = () => { st.sel = ''; mark(); };
+  const show = (i, quiet = false) => ctx.openDetail(panel(detail(st.rows[i], api), nav(i)), { quiet, onClose: unmark });
+  /** v2.7.6 (owner): after a decision the column moves to the next row instead of closing. */
+  async function advance() {
+    const i = st.rows.findIndex((r) => keyOf(r) === st.sel), after = i >= 0 ? [...st.rows.slice(i + 1), ...st.rows.slice(0, i).reverse()].map(keyOf) : [];
+    st.sel = ''; await fetchRows(true);
+    const next = after.find((k) => st.rows.some((r) => keyOf(r) === k)) || (st.rows[0] && keyOf(st.rows[0]));
+    if (next) select(st.rows.findIndex((r) => keyOf(r) === next)); else close();
+  }
 
   /* ---- selection and the details column */
   const mark = () => { for (const tr of tbody.children) tr.classList.toggle('is-sel', !!st.sel && tr.dataset.k === st.sel); };
@@ -55,7 +65,7 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
   function select(i, focus = false) {
     const row = st.rows[i]; if (!row) return;
     st.sel = keyOf(row); mark();
-    ctx.openDetail(panel(detail(row, api), nav(i)));
+    show(i);
     const tr = tbody.children[i]; if (tr) { tr.scrollIntoView({ block: 'nearest' }); if (focus) tr.focus({ preventScroll: true }); }
   }
   /** Previous / next from the column, across pages. */
@@ -71,8 +81,9 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
   function makeRow(k) {
     const tr = h('tr', { tabindex: '0', 'data-k': k });
     const at = () => [...tbody.children].indexOf(tr);
-    tr.addEventListener('click', () => (st.sel === k ? close() : select(at())));
+    tr.addEventListener('click', (e) => { if (e.target.closest('button, a')) return; if (st.sel === k) close(); else select(at()); });   // v2.7.6: a button inside a row is its own action
     tr.addEventListener('keydown', (e) => {
+      if (e.target !== tr) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (st.sel === k) close(); else select(at()); }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const to = at() + (e.key === 'ArrowDown' ? 1 : -1), other = tbody.children[to]; if (other) { other.focus(); if (st.sel) select(to); } }
     });
@@ -89,7 +100,7 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
       tr.dataset.sig = sig; return tr;
     }));
     wrap.classList.toggle('is-empty', !st.rows.length); mark(); pager();
-    if (st.sel) { const i = st.rows.findIndex((r) => keyOf(r) === st.sel); if (i < 0) close(); else if (ctx.detailOpen()) ctx.openDetail(panel(detail(st.rows[i], api), nav(i)), { quiet: true }); }
+    if (st.sel) { const i = st.rows.findIndex((r) => keyOf(r) === st.sel); if (i < 0) close(); else if (ctx.detailOpen()) show(i, true); }
   }
   const skeleton = () => tbody.replaceChildren(...Array.from({ length: 6 }, (_, n) => h('tr', { class: 'adm-skel', 'aria-hidden': 'true' }, ...columns.map((c, i) => h('td', { class: [c.phone && `ph-${c.phone}`] }, h('i', { style: `width:${[72, 46, 38, 58][(n + i) % 4]}%` }))))));
 
@@ -135,10 +146,10 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
     th.dataset.key = c.key; return th;
   });
   const arrows = () => heads.forEach((th) => { if (!th.dataset.key) return; if (th.dataset.key === st.sort) th.setAttribute('aria-sort', st.dir === 'asc' ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort'); });
+  const sizeBtn = dropdown(PAGE_SIZES.map((n) => [n, n]), st.size, (v) => { st.size = Number(v); prefs.set(SIZE_KEY, st.size); restart(); }, 'Rows per page');   // kept across repaints, so its open list survives
   function pager() {
     const pages = Math.max(1, Math.ceil(st.total / st.size)), from = st.total ? (st.page - 1) * st.size + 1 : 0;
-    const size = h('select', { class: 'adm-sel adm-pg-size', 'aria-label': 'Rows per page' }, ...PAGE_SIZES.map((n) => h('option', { value: String(n), text: String(n) })));
-    size.value = String(st.size); size.addEventListener('change', () => { st.size = Number(size.value); prefs.set(SIZE_KEY, st.size); restart(); });
+    sizeBtn.setValue(String(st.size));
     const num = (n, label, text, off) => h('button', { type: 'button', class: 'adm-pg-b', 'aria-label': label, 'aria-current': n === st.page && !text ? 'page' : null, disabled: off || null, on: { click: () => goPage(text ? st.page + (text === '‹' ? -1 : 1) : n) } }, text || String(n));
     const goto = h('input', { class: 'adm-in adm-pg-go', type: 'number', min: '1', max: String(pages), value: String(st.page), inputmode: 'numeric', 'aria-label': 'Go to page' });
     goto.addEventListener('change', () => { const n = Math.min(pages, Math.max(1, Math.round(Number(goto.value)) || 1)); goto.value = String(n); goto.blur(); if (n !== st.page) goPage(n); });
@@ -147,7 +158,7 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
     if (at && at.classList.contains('adm-pg-go') && at.value !== String(st.page)) return;
     const focused = at ? at.getAttribute('aria-label') : '';
     queueMicrotask(() => { if (focused) foot.querySelector(`[aria-label="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true }); });
-    foot.replaceChildren(h('label', { class: 'adm-pg-rows' }, h('span', { text: 'Rows' }), size), h('span', { class: 'adm-pg-n', text: `${fmt(from)}–${fmt(Math.min(st.total, st.page * st.size))} of ${fmt(st.total)}` }), h('span', { class: 'adm-sp' }),
+    foot.replaceChildren(h('span', { class: 'adm-pg-rows' }, h('span', { text: 'Rows' }), sizeBtn), h('span', { class: 'adm-pg-n', text: `${fmt(from)}–${fmt(Math.min(st.total, st.page * st.size))} of ${fmt(st.total)}` }), h('span', { class: 'adm-sp' }),
       ...(pages > 1 ? [h('nav', { class: 'adm-pg-nav', 'aria-label': 'Pages' }, num(st.page - 1, 'Previous page', '‹', st.page <= 1), ...pageList(st.page, pages).map((n) => (n === '…' ? h('span', { class: 'adm-pg-gap', text: n }) : num(n, `Page ${n}`))), num(st.page + 1, 'Next page', '›', st.page >= pages)), h('label', { class: 'adm-pg-rows' }, h('span', { text: 'Go to' }), goto)] : []));
   }
 

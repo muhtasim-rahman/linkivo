@@ -5,6 +5,8 @@
  * Layout:  rail (logo, groups, account) | top bar (crumb, age + refresh, Ctrl K) over the page and, when a row is open, the details column beside it. Phone: bottom bar and sheets.
  * Views:   each tab is built ONCE and kept (hidden when not shown), so running work is never stopped by a tab switch and nothing is read again just because a tab was opened; a view is read again
  *          when its GROUP is opened after a while, on Refresh, and by the once-a-minute refresh while the admin is active.
+ * v2.7.6 (owner): Back closes the top popup (question, sheet, details column) first; the details column can be made wider or narrower by its left edge;
+ *          the phone sheets drag down like the app's; the More sheet lists every page it leads to.
  * Never shown here: anyone's links, folders or locked data.
  */
 import { loadFirebase } from '../core/firebase-loader.js';
@@ -15,12 +17,15 @@ import { isAdminHidden } from '../core/admin.js';
 import { h } from '../core/dom.js';
 import { setAuth, call, say, workerInfo } from './api.js';
 import { btn, pinInput, iconBtn, tabs, emptyState, bones, askConfirm } from './kit.js';
+import { openDialog, dragToClose } from './overlay.js';
+import { emailNode, avatar as photo } from './people.js';
+import { pushLayer, handlePop } from '../core/nav-stack.js';
 import { ic } from './icons.js';
 import * as V from './views.js';
 import * as C from './control.js';
 import * as T from './testing.js';
 import { overview } from './dashboard.js';
-import { watchActivity, refreshButton } from './session.js';
+import { watchActivity, refreshButton, AUTO_MS } from './session.js';
 import { changeAdminPin, resetAdminPin } from './pin-tools.js';
 
 applyAppearance();
@@ -40,6 +45,7 @@ const GROUPS = [
 ];
 const OLD_HASH = { home: ['overview', 'home'], reports: ['moderate', 'reports'], lists: ['moderate', 'lists'], metadata: ['data', 'metadata'], accounts: ['people', 'accounts'], defaults: ['control', 'defaults'], notices: ['control', 'notices'], team: ['people', 'team'], audit: ['data', 'audit'], backup: ['data', 'backup'] };
 const RANK = { moderator: 1, admin: 2, owner: 3 };
+const WIDTH_KEY = 'admin.detailWidth', MIN_W = 320;
 const tabsOf = (g) => g.tabs.filter((t) => RANK[me.level] >= RANK[t[4]]);
 const groups = () => GROUPS.filter((g) => tabsOf(g).length);
 const backTarget = () => { const t = sessionPrefs.get('admin.from', '/'); return typeof t === 'string' && t.startsWith('/') && !t.startsWith('//') && !t.startsWith('/admin') ? t : '/'; };
@@ -93,10 +99,13 @@ async function shell() {
 
   /* ---- the details column: it belongs to the view that is on screen */
   const detailOpen = () => app.classList.contains('has-detail');
-  function openDetail(node, { quiet = false } = {}) {
+  let onClosed = null, layer = null;
+  function openDetail(node, { quiet = false, onClose = null } = {}) {
+    if (onClose) onClosed = onClose;
     const old = detail.querySelector('.adm-pb'), at = quiet && old ? old.scrollTop : 0;
     if (quiet && old && app.classList.contains('has-detail') && node.dataset.sig && detail.firstElementChild?.dataset.sig === node.dataset.sig) return;   // v2.7.5: nothing changed
     if (!quiet) node.classList.add('is-in');
+    if (!detailOpen()) layer = pushLayer(() => closeDetail());   // v2.7.6: Back closes the column
     detail.replaceChildren(node); app.classList.add('has-detail');
     const body = detail.querySelector('.adm-pb'); if (body) body.scrollTop = at;
   }
@@ -104,7 +113,26 @@ async function shell() {
     if (!detailOpen()) return;
     app.classList.remove('has-detail');
     for (const m of detail.querySelectorAll('video, audio, iframe')) m.remove();
+    layer?.remove(); layer = null;
+    const tell = onClosed; onClosed = null; tell?.();   // v2.7.6 (owner): closed by the dark area, Back or a drag, the row is no longer marked either
   }
+  dragToClose(detail, '.adm-ph', closeDetail);
+  /* v2.7.6 (owner): the left edge of the column drags; at most half of the window, at least 320 px; remembered on this device. */
+  const grip = h('div', { class: 'adm-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Width of the details column (arrow keys)', tabindex: '0' });
+  const setWidth = (px, keep = true) => {
+    if (!px) { app.style.removeProperty('--dw-user'); if (keep) prefs.remove(WIDTH_KEY); return; }
+    const w = Math.round(Math.max(MIN_W, Math.min(px, window.innerWidth / 2)));
+    app.style.setProperty('--dw-user', `${w}px`); if (keep) prefs.set(WIDTH_KEY, w);
+  };
+  const width = () => detail.getBoundingClientRect().width;
+  grip.addEventListener('pointerdown', (e) => { e.preventDefault(); grip.setPointerCapture?.(e.pointerId); app.classList.add('is-sizing'); });
+  grip.addEventListener('pointermove', (e) => { if (app.classList.contains('is-sizing')) setWidth(app.getBoundingClientRect().right - e.clientX, false); });
+  const sized = () => { if (!app.classList.contains('is-sizing')) return; app.classList.remove('is-sizing'); setWidth(width()); };
+  grip.addEventListener('pointerup', sized); grip.addEventListener('pointercancel', sized);
+  grip.addEventListener('dblclick', () => setWidth(0));
+  grip.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWidth(width() + (e.key === 'ArrowLeft' ? 24 : -24)); } });
+  setWidth(prefs.get(WIDTH_KEY, 0), false);
+  window.addEventListener('resize', () => setWidth(prefs.get(WIDTH_KEY, 0), false), { signal });
   const fail = (e) => { if (e && e.code === 'locked') { me.open = false; pinGate(); } else if (e && e.code === 'worker_old') { worker.old = true; drawNav(); } };
 
   const outdated = () => emptyState('cloudup', 'Update the Worker', h('div', { class: 'adm-es-more' },
@@ -115,10 +143,10 @@ async function shell() {
   const accountItems = (close) => {
     const act = (icon, text, fn) => h('button', { type: 'button', class: 'adm-menu-i', role: 'menuitem', on: { click: () => { close(); fn(); } } }, ic(icon, 16), h('span', { text }));
     const theme = h('div', { class: 'adm-seg', role: 'radiogroup', 'aria-label': 'Theme' }, ...[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([id, text, icon]) => h('button', { type: 'button', role: 'radio', class: 'adm-seg-b', 'aria-checked': String(resolvedTheme() === id), on: { click: (e) => { prefs.set(KEYS.theme, id); applyAppearance(); for (const b of e.currentTarget.parentElement.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); } } }, ic(icon, 14), h('span', { text }))));
-    return [h('div', { class: 'adm-menu-h' }, h('b', { text: user.displayName || user.email }), user.displayName ? h('span', { text: user.email }) : null, h('span', { class: 'adm-tag', text: me.level })), theme,
+    return [h('div', { class: 'adm-menu-h' }, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email), h('span', { class: 'adm-tag', text: me.level })), theme,
       act('key', 'Change admin PIN', changeAdminPin), act('refresh', 'Forgot admin PIN', async () => { if (await resetAdminPin(fb)) me.pinSet = true; }), act('lock', 'Lock the panel', lockNow), act('back', 'Back to Linkivo', () => location.assign(backTarget()))];
   };
-  const face = () => (user.photoURL ? h('img', { src: user.photoURL, alt: '', referrerpolicy: 'no-referrer' }) : h('span', { text: (user.displayName || user.email || 'A').charAt(0).toUpperCase() }));
+  const face = () => (user.photoURL ? h('img', { src: user.photoURL, alt: '', referrerpolicy: 'no-referrer' }) : h('span', { text: (user.displayName || 'A').charAt(0).toUpperCase() }));
   const menu = h('div', { class: 'adm-menu', role: 'menu', 'aria-label': 'Account' });
   const avatar = h('button', { type: 'button', class: 'adm-avatar', 'aria-label': 'Account and quick settings', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, face());
   const account = h('div', { class: 'adm-account' }, avatar, menu);
@@ -133,16 +161,21 @@ async function shell() {
   /* v2.7.5 (owner): pointing at a sidebar icon shows its name; a page with sub-pages lists them, and a click opens that one. */
   const railItem = (x, g, t) => {
     const subs = tabsOf(x), quiet = (e) => { rail.classList.add('is-quiet'); e.currentTarget.blur(); };
-    return h('div', { class: 'adm-rail-w' }, item(x, 'adm-rail-i', g.id === x.id), h('div', { class: 'adm-fly' }, h('div', { class: 'adm-fly-b' }, h('b', { text: x.name }),
+    return h('div', { class: ['adm-rail-w', subs.length < 2 && 'is-one'] }, item(x, 'adm-rail-i', g.id === x.id), h('div', { class: 'adm-fly' }, h('div', { class: 'adm-fly-b' }, h('b', { text: x.name }),
       ...(subs.length > 1 ? subs.map((s) => h('a', { class: 'adm-fly-i', href: `#/${x.id}/${s[0]}`, 'aria-current': g.id === x.id && t[0] === s[0] ? 'page' : null, on: { click: quiet } }, ic(s[1], 15), h('span', { text: s[2] }))) : []))));
   };
   rail.addEventListener('pointerleave', () => rail.classList.remove('is-quiet'));
+  /* v2.7.6 (owner: the sheet was not friendly): who is signed in, then every page the other sections hold (one tap each), then the theme and the panel's own actions at thumb height. */
   function moreSheet(more) {
     const dlg = h('dialog', { class: 'adm-sheet', 'aria-label': 'More' });
-    const cell = (x) => h('button', { type: 'button', class: 'adm-menu-i', on: { click: () => { dlg.close(); go(x.id); } } }, ic(x.icon, 18), h('span', { text: x.name }));
-    dlg.append(h('div', { class: 'adm-grab' }), h('div', { class: 'adm-sheet-g' }, ...more.map(cell)), ...accountItems(() => dlg.close()));
-    dlg.addEventListener('close', () => dlg.remove()); dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-    document.body.appendChild(dlg); dlg.showModal();
+    const [g, t] = route(), close = () => dlg.close();
+    const who = h('div', { class: 'adm-more-who' }, photo(user.photoURL, user.displayName || 'A'), h('div', null, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email)), h('span', { class: 'adm-tag', text: me.level }));
+    const sections = more.map((x) => h('section', { class: 'adm-more-s', 'aria-label': x.name }, h('h2', null, ic(x.icon, 16), h('span', { text: x.name })),
+      h('div', { class: 'adm-more-g' }, ...tabsOf(x).map((s) => h('button', { type: 'button', class: 'adm-more-i', 'aria-current': g.id === x.id && t[0] === s[0] ? 'page' : null, on: { click: () => { close(); go(x.id, s[0]); } } }, ic(s[1], 20), h('span', { text: s[2] }))))));
+    const [, theme, ...acts] = accountItems(close);
+    dlg.append(h('div', { class: 'adm-grab' }), who, ...sections, theme, h('div', { class: 'adm-more-acts' }, ...acts));
+    dlg.tabIndex = -1; openDialog(dlg, { beside: false }); dlg.focus({ preventScroll: true }); dragToClose(dlg, '.adm-grab, .adm-more-who', close);   // focus on the sheet, not on the e-mail's eye
+    dlg.addEventListener('close', () => dlg.remove()); dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
   }
   function drawNav() {
     const [g, t] = route(), all = groups();
@@ -161,7 +194,7 @@ async function shell() {
     input.addEventListener('input', () => { const q = input.value.trim().toLowerCase(); shown = targets.filter((x) => x.label.toLowerCase().includes(q)); at = 0; draw(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); at = Math.min(shown.length - 1, at + 1); draw(); } else if (e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, at - 1); draw(); } else if (e.key === 'Enter') { e.preventDefault(); const x = shown[at]; if (x) { dlg.close(); x.run(); } } });
     dlg.addEventListener('close', () => dlg.remove()); dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-    dlg.append(h('label', { class: 'adm-searchbox is-big' }, ic('search', 18), input), list); draw(); document.body.appendChild(dlg); dlg.showModal(); input.focus();
+    dlg.append(h('label', { class: 'adm-searchbox is-big' }, ic('search', 18), input), list); draw(); openDialog(dlg, { beside: false }); input.focus();
   }
 
   /* ---- views */
@@ -225,18 +258,19 @@ async function shell() {
       entry.el.hidden = false;
       refresh.stamp(entry.at);
       if (entry.view && entry.view.reopen) entry.view.reopen();
-      if (groupChanged && Date.now() - entry.at > 20000) await refresh.run();
+      if (groupChanged && Date.now() - entry.at > AUTO_MS) await refresh.run();
     }
     main.focus({ preventScroll: true });
   }
 
   const top = h('header', { class: 'adm-top' }, crumb, h('span', { class: 'adm-sp' }), chip, refresh.el, h('button', { type: 'button', class: 'adm-jump', 'aria-label': 'Jump to (Ctrl K)', on: { click: palette } }, ic('search', 14), h('span', { text: 'Ctrl K' })));
-  app.append(rail, h('div', { class: 'adm-stage' }, top, main), detail, scrim, bar);
+  app.append(rail, h('div', { class: 'adm-stage' }, top, main), detail, grip, scrim, bar);
   scrim.addEventListener('click', closeDetail); root.replaceChildren(app);
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) palette(); }
     else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { setMenu(false); closeDetail(); }
   }, { signal });
+  window.addEventListener('popstate', () => { handlePop(); }, { signal });   // v2.7.6: the top popup takes the Back press
   window.addEventListener('hashchange', show, { signal });
   window.addEventListener('beforeunload', (e) => { if ([...views.values()].some((v) => v.view && v.view.dirty && v.view.dirty())) { e.preventDefault(); e.returnValue = ''; } }, { signal });
   watchActivity({ signal, onLock: lockNow, onTouch: () => { call('/admin/touch').catch(fail); }, onAuto: () => { if (!unsaved() && !document.querySelector('dialog[open]')) refresh.run(); } });

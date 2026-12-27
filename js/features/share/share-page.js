@@ -30,7 +30,7 @@ export async function mount(container, ctx) {
   // a share that came through the address (query) wins; otherwise one parked before login
   let shared = pendingFromQuery(ctx.query);
   if (!shared) { const p = prefs.get(PENDING, null); if (isFresh(p)) shared = p; }
-  if (s.mode === 'none') { if (shared) prefs.set(PENDING, shared); router.navigate('/login', { replace: true }); return; }
+  if (s.mode === 'none') { if (shared) prefs.set(PENDING, shared); router.navigate('/auth', { replace: true }); return; }
   prefs.remove(PENDING);
   await loadCss('/css/pages/share.css');
   const engine = getEngine();

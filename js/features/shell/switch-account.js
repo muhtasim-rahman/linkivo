@@ -33,7 +33,7 @@ export async function openSwitchAccount(router) {
     sheet?.close();
     if (a) stashPrefill(prefs, { email: a.email, google: (a.providers || []).includes('google.com') && !(a.providers || []).includes('password') });
     try { await signOutUser(); } catch { toast('Could not sign out. Try again.', { type: 'error' }); return; }
-    router.navigate('/login', { replace: true });
+    router.navigate('/auth', { replace: true });
   }
   function paint() {
     const accounts = listAccounts(prefs).sort((x, y) => (y.uid === cur) - (x.uid === cur));

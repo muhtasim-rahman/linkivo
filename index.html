@@ -93,7 +93,7 @@
       var s = 'none';
       if (hint && hint.lock && inside) s = 'none';
       else if (/^\/(terms|privacy|docs(\/[^\/]+)?)$/.test(p)) s = 'text';
-      else if (p === '/login' || (!inside && out && p !== '/share' && p !== '/auth/action' && p !== '/admin-reset')) s = 'login';
+      else if (p === '/auth' || p === '/login' || (!inside && out && p !== '/share' && p !== '/auth/action' && p !== '/admin-reset')) s = 'login';
       else if (inside) s = p === '/' || p === '/library' ? 'grid' : /^\/(folder|search|random|duplicates|profile\/(history|activity)|link)(\/|$)/.test(p) ? 'list' : /^\/(settings|menu|profile)(\/|$)/.test(p) ? 'panel' : p === '/import' ? 'box' : 'none';
       document.documentElement.dataset.skel = s;
     })();
@@ -102,7 +102,7 @@
     // v2.5.5 (owner): an address that is not a page of the app goes to the stand-alone 404 page BEFORE anything else (no splash, no app lock). tests keep this list equal to js/features/shell/routes.js.
     (function () {
       var p = location.pathname.replace(/\/+$/, '') || '/';
-      if (!/^\/(?:|admin-reset|login|auth\/action|reactivate|library|folder\/[^\/]+|import|duplicates|link\/[^\/]+|search|share|random|profile(?:\/(?:history|activity|stats))?|menu|settings(?:\/[^\/]+)?|terms|privacy|docs(?:\/[^\/]+)?)$/.test(p)) location.replace('/404?from=' + encodeURIComponent((location.pathname + location.search).slice(0, 80)));
+      if (!/^\/(?:|admin-reset|login|auth|auth\/action|reactivate|library|folder\/[^\/]+|import|duplicates|link\/[^\/]+|search|share|random|profile(?:\/(?:history|activity|stats))?|menu|settings(?:\/[^\/]+)?|terms|privacy|docs(?:\/[^\/]+)?)$/.test(p)) location.replace('/404?from=' + encodeURIComponent((location.pathname + location.search).slice(0, 80)));
     })();
   </script>
   <link rel="stylesheet" href="/css/core/tokens.css">
@@ -133,7 +133,7 @@
 <h2>Guides for every feature</h2><h3><a href="/docs/start">Getting started</a></h3><p>Linkivo keeps your links in folders you can search, preview and rediscover.</p><h3><a href="/docs/library">Library and folders</a></h3><p>Folders hold links. Favourites collects every starred link.</p><h3><a href="/docs/import">Import</a></h3><p>Paste text or drop files; Linkivo finds every link.</p><h3><a href="/docs/export">Export and backup</a></h3><p>Your data is yours: export it any time.</p><h3><a href="/docs/preview">Link preview</a></h3><p>Open a link inside Linkivo with tabs for page, video, image and details.</p><h3><a href="/docs/search">Search</a></h3><p>One search for links, folders, pages and settings.</p><h3><a href="/docs/random">Random Discover</a></h3><p>Open a surprise from your own links.</p><h3><a href="/docs/history">History, Activity and Stats</a></h3><p>Three views on what you did, all inside Profile.</p><h3><a href="/docs/security">App lock and locked folders</a></h3><p>A PIN for the app, and a separate code for locked folders.</p><h3><a href="/docs/account">Account and sync</a></h3><p>Sign-in, devices and your data online.</p><h3><a href="/docs/settings">Settings</a></h3><p>Grouped by what they change; search them from the global search.</p><h3><a href="/docs/shortcuts">Keyboard shortcuts</a></h3><p>Press ? on most pages to see the list for that page.</p><h3><a href="/docs/install">Install and updates</a></h3><p>Install Linkivo like an app; it updates itself.</p>
 <h2>Privacy and security</h2><p>Your links are stored in your own account, or only on your device as a guest. They are never sold, shared or used for advertising. Access is enforced by database rules on the server, the app lock and the locked folders use a separate code that is checked on the server and never stored in plain text, and backups can be encrypted with your own passphrase. Read the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of use</a>.</p>
 <h2>Price</h2><p>Linkivo is free. It is built and maintained by Muhtasim Rahman (Turzo), a student developer in Bangladesh.</p>
-<p>Linkivo needs JavaScript to run. Enable it, or read the <a href="/docs">documentation</a>.</p><nav aria-label="Linkivo"><a href="/">Home</a> <a href="/docs">Documentation</a> <a href="/privacy">Privacy</a> <a href="/terms">Terms</a> <a href="/login">Sign in</a></nav></main></noscript>
+<p>Linkivo needs JavaScript to run. Enable it, or read the <a href="/docs">documentation</a>.</p><nav aria-label="Linkivo"><a href="/">Home</a> <a href="/docs">Documentation</a> <a href="/privacy">Privacy</a> <a href="/terms">Terms</a> <a href="/auth">Sign in</a></nav></main></noscript>
   <!-- /seo:body -->
   <div id="app" data-chrome="none">
     <aside class="sidebar" id="sidebar" aria-label="Sidebar"></aside>

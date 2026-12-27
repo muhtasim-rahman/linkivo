@@ -18,6 +18,7 @@ import { bulk } from '../library/link-actions.js';
 import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, SHOT_ERROR_RETRIES, canonicalShot, isShotPlaceholder, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
+import { microlinkMeta } from '../../core/microlink.js';
 import { contributeMeta, masterShot, fetchMeta } from '../../core/worker-client.js';   // v2.6.1; v2.7.5: fetchMeta for an expired video address
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
 import { sensitiveSection } from './sens-section.js';   // v2.6.3
@@ -44,15 +45,20 @@ function pageTab({ link, meta }) {
   return { el, dispose: () => { f.src = 'about:blank'; } };
 }
 
-function videoTab({ link, meta }) {
+function videoTab({ link, meta, engine }) {
   const v = videoSource(link, meta);
   if (v.kind === 'file') {
     // v2.6.12 (owner): our own minimal player (features/preview/video-player.js) instead of the browser's bar; it keeps a 16:9 box while loading. ! old: <video controls> (130 px tall until the video loaded)
-    // v2.7.5 (owner): an expired video address is read again from the page, once, before anything is said
+    // v2.7.6 (owner: old videos failed even after Refresh, while Microlink worked): sites hand out temporary video addresses. A failed one is read again: Linkivo's server first,
+    //   then Microlink once (never for a locked link: that address stays with us). The fresh address is saved with the link.
+    let current = v.src;
+    const fresh = (video) => { const next = video ? videoSource(link, { video }) : null; return next && next.kind === 'file' && next.src !== current ? next.src : null; };
     const renew = async () => {
-      const got = (await fetchMeta([link.url], { refresh: true, vault: !!link.lk })).get(link.url);
-      const next = got && got.ok !== false ? videoSource(link, { video: got.video }) : null;
-      return next && next.kind === 'file' ? next.src : null;
+      let next = null;
+      try { const got = (await fetchMeta([link.url], { refresh: true, vault: !!link.lk })).get(link.url); next = got && got.ok !== false ? fresh(got.video) : null; } catch { /* try the second source */ }
+      if (!next && !link.lk) { const ml = await microlinkMeta(link.url); next = ml ? fresh(ml.video) : null; }
+      if (next) { current = next; if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { video: next }).catch(() => {}); }
+      return next;
     };
     const player = createVideoPlayer({ src: v.src, title: link.title || 'Video', openHref: safeHref(link.url), renew });
     return { el: h('div', { class: 'pv-tabbody' }, player.el), dispose: player.dispose };
@@ -71,17 +77,28 @@ function imageTab(src, alt, extra = null, fl = '') {
   attachZoom(status, img);
   return status;
 }
-/** v2.6.13 (owner): on a mouse screen a click on the picture zooms in, the next click (or Esc, preview-page.js) zooms out; the zoomed part follows the pointer. Phones keep their own pinch zoom. */
+/** v2.6.13 (owner): on a mouse screen a click on the picture zooms in, the next click (or Esc, preview-page.js) zooms out. Phones keep their own pinch zoom.
+ *  v2.7.6 (owner: "a tall screenshot does not follow the cursor"): the pointer's place inside the BOX is mapped onto the whole zoomed picture, so the top edge of the box shows the top
+ *  of the picture and the bottom edge its bottom, whatever the picture's height. (The old rule zoomed around a point of the picture and lost everything outside the box.) */
+export const ZOOM = 2.4;
+/** Where the zoomed picture's edge sits inside the box, for one axis: `at` = pointer 0..1, `size` = zoomed length, `box` = box length. */
+export const panOffset = (at, size, box) => (size > box ? -Math.min(1, Math.max(0, at)) * (size - box) : (box - size) / 2);
 function attachZoom(wrap, img) {
   if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return attachPinch(wrap, img);   // v2.7.2 (owner): two fingers zoom on a phone too
   if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   let zoomed = false;
-  const pct = (v) => `${Math.min(100, Math.max(0, v * 100))}%`;
-  const follow = (e) => { const r = wrap.getBoundingClientRect(); img.style.transformOrigin = `${pct((e.clientX - r.left - img.offsetLeft) / (img.offsetWidth || 1))} ${pct((e.clientY - r.top - img.offsetTop) / (img.offsetHeight || 1))}`; };
-  const set = (on, e) => { zoomed = on; if (on && e) follow(e); wrap.classList.toggle('is-zoomed', on); };
+  const follow = (e) => {
+    const r = wrap.getBoundingClientRect(), bw = wrap.clientWidth, bh = wrap.clientHeight;
+    const x = panOffset((e.clientX - r.left - wrap.clientLeft) / (bw || 1), img.offsetWidth * ZOOM, bw), y = panOffset((e.clientY - r.top - wrap.clientTop) / (bh || 1), img.offsetHeight * ZOOM, bh);
+    img.style.transform = `translate(${x - (img.offsetLeft - wrap.scrollLeft)}px, ${y - (img.offsetTop - wrap.scrollTop)}px) scale(${ZOOM})`;
+  };
+  const set = (on, e) => {
+    zoomed = on; wrap.classList.toggle('is-zoomed', on); wrap.classList.remove('is-panning');
+    if (on && e) follow(e); else img.style.transform = '';
+  };
   wrap.classList.add('can-zoom');
   img.addEventListener('click', (e) => set(!zoomed, e));
-  wrap.addEventListener('mousemove', (e) => { if (zoomed) follow(e); });
+  wrap.addEventListener('mousemove', (e) => { if (!zoomed) return; wrap.classList.add('is-panning'); follow(e); });
   wrap.addEventListener('lk:unzoom', () => set(false));
 }
 /** v2.7.2 (owner): pinch to zoom (1x to 5x) around the fingers, one finger moves a zoomed picture, a double tap zooms in / back. The page's own tab swipe is off while the picture is zoomed. */

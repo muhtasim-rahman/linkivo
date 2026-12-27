@@ -30,7 +30,7 @@ export function initClipboardSuggest({ router }) {
     const signedIn = (ses.mode === 'account' || ses.mode === 'guest') && (ses.status === undefined || ses.status === 'active');
     // v2.6.10 (owner): never while a Preview is open (the page, the Random preview or the small popup window): `data-pv` / `data-popup-win` are set by the Preview page. Not marked as seen, so a later check offers it.
     if (document.documentElement.dataset.pv || document.documentElement.dataset.popupWin) return;
-    if (path === '/import' || path.startsWith('/login') || path.startsWith('/reactivate') || !signedIn || document.documentElement.dataset.locked) return;
+    if (path === '/import' || path.startsWith('/auth') || path.startsWith('/reactivate') || !signedIn || document.documentElement.dataset.locked) return;
     const engine = getEngine();
     if (!engine) return;   // the library is not loaded yet: not marked as seen, so the next check (focus, visibility) looks again
     const fresh = links.filter((l) => !engine.findByUrl(l.url));

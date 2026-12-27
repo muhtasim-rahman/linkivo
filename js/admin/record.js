@@ -1,9 +1,9 @@
 /**
- * Linkivo — js/admin/record.js  (v2.7.5)
+ * Linkivo — js/admin/record.js  (v2.7.6.1)
  * Purpose: one shared page record as the details column shows it (Shared pages, Reports, Reviewed): the media stage, every stored detail, and "Fetch again" with the
  *          same services the app uses (Linkivo server, Microlink, thum.io).
- * Rule for marked pages: adult pages and listed gore sites never have their picture, screenshot or video loaded here; all their details are still shown as text.
- *          Any other marked page shows its media blurred until "Show" is pressed.
+ * Rule for marked pages (v2.7.6.1): every sensitive/adult/violent/reported page stays blurred by default with a "Show" button (and "Hide" after opening) so admins and
+ *          moderators can cross-check and decide on reports and shared metadata while keeping media protected until pressed. All stored text and media details are shown.
  * API: judgeRecord(lists, { data, url, reasons }) -> { flags, reasons, listed, url, host, adult, graphic, sensitive }   (pure, tested)
  *      mediaStage(key, data, judged) -> stage spec for panel.js          recordSections(key, row, judged) -> sections for panel.js
  *      fetchAgain({ row, key, url, graphic }) -> Promise<boolean>        (true = the record was saved)
@@ -27,7 +27,7 @@ export function judgeRecord(lists, { data = null, url = '', reasons = {} } = {})
   const said = d.ok ? [] : Object.keys(reasons || {}).map((x) => x.toLowerCase());
   const adult = w.flags.includes('a') || said.includes('adult');
   const graphic = adult || (w.listed && w.flags.includes('v'));
-  return { ...w, url: link, host, adult, graphic, sensitive: !graphic && (!!w.flags || said.includes('violence')) };
+  return { ...w, url: link, host, adult, graphic, sensitive: !!w.flags || adult || said.includes('violence') };
 }
 
 function videoNode(src) {
@@ -37,7 +37,6 @@ function videoNode(src) {
 
 export function mediaStage(key, data, j) {
   const d = data || {}, url = j.url;
-  if (j.graphic) return { covered: j.reasons.length ? j.reasons : ['Reported as adult content'], note: 'Its pictures and video are not loaded here. Every detail is below.' };
   const video = (d.v && embedFor(d.v)) || (url && embedFor(url)) || null;
   const tabs = [
     web(d.i) && { id: 'image', label: 'Thumbnail', make: () => picture(d.i, 'Picture of the page') },
@@ -46,19 +45,17 @@ export function mediaStage(key, data, j) {
     video && { id: 'video', label: 'Video', make: () => videoNode(video) },
     web(d.a) && { id: 'audio', label: 'Sound', make: () => { const a = h('audio', { class: 'adm-audio', controls: true, preload: 'none' }); a.src = d.a; return a; } }
   ].filter(Boolean);
-  return tabs.length ? { tabs, href: url, key: [key, d.i, d.sh, d.v, d.a, url].join('|'), veil: j.sensitive ? { key: key || url, reasons: j.reasons } : null } : null;
+  const veil = j.sensitive || j.graphic ? { key: key || url, reasons: j.reasons.length ? j.reasons : ['Marked as sensitive content'] } : null;
+  return tabs.length ? { tabs, href: url, key: [key, d.i, d.sh, d.v, d.a, url].join('|'), veil } : null;
 }
 
 export function recordSections(key, row, j) {
-  const d = (row && row.data) || {}, link = !j.graphic;
-  // for adult and gore pages the direct addresses of the media files are left out too: they lead only to the media itself (the page address is above)
-  const media = [['Picture', d.i], ['Screenshot', d.sh], ['Video', d.v], ['Sound', d.a], ['Icon', d.f], ['Canonical', d.c]].filter((x) => x[1] && (link || !['Picture', 'Screenshot', 'Video', 'Sound'].includes(x[0]))).map(([l, v]) => [l, v, { link, copy: true, wide: true }]);
-  const stored = link ? d : Object.fromEntries(Object.entries(d).map(([k, v]) => [k, ['i', 'sh', 'v', 'a'].includes(k) && v ? '(media address, not shown here)' : v]));
-  const raw = Object.keys(d).length ? JSON.stringify(stored, null, 2) : '';
-  const about = [['Title', d.t, { wide: true }], ['Description', d.d, { wide: true }]].filter((x) => x[1]);
+  const d = (row && row.data) || {};
+  const media = [['Picture', d.i], ['Screenshot', d.sh], ['Video', d.v], ['Sound', d.a], ['Icon', d.f], ['Canonical', d.c]].filter((x) => x[1]).map(([l, v]) => [l, v, { link: true, copy: true, wide: true }]);
+  const raw = Object.keys(d).length ? JSON.stringify(d, null, 2) : '';
   return [
-    j.graphic && about.length ? { fold: { label: 'Show the page title and description', rows: about } } : { title: 'Description', quote: d.d || '' },
-    { title: 'Page', rows: [['Site', d.h || j.host], ['Site name', d.s], ['Type', d.ty], ['Author', d.au], ['Published', d.p], ['Language', d.l], ['Fetched by', d.e], ['Quality', d.q], ['Retries', d.n], ['Can be framed', d.fr === 1 ? 'Yes' : d.fr === 0 ? 'No' : ''], ['Address', j.url, { link, copy: true, wide: true }]] },
+    { title: 'Description', quote: d.d || '' },
+    { title: 'Page', rows: [['Site', d.h || j.host], ['Site name', d.s], ['Type', d.ty], ['Author', d.au], ['Published', d.p], ['Language', d.l], ['Fetched by', d.e], ['Quality', d.q], ['Retries', d.n], ['Can be framed', d.fr === 1 ? 'Yes' : d.fr === 0 ? 'No' : ''], ['Address', j.url, { link: true, copy: true, wide: true }]] },
     { title: 'Keywords', tags: String(d.k || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20) },
     { title: 'Media addresses', rows: media },
     raw ? { fold: { label: 'All stored fields', code: raw } } : null,
@@ -72,7 +69,7 @@ export const toFields = (r) => Object.fromEntries(Object.entries({ t: r.title, d
 export async function fetchAgain({ row = null, key = '', url = '', graphic = false } = {}, button) {
   if (!web(url)) { flash('There is no address to fetch.', true); return false; }
   const pick = await askFields({ title: 'Fetch this page again', text: url.length > 90 ? `${url.slice(0, 90)}…` : url, action: 'Fetch',
-    fields: [{ name: 'by', label: 'With', options: [['worker', 'Linkivo server'], ['microlink', 'Microlink'], ...(graphic ? [] : [['thum', 'thum.io screenshot']])] }] });
+    fields: [{ name: 'by', label: 'With', options: [['worker', 'Linkivo server'], ['microlink', 'Microlink'], ['thum', 'thum.io screenshot']] }] });
   if (!pick) return false;
   let fields = null;
   await run(button, async () => {
@@ -83,8 +80,8 @@ export async function fetchAgain({ row = null, key = '', url = '', graphic = fal
   });
   if (!fields || !Object.keys(fields).length) return false;
   const shown = [['Title', fields.t], ['Description', fields.d], ['Site name', fields.s], ['Author', fields.au]].filter((x) => x[1]);
-  const image = graphic ? '' : fields.sh || fields.i || '';
-  const ok = await askPreview({ title: 'Save what was found?', rows: graphic ? [['Found', `${Object.keys(fields).length} fields. Titles of covered pages are read in the details column.`]] : shown, image, action: 'Save into the record' });
+  const image = fields.sh || fields.i || '';
+  const ok = await askPreview({ title: 'Save what was found?', rows: shown, image, blur: graphic, action: 'Save into the record' });
   if (!ok) return false;
   const id = key || await metaKey(url);
   const full = (await call('/admin/master', { op: 'get', key: id })).row;

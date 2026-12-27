@@ -9,7 +9,7 @@
 import APP from '../../core/app-info.js';
 /** v2.6.3 (owner: these pages must follow the website). The date is the build date of the release (app.json), formatted, so it can not go stale; REVIEWED_FOR is the release whose changes were checked against this text:
  *  @ Creator/tools/check.mjs fails when it differs from app.json "version", so every release has to re-read Privacy and Terms (and the Documentation, docs-content.js). */
-export const REVIEWED_FOR = '2.7.6';   // v2.7.6: admin counts include locked folders (numbers only), new account actions; Microlink may be asked for a fresh video address (text updated)
+export const REVIEWED_FOR = '2.7.6.1';   // v2.7.6.1: admin moderation preview update only; no change to data collection or sharing
 // ! old: export const REVIEWED_FOR = '2.7.5';   // v2.7.5: reviewed reports are kept 7 days; admins see one account's profile, sign-in method, device names and counts (text updated)
 // ! old: export const REVIEWED_FOR = '2.7.4';   // v2.7.4: optional visit statistics, active days per account, device-local lock choices
 // ! old: export const REVIEWED_FOR = '2.7.3';   // v2.7.3: re-read; no new personal data is collected or shared (the blur lists come from the database for everyone, nothing about you is sent; sessions are per device; the admin PIN is for admins only)

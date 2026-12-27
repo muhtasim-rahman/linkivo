@@ -27,6 +27,8 @@ import * as T from './testing.js';
 import { overview } from './dashboard.js';
 import { watchActivity, refreshButton, AUTO_MS } from './session.js';
 import { changeAdminPin, resetAdminPin } from './pin-tools.js';
+import { clearShown, syncPanelVeil } from './panel.js';
+import { askMediaTimer, clearMediaTimer, formatRemaining, isMediaShown, mediaRemaining, onMediaTimerChange } from './media-timer.js';
 
 applyAppearance();
 const root = document.getElementById('adm-root');
@@ -81,6 +83,7 @@ function pinGate() {
 }
 
 async function lockNow() {
+  clearShown(); clearMediaTimer({ silent: true });
   try { await call('/admin/lock'); } catch { /* the server session ends by itself */ }
   me.open = false; pinGate();
 }
@@ -111,6 +114,7 @@ async function shell() {
   }
   function closeDetail() {
     if (!detailOpen()) return;
+    clearShown();
     app.classList.remove('has-detail');
     for (const m of detail.querySelectorAll('video, audio, iframe')) m.remove();
     layer?.remove(); layer = null;
@@ -140,18 +144,40 @@ async function shell() {
     btn('Check again', { kind: 'main', onClick: () => start() })));
 
   /* ---- navigation and the account menu */
-  const accountItems = (close) => {
+  const mediaRowEl = (close, { sheet = false } = {}) => {
+    const state = h('span', { class: ['adm-tag', 'adm-menu-st', isMediaShown() && 'is-warn'], text: isMediaShown() ? formatRemaining(mediaRemaining()) : 'Off' });
+    const iconBox = h('span', { class: 'adm-menu-ic' }, ic(isMediaShown() ? 'eye' : 'eyeoff', 16));
+    const paint = () => {
+      const on = isMediaShown();
+      state.textContent = on ? formatRemaining(mediaRemaining()) : 'Off';
+      state.classList.toggle('is-warn', on);
+      iconBox.replaceChildren(ic(on ? 'eye' : 'eyeoff', 16));
+    };
+    const row = h('button', { type: 'button', class: ['adm-menu-i', 'adm-menu-set', sheet && 'is-sheet'], role: 'menuitem', on: { click: () => { close(); askMediaTimer(); } } },
+      iconBox, h('span', { class: 'adm-menu-l', text: 'Show sensitive media' }), state);
+    row._paintMedia = paint;
+    return row;
+  };
+  const accountItems = (close, { sheet = false } = {}) => {
     const act = (icon, text, fn) => h('button', { type: 'button', class: 'adm-menu-i', role: 'menuitem', on: { click: () => { close(); fn(); } } }, ic(icon, 16), h('span', { text }));
     const theme = h('div', { class: 'adm-seg', role: 'radiogroup', 'aria-label': 'Theme' }, ...[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([id, text, icon]) => h('button', { type: 'button', role: 'radio', class: 'adm-seg-b', 'aria-checked': String(resolvedTheme() === id), on: { click: (e) => { prefs.set(KEYS.theme, id); applyAppearance(); for (const b of e.currentTarget.parentElement.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); } } }, ic(icon, 14), h('span', { text }))));
-    return [h('div', { class: 'adm-menu-h' }, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email), h('span', { class: 'adm-tag', text: me.level })), theme,
+    return [h('div', { class: 'adm-menu-h' }, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email), h('span', { class: 'adm-tag', text: me.level })), theme, mediaRowEl(close, { sheet }),
       act('key', 'Change admin PIN', changeAdminPin), act('refresh', 'Forgot admin PIN', async () => { if (await resetAdminPin(fb)) me.pinSet = true; }), act('lock', 'Lock the panel', lockNow), act('back', 'Back to Linkivo', () => location.assign(backTarget()))];
   };
   const face = () => (user.photoURL ? h('img', { src: user.photoURL, alt: '', referrerpolicy: 'no-referrer' }) : h('span', { text: (user.displayName || 'A').charAt(0).toUpperCase() }));
   const menu = h('div', { class: 'adm-menu', role: 'menu', 'aria-label': 'Account' });
   const avatar = h('button', { type: 'button', class: 'adm-avatar', 'aria-label': 'Account and quick settings', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, face());
   const account = h('div', { class: 'adm-account' }, avatar, menu);
-  let closing = 0;
-  const setMenu = (open) => { clearTimeout(closing); if (open && !account.classList.contains('is-open')) menu.replaceChildren(...accountItems(() => setMenu(false))); account.classList.toggle('is-open', open); avatar.setAttribute('aria-expanded', String(open)); };
+  let closing = 0, menuTick = 0;
+  const syncMenuMedia = () => { const r = menu.querySelector('.adm-menu-set'); if (r && r._paintMedia) r._paintMedia(); };
+  const setMenu = (open) => {
+    clearTimeout(closing); clearInterval(menuTick); menuTick = 0;
+    if (open && !account.classList.contains('is-open')) menu.replaceChildren(...accountItems(() => setMenu(false)));
+    account.classList.toggle('is-open', open); avatar.setAttribute('aria-expanded', String(open));
+    if (open) { syncMenuMedia(); menuTick = setInterval(syncMenuMedia, 1000); }
+  };
+  const offTimer = onMediaTimerChange(() => { syncPanelVeil(detail); syncMenuMedia(); });
+  signal.addEventListener('abort', () => { clearInterval(menuTick); offTimer(); });
   avatar.addEventListener('click', () => setMenu(!account.classList.contains('is-open')));
   account.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setMenu(true); });
   account.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') closing = setTimeout(() => setMenu(false), 250); });
@@ -172,10 +198,12 @@ async function shell() {
     const who = h('div', { class: 'adm-more-who' }, photo(user.photoURL, user.displayName || 'A'), h('div', null, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email)), h('span', { class: 'adm-tag', text: me.level }));
     const sections = more.map((x) => h('section', { class: 'adm-more-s', 'aria-label': x.name }, h('h2', null, ic(x.icon, 16), h('span', { text: x.name })),
       h('div', { class: 'adm-more-g' }, ...tabsOf(x).map((s) => h('button', { type: 'button', class: 'adm-more-i', 'aria-current': g.id === x.id && t[0] === s[0] ? 'page' : null, on: { click: () => { close(); go(x.id, s[0]); } } }, ic(s[1], 20), h('span', { text: s[2] }))))));
-    const [, theme, ...acts] = accountItems(close);
-    dlg.append(h('div', { class: 'adm-grab' }), who, ...sections, theme, h('div', { class: 'adm-more-acts' }, ...acts));
+    const [, theme, mediaRow, ...acts] = accountItems(close, { sheet: true });
+    const sheetTick = setInterval(() => mediaRow._paintMedia?.(), 1000);
+    const offSheet = onMediaTimerChange(() => mediaRow._paintMedia?.());
+    dlg.append(h('div', { class: 'adm-grab' }), who, ...sections, theme, mediaRow, h('div', { class: 'adm-more-acts' }, ...acts));
     dlg.tabIndex = -1; openDialog(dlg, { beside: false }); dlg.focus({ preventScroll: true }); dragToClose(dlg, '.adm-grab, .adm-more-who', close);   // focus on the sheet, not on the e-mail's eye
-    dlg.addEventListener('close', () => dlg.remove()); dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+    dlg.addEventListener('close', () => { clearInterval(sheetTick); offSheet(); dlg.remove(); }); dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
   }
   function drawNav() {
     const [g, t] = route(), all = groups();

@@ -8,6 +8,7 @@
 import { h } from '../core/dom.js';
 import { say } from './api.js';
 import { openDialog } from './overlay.js';
+import { isMediaShown } from './media-timer.js';
 import { createSelect } from '../ui/select.js';
 import { ic } from './icons.js';
 
@@ -77,15 +78,23 @@ export function askText({ title, text, value = '', action = 'Save', check = null
   });
 }
 
-/** v2.7.5: "this is what was found": a few facts and a picture before anything is saved. */
-export function askPreview({ title, rows = [], image = '', action = 'Save' }) {
+/** v2.7.5: "this is what was found": a few facts and a picture before anything is saved. v2.7.6.1: `blur` keeps a sensitive picture blurred until "Show". */
+export function askPreview({ title, rows = [], image = '', action = 'Save', blur = false }) {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'adm-dlg is-editor', 'aria-label': title }); let out = false;
-    const img = image ? h('img', { class: 'adm-dlg-img', src: image, alt: 'Picture found', referrerpolicy: 'no-referrer' }) : null;
-    img?.addEventListener('error', () => img.replaceWith(h('p', { class: 'adm-fine', text: 'The picture did not load yet. A screenshot service can take a moment.' })), { once: true });
+    const veiled = blur && !isMediaShown();
+    const img = image ? h('img', { class: ['adm-dlg-img', veiled && 'is-veiled'], src: image, alt: 'Picture found', referrerpolicy: 'no-referrer' }) : null;
+    let media = img;
+    if (img && veiled) {
+      const open = h('button', { type: 'button', class: 'adm-veil-b', on: { click: () => { img.classList.remove('is-veiled'); open.remove(); } } }, ic('eye', 16), h('span', { text: 'Show' }));
+      media = h('div', { class: 'adm-veil' }, img, open);
+      img.addEventListener('error', () => { open.remove(); img.replaceWith(h('p', { class: 'adm-fine', text: 'The picture did not load yet. A screenshot service can take a moment.' })); }, { once: true });
+    } else {
+      img?.addEventListener('error', () => img.replaceWith(h('p', { class: 'adm-fine', text: 'The picture did not load yet. A screenshot service can take a moment.' })), { once: true });
+    }
     const go = btn(action, { kind: 'main', onClick: () => { out = true; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
-    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), ...[img, h('dl', { class: 'adm-dlg-facts' }, ...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })]))].filter(Boolean), h('div', { class: 'adm-dlg-row' }, no, go));
+    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), ...[media, h('dl', { class: 'adm-dlg-facts' }, ...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })]))].filter(Boolean), h('div', { class: 'adm-dlg-row' }, no, go));
     openDialog(dlg); go.focus({ preventScroll: true });
   });
 }

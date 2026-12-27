@@ -12,7 +12,7 @@ import { h } from '../core/dom.js';
 import { prefs } from '../core/local-prefs.js';
 import { say } from './api.js';
 import { iconBtn, emptyState, fmt, dropdown } from './kit.js';
-import { panel } from './panel.js';
+import { panel, clearShown } from './panel.js';
 import { ic } from './icons.js';
 
 export const PAGE_SIZES = [10, 25, 50, 100];
@@ -60,7 +60,7 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
 
   /* ---- selection and the details column */
   const mark = () => { for (const tr of tbody.children) tr.classList.toggle('is-sel', !!st.sel && tr.dataset.k === st.sel); };
-  function close() { st.sel = ''; mark(); ctx.closeDetail(); }
+  function close() { clearShown(); st.sel = ''; mark(); ctx.closeDetail(); }
   const nav = (i) => ({ pos: client || st.total ? (st.page - 1) * st.size + i + 1 : i + 1, total: st.total, close, prev: () => step(i - 1), next: () => step(i + 1) });
   function select(i, focus = false) {
     const row = st.rows[i]; if (!row) return;
@@ -170,5 +170,13 @@ export function browser({ ctx, columns, load, detail, rowKey, client = false, ma
     h('div', { class: 'adm-tablewrap' }, h('table', { class: 'adm-table' }, h('thead', null, h('tr', null, ...heads)), tbody), emptyState(empty[0], empty[1])),
     foot);
   arrows(); pager(); fetchRows();
-  return { el: wrap, refresh: () => fetchRows(true), reopen: () => { const i = st.rows.findIndex((r) => keyOf(r) === st.sel); if (i >= 0) select(i); }, select };
+  const paintRows = () => {
+    const old = new Map([...tbody.children].filter((tr) => tr.dataset.k).map((tr) => [tr.dataset.k, tr]));
+    for (const r of st.rows) {
+      const k = keyOf(r), tr = old.get(k); if (!tr) continue;
+      const cells = columns.map((c) => cellNode(c, r)), sig = cells.map((c) => c.innerHTML).join('|');
+      if (tr.dataset.sig !== sig) { tr.replaceChildren(...cells); tr.dataset.sig = sig; }
+    }
+  };
+  return { el: wrap, refresh: () => fetchRows(true), repaint: () => { if (st.loaded) paintRows(); }, reopen: () => { const i = st.rows.findIndex((r) => keyOf(r) === st.sel); if (i >= 0) select(i); }, select };
 }

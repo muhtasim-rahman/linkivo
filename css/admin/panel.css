@@ -28,6 +28,9 @@ video.adm-pic { background: #000; }
 .adm-stage-b { min-height: 30px; padding: 0 var(--s3); border: 0; border-radius: 8px; background: none; color: var(--sub); font: 600 var(--fs-xs)/1 var(--font-ui); cursor: pointer; transition: background var(--t-std) var(--ease), color var(--t-std); }
 .adm-stage-b[aria-selected='true'] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
 .adm-stage-open { display: inline-flex; align-items: center; min-height: 36px; color: var(--accent-text); font: 600 var(--fs-xs)/1 var(--font-ui); }
+.adm-stage-links { display: inline-flex; align-items: center; gap: var(--s3); }
+.adm-veil-hide { padding: 0; border: 0; background: none; cursor: pointer; }
+.adm-veil-hide[hidden] { display: none; }
 
 /* title block */
 .adm-pt { display: flex; align-items: flex-start; gap: var(--s3); margin-top: var(--s4); }
@@ -80,6 +83,7 @@ video.adm-pic { background: #000; }
 /* ---- v2.7.5: blurred media with a button, folds, the large editor, the account head and its devices */
 .adm-veil { position: relative; }
 .adm-veil > .adm-stage-m.is-veiled > * { filter: blur(26px) saturate(0.6); pointer-events: none; }
+.adm-veil > .adm-dlg-img.is-veiled { filter: blur(26px) saturate(0.6); pointer-events: none; }
 .adm-veil-b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: 99px; background: var(--surface); color: var(--text); font: 600 var(--fs-sm)/1 var(--font-ui); box-shadow: var(--shadow-float); cursor: pointer; }
 .adm-stage-m.is-covered small { max-width: 34ch; font-size: var(--fs-xs); }
 .adm-fold > summary { display: flex; align-items: center; gap: var(--s2); min-height: 36px; color: var(--accent-text); font: 600 var(--fs-sm)/1.3 var(--font-ui); cursor: pointer; list-style: none; }

@@ -15,6 +15,8 @@ import { avatar, emailNode, masked, personCell } from './people.js';
 import { browser } from './table.js';
 import { makeWhy } from './why.js';
 import { judgeRecord, mediaStage, recordSections, fetchAgain } from './record.js';
+import { isShown, onShownChange } from './panel.js';
+import { onMediaTimerChange } from './media-timer.js';
 import { accountCard } from './account.js';
 import { ic } from './icons.js';
 
@@ -63,7 +65,7 @@ export function reports(ctx) {
   let L = null;
   /* v2.7.5 (owner: "the column shows nothing"): the address is readable again and each report brings the shared record of its page. */
   const judge = (g) => judgeRecord(L, { data: g.page && g.page.data, url: g.url, reasons: g.reasons });
-  const shown = (g) => (!g.url ? g.key : judge(g).graphic ? `${hostOf(g.url)} / path covered` : g.url.replace(/^https?:\/\//, ''));
+  const shown = (g) => (!g.url ? g.key : g.url.replace(/^https?:\/\//, ''));
   const load = async () => {
     const [open, l] = await Promise.all([call('/admin/reports'), sensitiveLists()]); L = l; ctx.setBadge('moderate', open.reports.length);
     let done = []; try { done = (await call('/admin/reports', { op: 'reviewed' })).reviewed || []; } catch (e) { if (e.code !== 'not_ready') throw e; }
@@ -81,9 +83,9 @@ export function reports(ctx) {
   const rowUndo = (g) => { const b = h('button', { type: 'button', class: 'adm-btn adm-row-b' }, 'Undo'); b.addEventListener('click', () => run(b, async () => { if (await askUndo(g)) await table.refresh(); })); return b; };
   const detail = (g, api) => {
     const j = judge(g), data = (g.page && g.page.data) || {};
-    const record = g.page ? recordSections(g.page.key, g.page, j) : [{ note: 'No page details are saved for this address yet. "Fetch again" reads them now.' }, { title: 'Page', rows: [['Site', j.host], ['Address', g.url, { link: !j.graphic, copy: true, wide: true }]] }];
+    const record = g.page ? recordSections(g.page.key, g.page, j) : [{ note: 'No page details are saved for this address yet. "Fetch again" reads them now.' }, { title: 'Page', rows: [['Site', j.host], ['Address', g.url, { link: true, copy: true, wide: true }]] }];
     const decided = g.done ? DECIDED[g.action] || [g.action, ''] : null;
-    return { kicker: g.done ? 'Reviewed report' : 'Report', badge: iconBadge('flag'), title: j.graphic ? j.host || 'Covered page' : data.t || j.host || 'Address not sent', sub: g.url ? shown(g) : 'Only a hashed key was sent',
+    return { kicker: g.done ? 'Reviewed report' : 'Report', badge: iconBadge('flag'), title: data.t || j.host || 'Address not sent', sub: g.url ? shown(g) : 'Only a hashed key was sent',
       stage: g.url || g.page ? mediaStage(g.page ? g.page.key : g.key, data, j) : null,
       chips: [decided, j.adult ? ['Adult', 'warn'] : null, j.flags.includes('v') ? ['Violence', 'warn'] : null],
       stats: [['Said sensitive', fmt(g.s)], ['Said not', fmt(g.n)], [g.done ? 'Decided' : 'Last', when(g.ts) || '-']],
@@ -171,7 +173,7 @@ export function metadata(ctx) {
   }));
   const spec = (r, api) => {
     const d = r.data || {}, j = judge(r), covered = !!j.flags || j.graphic, done = async (text) => { flash(text); await api.reload(); };
-    return { kicker: d.h || 'Shared page', badge: covered ? iconBadge('eyeoff') : favicon(d.f, d.h || d.t), title: j.graphic ? d.h || 'Covered page' : d.t || '(no title)', sub: !j.graphic && d.s && d.s !== d.h ? d.s : '',
+    return { kicker: d.h || 'Shared page', badge: covered ? iconBadge('eyeoff') : favicon(d.f, d.h || d.t), shownBadge: covered ? () => favicon(d.f, d.h || d.t) : null, title: d.t || d.h || '(no title)', sub: d.s && d.s !== d.h ? d.s : '',
       stage: mediaStage(r.key, d, j),
       chips: [[d.ty || 'website'], d.l ? [d.l] : null, j.adult ? ['Adult', 'warn'] : null, j.flags.includes('v') ? ['Violence', 'warn'] : null, d.ok ? ['Cleared', 'good'] : d.rv ? ['Reviewed', 'good'] : null, d.w ? ['No page text', 'bad'] : null],
       stats: [['Updated', when(r.updated_at)], ['Quality', d.q ?? '-'], ['Retries', d.n || 0]],
@@ -192,10 +194,12 @@ export function metadata(ctx) {
   };
   table = browser({ ctx, load, detail: spec, rowKey: (r) => r.key, search: 'Search title, site or key', empty: ['db', 'No records'], sort: { key: 'updated', dir: 'desc' },
     tools: [iconBtn('download', 'Download all as JSON', (e) => exportAll(e.currentTarget)), imp, file],
-    columns: [{ key: 'title', label: 'Title', sort: true, phone: 'title', render: (r) => (judge(r).flags ? coveredCell() : (r.data && r.data.t) || '(no title)') },
+    columns: [{ key: 'title', label: 'Title', sort: true, phone: 'title', render: (r) => (judge(r).flags && !isShown(r.key) ? coveredCell() : (r.data && r.data.t) || '(no title)') },
       { key: 'site', label: 'Site', sort: true, mono: true, phone: 'sub', render: (r) => (r.data && (r.data.h || r.data.s)) || '' },
       { key: 'type', label: 'Type', phone: 'end', render: (r) => (judge(r).flags ? tag(judge(r).flags.includes('a') ? 'adult' : 'violence', 'warn') : tag((r.data && r.data.ty) || 'website')) },
       { key: 'updated', label: 'Updated', sort: true, num: true, render: (r) => when(r.updated_at) }] });
+  onShownChange(() => table.repaint());
+  onMediaTimerChange(() => table.repaint());
   return table;
 }
 

@@ -65,6 +65,14 @@
 .adm-sheet > .adm-seg { display: flex; margin-top: var(--s4); }
 .adm-more-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-top: var(--s2); }
 .adm-more-acts .adm-menu-i { justify-content: center; padding: 0 var(--s2); border: 1px solid var(--line); }
+/* ---- Show sensitive media timer row (PC account menu & mobile More sheet) and dialog */
+.adm-menu-ic { display: inline-flex; flex: none; }
+.adm-menu-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-menu-st { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.adm-menu-set.is-sheet { min-height: 44px; margin-top: var(--s2); padding: 0 var(--s3); border: 1px solid var(--line); background: var(--surface-2); }
+.adm-timer-h { display: flex; align-items: center; gap: var(--s2); }
+.adm-timer-st { display: flex; align-items: center; margin: 0 0 var(--s3); }
+.adm-dlg-row .adm-sp { flex: 1; }
 
 /* ---- phone: one toolbar row (search takes what the icon buttons leave), the choice under it over the full width */
 @media (max-width: 899px) {

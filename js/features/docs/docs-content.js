@@ -4,7 +4,7 @@
  * v2.6.3 (owner): kept in step with the app. REVIEWED_FOR below is the release whose changes were checked against this text; @ Creator/tools/check.mjs fails when it is not the current version.
  * API: TOPICS -> [{ id, title, icon, lead, parts: [{ h, p?, items? }] }]   findTopic(id)
  */
-export const REVIEWED_FOR = '2.7.6';   // v2.7.6: sign-in page at /auth, stay-unlocked default, lock reasons, unlock button for moves, old videos, install card
+export const REVIEWED_FOR = '2.7.6.1';   // v2.7.6.1: admin moderation preview update only; no user-facing app change
 // ! old: export const REVIEWED_FOR = '2.7.5';   // v2.7.5: report from the preview menu, My reports, stay-unlocked list, expired videos, maintenance
 // ! old: export const REVIEWED_FOR = '2.7.4';   // v2.7.4: auto lock after opening a link, account confirmation without app lock, video gestures, admin section moved
 // ! old: export const REVIEWED_FOR = '2.7.3';   // v2.7.3: app lock deletes its PIN when turned off, Forgot PIN while turning it on, Change code inside the folder-lock popup, every device has its own session, Refresh reads the whole account, Testing tools moved to the admin panel

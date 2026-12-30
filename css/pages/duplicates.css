@@ -72,3 +72,6 @@
 .dup-fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dup-fn { flex: none; color: var(--sub); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .dup-fpick { transition: none; } }
+
+/* v2.7.7: the last chip while folders are locked: same shape as the folder chips, a lock instead of the colour dot */
+.dup-chips .dup-lockchip { display: inline-flex; align-items: center; gap: 6px; }

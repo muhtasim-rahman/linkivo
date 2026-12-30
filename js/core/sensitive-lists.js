@@ -3,7 +3,7 @@
  * Purpose: decides which links are "sensitive" for the Settings switch "Blur sensitive content". Nothing is blocked: a sensitive link only gets its pictures blurred and a "See anyway" cover
  *          in the preview. The decision is made on this device from
  *            1. the DOMAIN lists, 2. the WORD lists (title, description, keywords, tags and the words of the address), 3. the flag the Worker may have put on the link (l.fl),
- *          minus the links the person (or the community) marked "Not a sensitive URL".
+ *          minus the links the person (or the community) marked "Not a sensitive URL", and (v2.7.7) minus the sites in the list's `allow` part ("Not sensitive" for a whole domain).
  *          Lists: the database row `sensitiveLists` (table app_config, public read, edited in the admin panel; v2.7.3: nothing is built into the app any more). Refreshed at most every 12 hours,
  *          cached on the device for offline use. Pictures themselves can not be analysed here (no free way to do that on a phone), so a link is judged by its text and site.
  * Reports: "Not a sensitive URL" is applied at once for the person (saved on this device). For an account it is also counted in `sensitiveReports/<key>` (one vote per person, enforced by the
@@ -43,13 +43,15 @@ export function parseEntries(raw) {
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
 /** One matcher from domain and word lists. Words match as WHOLE words (letters, digits and combining marks around them end a word, so Bangla and Hindi work too). Pure. */
-export function buildMatcher({ domains = [], words = [] } = {}) {
-  const D = parseEntries(domains), W = parseEntries(words);
+export function buildMatcher({ domains = [], words = [], allow = [] } = {}) {
+  const D = parseEntries(domains), W = parseEntries(words), A = parseEntries(allow), open = new Set([...A.a, ...A.v].map((x) => x.replace(/^www\./, '')));
   const dom = { a: new Set(D.a.map((x) => x.replace(/^www\./, ''))), v: new Set(D.v.map((x) => x.replace(/^www\./, ''))) };
   const groups = { a: [...W.a], v: [...W.v] };
   const rx = (list) => (list.length ? new RegExp(`(?:^|[^\\p{L}\\p{N}\\p{M}])(?:${list.sort((x, y) => y.length - x.length).map(esc).join('|')})(?=$|[^\\p{L}\\p{N}\\p{M}])`, 'iu') : null);
   const re = { a: rx(groups.a), v: rx(groups.v) };
   return {
+    /** v2.7.7: true when the site (or a parent of it) was marked "Not sensitive" with all its paths: nothing on it is judged by the lists. */
+    allowed(host) { let h = String(host || '').toLowerCase().replace(/^www\./, ''); while (h.includes('.')) { if (open.has(h)) return true; h = h.slice(h.indexOf('.') + 1); } return false; },
     hostFlags(host) {
       let h = String(host || '').toLowerCase().replace(/^www\./, ''), f = '';
       while (h.includes('.')) { if (dom.a.has(h)) f += 'a'; if (dom.v.has(h)) f += 'v'; h = h.slice(h.indexOf('.') + 1); }
@@ -66,7 +68,7 @@ export function buildMatcher({ domains = [], words = [] } = {}) {
 let matcher = null;
 function rebuild() {
   const c = prefs.get(K_LISTS, null) || {};
-  matcher = buildMatcher({ domains: Array.isArray(c.domains) ? c.domains : [], words: Array.isArray(c.words) ? c.words : [] });
+  matcher = buildMatcher({ domains: Array.isArray(c.domains) ? c.domains : [], words: Array.isArray(c.words) ? c.words : [], allow: Array.isArray(c.allow) ? c.allow : [] });
 }
 const get = () => matcher || (rebuild(), matcher);
 
@@ -101,6 +103,7 @@ export function listFlagsOf(link) {
   if (!link || typeof link !== 'object') return '';
   if (isSafeLocal(link)) return '';
   const m = get();
+  if (m.allowed(link.host || hostOf(link.url) || '')) return '';
   let f = String(link.fl || '').replace(/[^av]/g, '');
   f += m.hostFlags(link.host || hostOf(link.url) || '');
   f += m.textFlags(`${link.title || ''} ${link.desc || ''} ${link.kw || ''} ${link.tags || ''} ${urlWords(link.url || '')}`);
@@ -117,9 +120,9 @@ export async function refreshLists({ fetchFn = typeof fetch === 'function' ? fet
   if (!force && c && c.v === 2 && Date.now() - (c.t || 0) < HALF_DAY) return { ok: true, cached: true };   // v2.7.3: a copy saved by an older version (no `v`) is refreshed at once: it only held the few entries added in the database, the starter lists used to be in the code
   try {
     const raw = await publicGet(LISTS_NODE, fetchFn);
-    const d = parseEntries(raw && raw.domains), w = parseEntries(raw && raw.words);
+    const d = parseEntries(raw && raw.domains), w = parseEntries(raw && raw.words), al = parseEntries(raw && raw.allow);
     const pack = (p) => [...p.a, ...p.v.map((s) => `v:${s}`)];
-    prefs.set(K_LISTS, { v: 2, t: Date.now(), domains: pack(d), words: pack(w) }); rebuild();
+    prefs.set(K_LISTS, { v: 2, t: Date.now(), domains: pack(d), words: pack(w), allow: [...al.a, ...al.v] }); rebuild();
     return { ok: true, domains: d.a.length + d.v.length, words: w.a.length + w.v.length };
   } catch (e) { log.debug?.('sensitive', 'lists not refreshed', { message: e && e.message }); return { ok: false }; }
 }

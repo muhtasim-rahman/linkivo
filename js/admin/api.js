@@ -14,10 +14,10 @@ const ERR = {
   wrong_pin: 'Wrong PIN.', locked_out: 'Too many tries. Wait a moment.', bad_pin: 'Use 4 to 8 digits.', no_pin: 'There is no PIN yet.',
   stale_login: 'Sign out and sign in again in the app, then come back: a fresh sign-in is needed to create a PIN.',
   forbidden: 'Your level cannot do this.', locked: 'The panel is locked. Enter your PIN.', bad_request: 'That was not accepted. Check the values.', bad_value: 'That value is not allowed.',
-  pin_needed: 'Enter the admin PIN again.', not_yourself: 'You cannot do this to your own account.', not_ready: 'Run sql/v2.7/v2.7.5.sql first.', auth_failed: 'Firebase did not accept that. Try again.', not_found: 'That is gone already.',
-  worker_old: 'Update the Worker.', no_such_account: 'No account with that e-mail. They must have signed in to Linkivo once.', rate_limited: 'Slow down for a moment.', firebase_db_failed: 'The Firebase list could not be changed. Try again.'
+  pin_needed: 'Enter the admin PIN again.', not_yourself: 'You cannot do this to your own account.', not_ready: 'Run the newest SQL files in @ Creator/sql/v2.7 first.', auth_failed: 'Firebase did not accept that. Try again.', token_failed: 'The Worker could not sign in to Firebase: check the FIREBASE_SERVICE_ACCOUNT secret in Cloudflare.', db_failed: 'The database (Supabase) did not answer.', not_found: 'That is gone already.',
+  worker_old: 'Update the Worker.', not_configured: 'The Worker is missing a setting (secret).', no_such_account: 'No account with that e-mail. They must have signed in to Linkivo once.', rate_limited: 'Slow down for a moment.',
 };
-export const say = (code) => ERR[code] || `Something went wrong (${code || 'offline'}).`;
+export const say = (code) => ERR[code] || (code ? `Something went wrong (${code}).` : 'Something went wrong. Refresh and try again.');   // v2.7.7: a fault without a code was reported as "offline"
 
 export async function call(path, body = {}) {
   const user = fb && fb.auth.currentUser;
@@ -27,7 +27,7 @@ export async function call(path, body = {}) {
   catch { const e = new Error('offline'); e.code = 'offline'; throw e; }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.ok === false) {
-    const e = new Error(data.error || `http_${res.status}`); e.code = data.error; e.status = res.status;
+    const e = new Error(data.error || `http_${res.status}`); e.code = data.error; e.status = res.status; e.detail = data.detail || '';
     if (e.code === 'not_found' && /^\/admin\//.test(path)) { e.code = 'worker_old'; e.message = 'worker_old'; }   // v2.7.3: that route does not exist on this Worker: it is older than the panel
     throw e;
   }

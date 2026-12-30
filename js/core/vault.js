@@ -1,6 +1,6 @@
 /**
  * Linkivo — js/core/vault.js  (v2.5.3, rewritten: locked folders are part of the normal library while open)
- * Purpose: the SESSION of the locked folders ("vault"). A separate code (a prefix symbol plus six digits, e.g. %000000) is checked by the Worker, which opens a vault session that the
+ * Purpose: the SESSION of the locked folders ("vault"). A separate six-digit code is checked by the Worker, which opens a vault session that the
  *          database rules require for everything under vault/<uid>. This module opens and closes that session and hands the data to the engine: open = the locked folders and links
  *          appear everywhere (Library, folder view, search, Random, Preview, Profile, Stats) with a small lock icon; closed = they are not in memory at all. The data is never written
  *          to this device (no cache, no index, no history, no export). Accounts only: a guest has no server to hold the session.
@@ -8,7 +8,7 @@
  *          Where the app lock is OFF on this device the vault locks on a reload and after VAULT_IDLE_MS (15 minutes) without any touch, key or scroll (a hidden app counts as idle).
  *          A reload always closes it: the data is memory only, and a session left open on the server by the old page is ended at the next start (closeStaleVaultSession).
  *          A failed keep-alive (the server session is gone) also closes it at once.
- * API: VAULT_IDLE_MS  VAULT_PREFIXES  closeStaleVaultSession()  vaultCodeMatch(text, prefix) -> six digits | null   vaultOn() -> boolean   bindVaultEngine(engine)
+ * API: VAULT_IDLE_MS  closeStaleVaultSession()  vaultOn() -> boolean   bindVaultEngine(engine)
  *      getVault() -> { open, reason }   subscribeVault(fn)   openVault(code) -> true (throws on a wrong code: callers must NOT say why)   closeVault({ remote })   closeVaultLocal()
  *      onVaultOpen(fn) -> off   (jobs that were waiting for the vault resume here)   vaultCall(path, body)
  */
@@ -18,7 +18,6 @@ import { securePost } from './worker-client.js';
 import { prefs } from './local-prefs.js';
 import { log } from './logger.js';
 
-export const VAULT_PREFIXES = ['%', '@', '#', '$', '!'];   // v2.5.4 (owner): % is the default symbol (first in the list)
 /** ! v2.5.5: the old "Stay unlocked for" setting (stored as `vault.keep`) and its helper code were removed. The stored value is deleted at the first open. */
 const KEEP_ALIVE_MS = 60000;
 const mem = createStore({ open: false, reason: '' });   // v2.5.5: `reason` = 'idle' when the 15 minute rule closed it (boot.js says so once)
@@ -34,14 +33,6 @@ export function bindVaultEngine(engine) { eng = engine && engine.vaultCapable ? 
 
 /** True when this person can use locked folders at all: a signed-in account that has set a code. Guests: never. */
 export const vaultOn = () => { const l = getLock(); return l.scope === 'account' && l.vaultSep === true; };
-
-/** The shape check that decides whether a search text is a code: exactly <prefix><six digits>. Local, no network, no side effects. */
-export function vaultCodeMatch(text, prefix = '%') {
-  const t = String(text ?? '');
-  if (t.length !== 7 || t[0] !== prefix) return null;
-  const digits = t.slice(1);
-  return /^\d{6}$/.test(digits) ? digits : null;
-}
 
 function stopTimers() {
   clearInterval(keepAlive); keepAlive = null; clearInterval(idleTimer); idleTimer = null;

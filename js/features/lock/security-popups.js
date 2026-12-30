@@ -17,10 +17,10 @@ import { GRACE_CHOICES, getGrace, setGrace } from './away-watch.js';
 import { getLock, subscribeLock, setAway, verifyPin, askOnReload, setAskOnReload } from '../../core/lock.js';   // v2.5.5: askOnReload, setAskOnReload   // v2.5.4: lockNow is no longer used here (the Lock now row left the App lock popup)
 import { requireSensitive } from '../../core/sensitive.js';
 import { GATE_MS, markSecurityVerified, securityVerifiedRecently, resetSecurityGate, markVaultVerified, vaultVerifiedRecently } from '../../core/security-gate.js';
-import { VAULT_PREFIXES, getVault, subscribeVault, vaultCall, closeVault } from '../../core/vault.js';
+import { getVault, subscribeVault, closeVault } from '../../core/vault.js';
 import { enableLockFlow, disableLockFlow, changePinFlow } from './lock-actions.js';
 import { askPin, describeError, PIN_RESET } from './pin-sheet.js';
-import { setupVaultFlow, changeVaultCodeFlow, removeVaultFlow, forgotVaultCodeFlow, codeExample } from '../vault/vault-flows.js';
+import { setupVaultFlow, changeVaultCodeFlow, removeVaultFlow, forgotVaultCodeFlow } from '../vault/vault-flows.js';
 import { unlockFlow, ensureVaultOpen } from '../vault/vault-unlock.js';
 
 export const SECURITY_GATE_MS = GATE_MS;   // v2.6.2 (owner): 3 minutes (was 30 seconds)
@@ -91,19 +91,16 @@ function folderLockPopup(row) {
     const s = getLock(), kids = [];
     if (s.scope !== 'account') return [h('p', { class: 'pin-text', text: s.scope === 'guest' ? 'Log in to an account to keep folders behind their own code. A guest has no server to hold the lock.' : 'Sign in to use folder lock.' })];
     const gated = (fn) => () => guard(async () => { if (await requireSensitive('security')) await fn(); });
-    const save = async (patch, okText) => { try { await vaultCall('/lock/config', patch); if (okText) toast(okText); } catch (e) { toast(describeError(e).text, { type: 'error' }); } };
     if (!s.vaultSep) {
       kids.push(toggleRow(row, 'Folder lock', 'Hide folders behind a separate six-digit code. Locked folders are not in Library, search, history or anywhere else until you unlock them.', false, () => guard(async () => { if (await setupVaultFlow()) toast('Folder lock is on. Use the menu of a folder to lock it.'); })));
-      kids.push(h('p', { class: 'help', text: `Setting it up takes two short steps: choose the six-digit code (you type it twice), then choose a symbol. You type the symbol and the code (for example ${codeExample(s.vaultPrefix || '@')}) into the search box to unlock.` }));
+      kids.push(h('p', { class: 'help', text: 'Choose a six-digit code (you type it twice). Unlock later with the Locked folders card in Menu, Profile or Settings, or from the account menu.' }));
       return kids;
     }
     const open = getVault().open;
-    kids.push(toggleRow(row, 'Folder lock', 'On. Lock a folder from its menu in Library. Locked folders show up everywhere once unlocked, with a small lock icon. Unlock them by typing your code into the search box.', true, () => guard(async () => { await removeVaultFlow(); })));
+    kids.push(toggleRow(row, 'Folder lock', 'On. Lock a folder from its menu in Library. Locked folders show up everywhere once unlocked, with a small lock icon. Unlock from Menu, Profile, Settings or the account menu.', true, () => guard(async () => { await removeVaultFlow(); })));
     kids.push(row('Locked folders', open ? 'Unlocked right now.' : 'Hidden right now.', open ? button('Lock now', () => guard(async () => { await closeVault(); })) : button('Unlock', () => guard(async () => { await unlockFlow(); }))));
     // v2.5.5 (owner): the "Stay unlocked for" row is gone. The vault locks when the app locks; without an app lock on this device it locks on a reload or after 15 minutes without use.
     kids.push(h('p', { class: 'help', text: s.enabled ? 'Locked folders lock again whenever the app locks (the Auto lock time, Lock now, logging out) and always on a reload.' : 'The app lock is off on this device, so locked folders lock again after a reload or 15 minutes without use. Turn the app lock on to make them follow it.' }));
-    // v2.5.4 (owner): the row "Unlock only through the search box" is gone: the Unlock card left Menu and Settings, so the choice has nothing left to switch.
-    kids.push(row('Code symbol', 'The first character of the code. Only text with this symbol and six digits is treated as a code; everything else is a normal search (and is not remembered in recent searches).', createSelect({ options: VAULT_PREFIXES.map((p) => ({ value: p, label: `${p}  (${codeExample(p)})` })), value: s.vaultPrefix, label: 'Code symbol', align: 'end', onChange: (v) => gated(async () => { await save({ vaultPrefix: v }, 'Symbol saved.'); })() })));
     kids.push(row('Change code', 'Choose a new six-digit code.', button('Change', gated(changeVaultCodeFlow))));
     kids.push(row('Forgot the code?', 'Sign in again to choose a new code. Your locked folders are kept.', button('Reset', () => guard(forgotVaultCodeFlow))));
     return kids;

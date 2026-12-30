@@ -87,6 +87,18 @@ export function filterLinks(list, { q = '', domain = null, scope = 'all', has = 
   const needle = q.trim().toLowerCase();
   return list.filter((l) => (!domain || l.host === domain) && (scope === 'all' || (has ? has.has(l.id) : !!l[scope])) && (!needle || text(l).includes(needle)));
 }
+/** v2.7.7 (owner: the site chips counted links the filters had hidden). Each row of chips counts what is left after every OTHER filter: a site's number follows the search, "Show" and the
+ *  kind; a kind's number follows the search, "Show" and the site. Pure, tested. */
+export function facetCounts(list, filters, kindOf) {
+  const { domain = null, kind = null } = filters, base = filterLinks(list, { ...filters, domain: null });
+  const hosts = new Map(), kinds = new Map();
+  for (const l of base) {
+    const k = kindOf(l);
+    if (l.host && (!kind || k === kind)) hosts.set(l.host, (hosts.get(l.host) || 0) + 1);
+    if (k && (!domain || l.host === domain)) kinds.set(k, (kinds.get(k) || 0) + 1);
+  }
+  return { hosts, kinds };
+}
 
 export async function mount(container, ctx) {
   if (!getEngine()) {   // v2.6.8 (owner): the page frame (back button, refresh) stays; only the list area says it could not load and offers Reload
@@ -209,14 +221,13 @@ export async function mount(container, ctx) {
   const KINDS = [['photo', 'Photos'], ['video', 'Videos'], ['pdf', 'PDFs']], kindMemo = new WeakMap();
   const kindOf = (l) => { let k = kindMemo.get(l); if (k === undefined) { k = fileKind(l.url) || ''; kindMemo.set(l, k); } return k; };
   const CHIP_MAX = 24;   // the biggest sites stay as chips; every other site is reachable through \"All sites\" (v2.6.5, owner item 4: the old limit hid all the rest)
-  function paintChips(all) {
-    const counts = new Map(); for (const l of all) if (l.host) counts.set(l.host, (counts.get(l.host) || 0) + 1);
+  function paintChips(all, has) {
+    const { hosts: counts, kinds: kc } = facetCounts(all, { ...st, has }, kindOf);
     const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     let top = sorted.slice(0, CHIP_MAX);
-    if (st.domain && counts.has(st.domain) && !top.some(([d]) => d === st.domain)) top = [[st.domain, counts.get(st.domain)], ...top.slice(0, CHIP_MAX - 1)];   // the chosen site always shows, even when it is a small one
-    const kc = new Map(); for (const l of all) { const k = kindOf(l); if (k) kc.set(k, (kc.get(k) || 0) + 1); }
+    if (st.domain && !top.some(([d]) => d === st.domain)) top = [[st.domain, counts.get(st.domain) || 0], ...top.slice(0, CHIP_MAX - 1)];   // the chosen site always shows, even when it is a small one or the filters left none of it
     const kinds = KINDS.filter(([k]) => kc.has(k) || st.kind === k);
-    chipRow.hidden = sorted.length < 2 && !st.domain && !kinds.length;
+    chipRow.hidden = sorted.length < 2 && !st.domain && !kinds.length && !st.q && st.scope === 'all';   // with a filter on, the row stays where it was
     const csig = `${st.domain}|${st.kind}|${kinds.map(([k]) => `${k}:${kc.get(k) || 0}`).join(',')}|${sorted.length}|${top.map(([d, c]) => `${d}:${c}`).join(',')}`; if (csig === st.chipSig) return; st.chipSig = csig;   // v2.6.9: the same chips are not rebuilt
     const chip = (d, n) => h('button', { type: 'button', class: ['chip', st.domain === d && 'is-on'], 'aria-pressed': String(st.domain === d), on: { click: () => { st.domain = st.domain === d ? null : d; update(); } } }, d, h('span', { class: 'chip-n', text: String(n) }));
     const kchip = ([k, label]) => h('button', { type: 'button', class: ['chip', 'chip-kind', st.kind === k && 'is-on'], 'aria-pressed': String(st.kind === k), on: { click: () => { st.kind = st.kind === k ? null : k; update(); } } }, label, h('span', { class: 'chip-n', text: String(kc.get(k) || 0) }));
@@ -226,8 +237,7 @@ export async function mount(container, ctx) {
       ...(sorted.length > top.length ? [h('button', { type: 'button', class: 'chip chip-more', 'aria-haspopup': 'dialog', on: { click: async () => { const v = await openDomainPicker({ counts: sorted, current: st.domain }); if (v === undefined) return; st.domain = v; update(); } } }, `All sites (${sorted.length})`)] : []));
   }
 
-  const show = () => ({ url: pref(LIB.showUrl), points: pref(LIB.showPoints),   // v2.5.3: the points display is a testing aid: admins only
-     added: pref(LIB.showAdded) });
+  const show = () => ({ url: pref(LIB.showUrl), added: pref(LIB.showAdded) });   // v2.7.7 (owner): the testing-only points on rows are gone with Testing > Points
   const renderRow = (l) => createLinkRow(l, { card: st.view === 'grid', selecting: st.selecting, selected: st.selected.has(l.id), cut: st.cut.has(l.id), show: show(), engine });
 
   // v2.6.3: a selection change patches the rows on screen (no rebuild, no flicker); `vl.refresh()` stays for real data changes
@@ -310,7 +320,7 @@ export async function mount(container, ctx) {
     const alive = new Set(all.map((l) => l.id));
     for (const id of [...st.selected]) if (!alive.has(id)) st.selected.delete(id);
     st.ids = alive;   // v2.6.9: which links belong to this folder now (a data change that touches none of them does not repaint the page)
-    paintHead(all.length); paintChips(all); paintBar();
+    paintHead(all.length); paintChips(all, has); paintBar();
     info.textContent = st.rows.length === all.length ? '' : `${st.rows.length} of ${all.length} links`;
     // v2.6.9 (owner: skeleton wherever a list loads): no links yet while the account is still loading is a skeleton, not "This folder is empty"
     if (locksUnverified(engine) || (!all.length && dataWaiting(engine))) { st.skel = true; gate.shown(); vl?.destroy(); vl = null; body.replaceChildren(st.view === 'grid' ? skeletonRows('card', 6, cardLayout(pref(LIB.gridCols))) : skeletonRows('link', 6)); return; }   // v2.7.3: cards use the layout the real cards use
@@ -338,7 +348,7 @@ export async function mount(container, ctx) {
   // v2.5.7 (owner): layout and display settings that arrive from another device (settings sync) apply at once, without a reload
   const offPrefs = [
     prefsStore.onChange(LIB.fview, () => { const v = pref(LIB.fview); if (v !== st.view) { st.view = v; vl?.destroy(); vl = null; update(); } }),
-    ...[LIB.showUrl, LIB.showPoints, LIB.showAdded, LIB.gridCols].map((k) => prefsStore.onChange(k, () => { vl?.destroy(); vl = null; update(); }))
+    ...[LIB.showUrl, LIB.showAdded, LIB.gridCols].map((k) => prefsStore.onChange(k, () => { vl?.destroy(); vl = null; update(); }))
   ];
   selBtn.addEventListener('click', () => setSelecting(!st.selecting));
   moreBtn.addEventListener('click', () => {

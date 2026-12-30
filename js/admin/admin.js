@@ -1,6 +1,6 @@
 /**
  * Linkivo — js/admin/admin.js  (v2.7.0 ... v2.7.3 "Layout A"; v2.7.4: views stay alive, details column in the page, idle lock, account menu)
- * Purpose: the shell of the admin panel (admin.html). Who may enter = in Firebase admins/<uid> AND in the Supabase admins table (the Worker checks both on every call), then the admin's own PIN.
+ * Purpose: the shell of the admin panel (admin.html). Who may enter = a row in the Supabase admins table (the Worker checks it on every call), then the admin's own PIN.
  *          The panel locks after 10 minutes without activity. Anyone else is sent to the site's own "Page not found" page (/404).
  * Layout:  rail (logo, groups, account) | top bar (crumb, age + refresh, Ctrl K) over the page and, when a row is open, the details column beside it. Phone: bottom bar and sheets.
  * Views:   each tab is built ONCE and kept (hidden when not shown), so running work is never stopped by a tab switch and nothing is read again just because a tab was opened; a view is read again
@@ -19,7 +19,7 @@ import { setAuth, call, say, workerInfo } from './api.js';
 import { btn, pinInput, iconBtn, tabs, emptyState, bones, askConfirm } from './kit.js';
 import { openDialog, dragToClose } from './overlay.js';
 import { emailNode, avatar as photo } from './people.js';
-import { pushLayer, handlePop } from '../core/nav-stack.js';
+import { pushLayer, handlePop, leaveTo } from '../core/nav-stack.js';
 import { ic } from './icons.js';
 import * as V from './views.js';
 import * as C from './control.js';
@@ -29,6 +29,9 @@ import { watchActivity, refreshButton, AUTO_MS } from './session.js';
 import { changeAdminPin, resetAdminPin } from './pin-tools.js';
 import { clearShown, syncPanelVeil } from './panel.js';
 import { askMediaTimer, clearMediaTimer, formatRemaining, isMediaShown, mediaRemaining, onMediaTimerChange } from './media-timer.js';
+import { backup } from './backup.js';
+import { swipeNav, slideIn } from './swipe.js';
+import { initPullRefresh } from '../ui/pull-refresh.js';
 
 applyAppearance();
 const root = document.getElementById('adm-root');
@@ -39,13 +42,13 @@ const badges = { moderate: 0 };
 /** [tab id, icon, label, build function, lowest level]. Levels: moderator < admin < owner. */
 const GROUPS = [
   { id: 'overview', icon: 'home', name: 'Overview', tabs: [['home', 'home', 'Overview', overview, 'moderator']] },
-  { id: 'moderate', icon: 'flag', name: 'Moderate', tabs: [['reports', 'flag', 'Reports', V.reports, 'moderator'], ['lists', 'eyeoff', 'Sensitive lists', V.lists, 'moderator']] },
-  { id: 'data', icon: 'db', name: 'Data', tabs: [['metadata', 'file', 'Shared pages', V.metadata, 'moderator'], ['audit', 'clock', 'Audit log', V.audit, 'admin'], ['backup', 'download', 'Backup', V.backup, 'admin']] },
+  { id: 'moderate', icon: 'flag', name: 'Moderate', tabs: [['reports', 'flag', 'Reports', V.reports, 'moderator']] },   // v2.7.7 (owner): report work only
+  { id: 'data', icon: 'db', name: 'Data', tabs: [['metadata', 'file', 'Shared pages', V.metadata, 'moderator'], ['lists', 'eyeoff', 'Sensitive lists', V.lists, 'moderator'], ['audit', 'clock', 'Audit log', V.audit, 'admin'], ['backup', 'download', 'Backup', backup, 'admin']] },
   { id: 'people', icon: 'users', name: 'People', tabs: [['accounts', 'users', 'Accounts', V.accounts, 'admin'], ['team', 'key', 'Team', V.team, 'admin']] },
   { id: 'control', icon: 'sliders', name: 'Control', tabs: [['defaults', 'sliders', 'Defaults and limits', C.defaults, 'admin'], ['notices', 'mega', 'Notices', C.notices, 'admin'], ['analytics', 'pulse', 'Statistics', C.analytics, 'admin']] },
-  { id: 'testing', icon: 'flask', name: 'Testing', tabs: [['tester', 'flask', 'Metadata tester', T.tester, 'admin'], ['services', 'pulse', 'Services', T.services, 'admin'], ['log', 'bug', 'Debug log', T.log, 'admin'], ['points', 'gem', 'Points', T.points, 'admin']] }
+  { id: 'testing', icon: 'flask', name: 'Testing', tabs: [['tester', 'flask', 'Metadata tester', T.tester, 'admin'], ['services', 'pulse', 'Services', T.services, 'admin'], ['log', 'bug', 'Debug log', T.log, 'admin']] }
 ];
-const OLD_HASH = { home: ['overview', 'home'], reports: ['moderate', 'reports'], lists: ['moderate', 'lists'], metadata: ['data', 'metadata'], accounts: ['people', 'accounts'], defaults: ['control', 'defaults'], notices: ['control', 'notices'], team: ['people', 'team'], audit: ['data', 'audit'], backup: ['data', 'backup'] };
+const OLD_HASH = { home: ['overview', 'home'], reports: ['moderate', 'reports'], lists: ['data', 'lists'], metadata: ['data', 'metadata'], accounts: ['people', 'accounts'], defaults: ['control', 'defaults'], notices: ['control', 'notices'], team: ['people', 'team'], audit: ['data', 'audit'], backup: ['data', 'backup'] };
 const RANK = { moderator: 1, admin: 2, owner: 3 };
 const WIDTH_KEY = 'admin.detailWidth', MIN_W = 320;
 const tabsOf = (g) => g.tabs.filter((t) => RANK[me.level] >= RANK[t[4]]);
@@ -56,11 +59,14 @@ const stop = () => { if (life) life.abort(); life = null; };
 // v2.7.5 (owner): the grey bar under the logo said nothing. The start screen is the logo alone with a light sweep across it (css/admin/admin.css .adm-loader).
 const loader = () => h('main', { class: 'adm-gate' }, h('span', { class: 'adm-loader', role: 'status', 'aria-label': 'Loading' }, h('span', { class: 'logo-mark adm-boot' })));
 const gateScreen = (...kids) => { stop(); for (const d of document.querySelectorAll('dialog')) d.remove(); root.replaceChildren(h('main', { class: 'adm-gate' }, ...kids)); };
-const retryScreen = (code) => gateScreen(emptyState('cloud', code === 'offline' ? 'You seem to be offline.' : 'The server did not answer.', btn('Try again', { kind: 'main', onClick: () => start() })));
+/* v2.7.7 (owner: "the server did not answer" told nothing): a known cause is named, with the status the Worker got */
+const WHY = ['token_failed', 'db_failed', 'not_configured'];
+const retryScreen = (code, detail = '') => gateScreen(emptyState('cloud', code === 'offline' ? 'You seem to be offline.' : WHY.includes(code) ? `${say(code)}${detail ? ` (${detail})` : ''}` : 'The server did not answer.', btn('Try again', { kind: 'main', onClick: () => start() })));
 
 /** The route is #/<group>/<tab>. Old links (#/reports) still work. */
 function route() {
   const [a, b] = location.hash.replace(/^#\//, '').split('/'), all = groups();
+  if (a === 'moderate' && b === 'lists') { const data = all.find((x) => x.id === 'data'), t2 = data && tabsOf(data).find((x) => x[0] === 'lists'); if (t2) return [data, t2]; }   // v2.7.7: the lists moved
   let g = all.find((x) => x.id === a), t = g && tabsOf(g).find((x) => x[0] === b);
   if (!g && OLD_HASH[a]) { g = all.find((x) => x.id === OLD_HASH[a][0]); t = g && tabsOf(g).find((x) => x[0] === OLD_HASH[a][1]); }
   g = g || all[0]; t = t || tabsOf(g)[0]; return [g, t];
@@ -102,15 +108,17 @@ async function shell() {
 
   /* ---- the details column: it belongs to the view that is on screen */
   const detailOpen = () => app.classList.contains('has-detail');
-  let onClosed = null, layer = null;
+  let onClosed = null, layer = null, turn = null;
   function openDetail(node, { quiet = false, onClose = null } = {}) {
     if (onClose) onClosed = onClose;
     const old = detail.querySelector('.adm-pb'), at = quiet && old ? old.scrollTop : 0;
     if (quiet && old && app.classList.contains('has-detail') && node.dataset.sig && detail.firstElementChild?.dataset.sig === node.dataset.sig) return;   // v2.7.5: nothing changed
-    if (!quiet) node.classList.add('is-in');
+    const enter = !quiet && turn && performance.now() - turn.at < 4000 ? turn.dir : 0; if (!quiet) turn = null;
+    if (!quiet && !enter) node.classList.add('is-in');
     if (!detailOpen()) layer = pushLayer(() => closeDetail());   // v2.7.6: Back closes the column
     detail.replaceChildren(node); app.classList.add('has-detail');
     const body = detail.querySelector('.adm-pb'); if (body) body.scrollTop = at;
+    if (enter) slideIn(body, enter);
   }
   function closeDetail() {
     if (!detailOpen()) return;
@@ -121,6 +129,10 @@ async function shell() {
     const tell = onClosed; onClosed = null; tell?.();   // v2.7.6 (owner): closed by the dark area, Back or a drag, the row is no longer marked either
   }
   dragToClose(detail, '.adm-ph', closeDetail);
+  /* v2.7.7 (owner): on a phone, a sideways swipe over the column's body shows the next or previous record; the row in the table follows. */
+  const navNow = () => detail.querySelector('.adm-dt')?._nav;
+  swipeNav(detail, { signal, pane: () => detail.querySelector('.adm-pb'), can: (dir) => { const n = navNow(); return !!n && n.total > 1 && (dir > 0 ? n.pos < n.total : n.pos > 1); },
+    go: (dir) => { const n = navNow(); if (!n) return; turn = { dir, at: performance.now() }; if (dir > 0) n.next(); else n.prev(); } });
   /* v2.7.6 (owner): the left edge of the column drags; at most half of the window, at least 320 px; remembered on this device. */
   const grip = h('div', { class: 'adm-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Width of the details column (arrow keys)', tabindex: '0' });
   const setWidth = (px, keep = true) => {
@@ -162,7 +174,7 @@ async function shell() {
     const act = (icon, text, fn) => h('button', { type: 'button', class: 'adm-menu-i', role: 'menuitem', on: { click: () => { close(); fn(); } } }, ic(icon, 16), h('span', { text }));
     const theme = h('div', { class: 'adm-seg', role: 'radiogroup', 'aria-label': 'Theme' }, ...[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']].map(([id, text, icon]) => h('button', { type: 'button', role: 'radio', class: 'adm-seg-b', 'aria-checked': String(resolvedTheme() === id), on: { click: (e) => { prefs.set(KEYS.theme, id); applyAppearance(); for (const b of e.currentTarget.parentElement.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); } } }, ic(icon, 14), h('span', { text }))));
     return [h('div', { class: 'adm-menu-h' }, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email), h('span', { class: 'adm-tag', text: me.level })), theme, mediaRowEl(close, { sheet }),
-      act('key', 'Change admin PIN', changeAdminPin), act('refresh', 'Forgot admin PIN', async () => { if (await resetAdminPin(fb)) me.pinSet = true; }), act('lock', 'Lock the panel', lockNow), act('back', 'Back to Linkivo', () => location.assign(backTarget()))];
+      act('key', 'Change admin PIN', changeAdminPin), act('refresh', 'Forgot admin PIN', async () => { if (await resetAdminPin(fb)) me.pinSet = true; }), act('lock', 'Lock the panel', lockNow), act('back', 'Back to Linkivo', () => leaveTo(backTarget()))];
   };
   const face = () => (user.photoURL ? h('img', { src: user.photoURL, alt: '', referrerpolicy: 'no-referrer' }) : h('span', { text: (user.displayName || 'A').charAt(0).toUpperCase() }));
   const menu = h('div', { class: 'adm-menu', role: 'menu', 'aria-label': 'Account' });
@@ -194,10 +206,10 @@ async function shell() {
   /* v2.7.6 (owner: the sheet was not friendly): who is signed in, then every page the other sections hold (one tap each), then the theme and the panel's own actions at thumb height. */
   function moreSheet(more) {
     const dlg = h('dialog', { class: 'adm-sheet', 'aria-label': 'More' });
-    const [g, t] = route(), close = () => dlg.close();
+    const [g] = route(), close = () => dlg.close();
     const who = h('div', { class: 'adm-more-who' }, photo(user.photoURL, user.displayName || 'A'), h('div', null, h('b', { text: user.displayName || 'Admin' }), emailNode(user.email)), h('span', { class: 'adm-tag', text: me.level }));
-    const sections = more.map((x) => h('section', { class: 'adm-more-s', 'aria-label': x.name }, h('h2', null, ic(x.icon, 16), h('span', { text: x.name })),
-      h('div', { class: 'adm-more-g' }, ...tabsOf(x).map((s) => h('button', { type: 'button', class: 'adm-more-i', 'aria-current': g.id === x.id && t[0] === s[0] ? 'page' : null, on: { click: () => { close(); go(x.id, s[0]); } } }, ic(s[1], 20), h('span', { text: s[2] }))))));
+    // v2.7.7 (owner): one row per section; its sub-pages are tabs on the page itself (and a swipe apart)
+    const sections = more.length ? [h('nav', { class: 'adm-more-rows', 'aria-label': 'More sections' }, ...more.map((x) => h('button', { type: 'button', class: 'adm-more-row', 'aria-current': g.id === x.id ? 'page' : null, on: { click: () => { close(); go(x.id); } } }, ic(x.icon, 20), h('span', { text: x.name }), ic('chev', 14))))] : [];
     const [, theme, mediaRow, ...acts] = accountItems(close, { sheet: true });
     const sheetTick = setInterval(() => mediaRow._paintMedia?.(), 1000);
     const offSheet = onMediaTimerChange(() => mediaRow._paintMedia?.());
@@ -236,6 +248,7 @@ async function shell() {
     const ctx = {
       me, worker, go, fail,
       setBadge: (g, n) => { if (badges[g] === n) return; badges[g] = n; drawNav(); },
+      signal,
       openDetail: (node, o) => { if (currentKey === key) openDetail(node, o); },
       closeDetail: () => { if (currentKey === key) closeDetail(); },
       detailOpen: () => currentKey === key && detailOpen()
@@ -255,6 +268,7 @@ async function shell() {
   }
 
   const unsaved = () => { const v = current(); return v && v.view && v.view.dirty ? v.view.dirty() : 0; };
+  let pageTurn = 0;
   async function show() {
     const [g, t] = route(), key = `${g.id}/${t[0]}`;
     if (key === currentKey) { drawNav(); return; }
@@ -281,10 +295,12 @@ async function shell() {
       entry = { el: h('div', { class: 'adm-page adm-view' }), view: null, at: Date.now() };
       views.set(key, entry); main.append(entry.el);
       refresh.stamp(Date.now());
+      if (pageTurn) { slideIn(entry.el, pageTurn); pageTurn = 0; }
       await build(entry, key, t);
     } else {
       entry.el.hidden = false;
       refresh.stamp(entry.at);
+      if (pageTurn) { slideIn(entry.el, pageTurn); pageTurn = 0; }
       if (entry.view && entry.view.reopen) entry.view.reopen();
       if (groupChanged && Date.now() - entry.at > AUTO_MS) await refresh.run();
     }
@@ -294,9 +310,21 @@ async function shell() {
   const top = h('header', { class: 'adm-top' }, crumb, h('span', { class: 'adm-sp' }), chip, refresh.el, h('button', { type: 'button', class: 'adm-jump', 'aria-label': 'Jump to (Ctrl K)', on: { click: palette } }, ic('search', 14), h('span', { text: 'Ctrl K' })));
   app.append(rail, h('div', { class: 'adm-stage' }, top, main), detail, grip, scrim, bar);
   scrim.addEventListener('click', closeDetail); root.replaceChildren(app);
+  /* v2.7.7 (owner): a sideways swipe on a phone moves between the sub-pages of a section */
+  const neighbour = (dir) => { const [g, t] = route(), ts = tabsOf(g), i = ts.indexOf(t) + dir; return ts.length > 1 && i >= 0 && i < ts.length ? [g.id, ts[i][0]] : null; };
+  swipeNav(main, { signal, pane: () => current()?.el || null, can: (dir) => !!neighbour(dir), go: (dir) => { const to = neighbour(dir); if (to) { pageTurn = dir; go(to[0], to[1]); } } });
+  /* v2.7.7 (owner): the app's own pull to refresh here too: a pull does what the header's Refresh does (they move together), a long pull reloads the page */
+  const endPull = initPullRefresh({ scroller: main, onRefresh: () => refresh.run(), onReload: () => location.reload(), enabled: () => !detailOpen() && !document.querySelector('dialog[open]'), reloadEnabled: () => prefs.get('ui.pullReload', true) !== false });
+  signal.addEventListener('abort', () => endPull?.());
+  const typing = (el) => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"]'));
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) palette(); }
-    else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { setMenu(false); closeDetail(); }
+    else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && !document.querySelector('dialog[open]')) {
+      const box = current()?.el.querySelector('input[type="search"]'); if (box && box.offsetParent) { e.preventDefault(); box.focus(); box.select(); }
+    }
+    else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      if (e.target.matches?.('input[type="search"]') && !detailOpen()) e.target.blur(); else { setMenu(false); closeDetail(); }
+    }
   }, { signal });
   window.addEventListener('popstate', () => { handlePop(); }, { signal });   // v2.7.6: the top popup takes the Back press
   window.addEventListener('hashchange', show, { signal });
@@ -318,7 +346,7 @@ async function start() {
     await shell();
   } catch (e) {
     if (e.status === 401 || e.status === 403 || e.code === 'not_admin' || e.code === 'unauthorized') return notFound();
-    retryScreen(e.code);
+    retryScreen(e.code, e.detail);
   }
 }
 start();

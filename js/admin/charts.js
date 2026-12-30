@@ -71,6 +71,10 @@ export function rankList(rows, { empty = 'No data yet.', limit = 6 } = {}) {
   return h('ul', { class: 'adm-rank' }, ...list.map(([name, n, shown]) => {
     const li = h('li', null, h('i', { style: `width:${Math.max(3, (n / max) * 100)}%` }), h('span', { text: name }), h('b', { text: shown || fmt(n) }));
     followTip(li, () => tipBody(name, shown || fmt(n), `${((n / sum) * 100).toFixed(1)}% of this list`));
+    // v2.7.7 (owner): the row whose tooltip is up stays bright, the others step back
+    const lift = (on) => { li.classList.toggle('is-hl', on); li.parentElement?.classList.toggle('has-hl', on); };
+    li.addEventListener('pointerenter', () => lift(true));
+    li.addEventListener('pointerleave', () => lift(false)); li.addEventListener('pointercancel', () => lift(false));
     return li;
   }));
 }

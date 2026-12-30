@@ -1,20 +1,24 @@
 /**
- * Linkivo — js/admin/record.js  (v2.7.6.1)
+ * Linkivo — js/admin/record.js  (v2.7.6.1; v2.7.7)
  * Purpose: one shared page record as the details column shows it (Shared pages, Reports, Reviewed): the media stage, every stored detail, and "Fetch again" with the
  *          same services the app uses (Linkivo server, Microlink, thum.io).
  * Rule for marked pages (v2.7.6.1): every sensitive/adult/violent/reported page stays blurred by default with a "Show" button (and "Hide" after opening) so admins and
  *          moderators can cross-check and decide on reports and shared metadata while keeping media protected until pressed. All stored text and media details are shown.
- * API: judgeRecord(lists, { data, url, reasons }) -> { flags, reasons, listed, url, host, adult, graphic, sensitive }   (pure, tested)
+ * v2.7.7 (owner): a link marked "Not sensitive" (the record's ok, its address in the cleared list, or its whole domain allowed) is never covered, in the panel as in the app.
+ *          The shared list keeps no link address for pages it could not read: Fetch again then asks for it and checks it against the record's one-way key.
+ * API: judgeRecord(lists, { data, url, reasons }) -> { flags, reasons, listed, cleared, url, host, adult, graphic, sensitive }   (pure, tested)
+ *      addressFor(key, judged) -> Promise<string>   ('' = cancelled or not this record's address)
  *      mediaStage(key, data, judged) -> stage spec for panel.js          recordSections(key, row, judged) -> sections for panel.js
- *      fetchAgain({ row, key, url, graphic }) -> Promise<boolean>        (true = the record was saved)
+ *      fetchAgain({ row, key, url, graphic }) -> Promise<boolean>        (true = the record was saved)      toFields(result) -> record fields (pure, tested)
  */
 import { h } from '../core/dom.js';
 import { hostOf } from '../core/url-tools.js';
 import { metaKey } from '../core/meta-key.js';
+import { sensKey } from '../core/sensitive-lists.js';
 import { embedFor, thumUrl, mshotUrl } from '../features/preview/preview-model.js';
 import { microlinkMeta, failureNote } from '../core/microlink.js';
 import { call, metaFetch, say } from './api.js';
-import { askFields, askPreview, flash, run } from './kit.js';
+import { askFields, askPreview, flash, run, working } from './kit.js';
 import { picture } from './panel.js';
 
 const web = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
@@ -25,9 +29,26 @@ export function judgeRecord(lists, { data = null, url = '', reasons = {} } = {})
   let path = ''; try { path = decodeURIComponent(new URL(link).pathname).replace(/[-_./+]+/g, ' '); } catch { /* no address */ }
   const w = lists.why({ host, text: [d.t, d.d, d.k, path].filter(Boolean).join(' '), fl: d.fl, reviewed: !!d.ok });
   const said = d.ok ? [] : Object.keys(reasons || {}).map((x) => x.toLowerCase());
+  const cleared = !!(d.ok || w.allowed || (link && lists.safe && lists.safe.has(sensKey(link))));
+  if (cleared) return { ...w, flags: '', reasons: [], cleared, url: link, host, adult: false, graphic: false, sensitive: false };
   const adult = w.flags.includes('a') || said.includes('adult');
   const graphic = adult || (w.listed && w.flags.includes('v'));
-  return { ...w, url: link, host, adult, graphic, sensitive: !!w.flags || adult || said.includes('violence') };
+  return { ...w, cleared, url: link, host, adult, graphic, sensitive: !!w.flags || adult || said.includes('violence') };
+}
+
+const given = new Map();   // record key -> the address an admin gave in this visit (never stored)
+/** The page's address: the one in the record, the site's front page when the key says so, else the admin pastes it (checked against the one-way key). */
+export async function addressFor(key, j) {
+  if (j.url) return j.url;
+  if (given.has(key)) return given.get(key);
+  const host = j.host || '';
+  for (const guess of host ? [`https://${host}/`, `https://www.${host}/`] : []) if (await metaKey(guess) === key) { given.set(key, guess); return guess; }
+  const v = await askFields({ title: 'Which link is this?', text: 'The shared list keeps no address for this page. Paste the exact link: it is checked against the record.', action: 'Use this link',
+    fields: [{ name: 'url', label: 'Link', type: 'url', placeholder: `https://${host || 'example.com'}/…` }] });
+  if (!v || !v.url) return '';
+  const url = web(v.url) || web(`https://${v.url}`);
+  if (!url || await metaKey(url) !== key) { flash('That link belongs to a different record. Paste the exact address.', true); return ''; }
+  given.set(key, url); return url;
 }
 
 function videoNode(src) {
@@ -63,30 +84,46 @@ export function recordSections(key, row, j) {
   ].filter(Boolean);
 }
 
-/** The answer of a service -> the short field names of a record (only the fields it really found). */
-export const toFields = (r) => Object.fromEntries(Object.entries({ t: r.title, d: r.desc, i: r.image, v: r.video, a: r.audio, s: r.site, au: r.author, p: r.published, l: r.lang }).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.slice(0, k === 'd' ? 600 : 1000)]));
+/** The answer of a service -> the short field names of a record (only the fields it really found), with the same limits the Worker uses when it saves a record. */
+export function toFields(r) {
+  const text = { t: [r.title, 300], d: [r.desc, 500], k: [r.kw, 200], s: [r.site, 100], au: [r.author, 100], l: [r.lang, 16], p: [r.published, 40], ty: [r.type, 20] };
+  const links = { i: r.image, v: r.video, a: r.audio, c: r.canonical, f: /google\.com\/s2\/favicons/.test(r.favicon || '') ? '' : r.favicon };
+  const out = {};
+  for (const [k, [v, n]] of Object.entries(text)) if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, n);
+  for (const [k, v] of Object.entries(links)) if (typeof v === 'string' && /^https:\/\//i.test(v) && v.length <= 2048) out[k] = v;
+  return out;
+}
+/** A record holds 4,000 characters: the least needed fields go first when the merged one is too long. */
+function fit(data) {
+  const out = { ...data };
+  for (const k of ['f', 'c', 'a', 'v', 'k']) { if (JSON.stringify(out).length <= 4000) break; delete out[k]; }
+  return out;
+}
+const MORE = [['s', 'Site name'], ['au', 'Author'], ['p', 'Published'], ['l', 'Language'], ['ty', 'Type'], ['k', 'Keywords'], ['i', 'Picture'], ['sh', 'Screenshot'], ['v', 'Video'], ['a', 'Sound'], ['f', 'Icon'], ['c', 'Canonical']];
 
-export async function fetchAgain({ row = null, key = '', url = '', graphic = false } = {}, button) {
-  if (!web(url)) { flash('There is no address to fetch.', true); return false; }
-  const pick = await askFields({ title: 'Fetch this page again', text: url.length > 90 ? `${url.slice(0, 90)}…` : url, action: 'Fetch',
+export async function fetchAgain({ row = null, key = '', url = '', graphic = false, host = '' } = {}, button) {
+  const link = web(url) || (key ? await addressFor(key, { url: '', host }) : '');
+  if (!link) return false;
+  const pick = await askFields({ title: 'Fetch this page again', text: link.length > 90 ? `${link.slice(0, 90)}…` : link, action: 'Fetch',
     fields: [{ name: 'by', label: 'With', options: [['worker', 'Linkivo server'], ['microlink', 'Microlink'], ['thum', 'thum.io screenshot']] }] });
   if (!pick) return false;
   let fields = null;
-  await run(button, async () => {
-    if (pick.by === 'thum') { fields = { sh: thumUrl(url, 960) }; return; }
-    const r = pick.by === 'microlink' ? await microlinkMeta(url) : ((await metaFetch(url)).results || [])[0];
+  await run(button, () => working(button, async () => {
+    if (pick.by === 'thum') { fields = { sh: thumUrl(link, 960) }; return; }
+    const r = pick.by === 'microlink' ? await microlinkMeta(link) : ((await metaFetch(link)).results || [])[0];
     if (!r || r.ok === false) { flash(pick.by === 'microlink' ? failureNote() : `The server could not read the page${r && r.error ? ` (${say(r.error)})` : ''}.`, true); return; }
     fields = toFields(r);
-  });
+  }));
   if (!fields || !Object.keys(fields).length) return false;
-  const shown = [['Title', fields.t], ['Description', fields.d], ['Site name', fields.s], ['Author', fields.au]].filter((x) => x[1]);
-  const image = fields.sh || fields.i || '';
-  const ok = await askPreview({ title: 'Save what was found?', rows: shown, image, blur: graphic, action: 'Save into the record' });
-  if (!ok) return false;
-  const id = key || await metaKey(url);
-  const full = (await call('/admin/master', { op: 'get', key: id })).row;
-  const data = { ...(full ? full.data : { h: hostOf(url), c: url }), ...fields };
-  if (row && row.data) delete data.w;   // the record has page text now
-  await call('/admin/master', { op: 'put', key: id, data });
-  flash('Saved'); return true;
+  const save = async () => {
+    const id = key || await metaKey(link);
+    const full = (await call('/admin/master', { op: 'get', key: id })).row;
+    const data = { ...(full ? full.data : { h: hostOf(link), c: link }), ...fields };
+    if (row && row.data) delete data.w;   // the record has page text now
+    await call('/admin/master', { op: 'put', key: id, data: fit(data) });
+  };
+  const ok = await askPreview({ title: 'Save what was found?', rows: [['Title', fields.t], ['Description', fields.d]].filter((x) => x[1]),
+    more: MORE.filter(([k]) => fields[k]).map(([k, label]) => [label, fields[k]]), image: fields.sh || fields.i || '', blur: graphic, action: 'Save into the record', seconds: 5, save });
+  if (ok) flash('Saved');
+  return ok;
 }

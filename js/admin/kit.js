@@ -3,6 +3,7 @@
  * Purpose: the few building blocks every admin section uses, so the panel looks and behaves the same everywhere.
  * API: pageHead(eyebrow, title, lede)   btn(label, { kind, onClick })   field(label, input, hint)   tag(text, kind)   emptyNote(text)   when(iso)   fmt(n)
  *      say-status: flash(text, bad)   run(button, fn)   pinInput()   askConfirm({ title, text, word, pin, action, danger }) -> Promise<{ pin } | null>
+ *      working(button, fn) (v2.7.7: spinner while it runs)   askPreview({ title, rows, more, image, action, blur, seconds, save }) -> Promise<boolean>
  *      choice(options, value, label) -> { el, value }   v2.7.6: the panel's own pick-one control (never the browser's <select>); questions open beside their button (overlay.js).
  */
 import { h } from '../core/dom.js';
@@ -32,7 +33,7 @@ export function flash(text, bad = false) {
 export async function run(button, fn, okText) {
   if (button) button.disabled = true;
   try { const r = await fn(); if (okText) flash(okText); return r; }
-  catch (e) { flash(say(e && e.code), true); return undefined; }
+  catch (e) { if (!e || !e.code) console.warn('[admin]', e); flash(say(e && e.code), true); return undefined; }   // v2.7.7: a fault in the page itself is written down, not lost
   finally { if (button) button.disabled = false; }
 }
 
@@ -78,24 +79,64 @@ export function askText({ title, text, value = '', action = 'Save', check = null
   });
 }
 
-/** v2.7.5: "this is what was found": a few facts and a picture before anything is saved. v2.7.6.1: `blur` keeps a sensitive picture blurred until "Show". */
-export function askPreview({ title, rows = [], image = '', action = 'Save', blur = false }) {
+/** v2.7.7: a spinner on the button while `fn` runs (the label keeps its place, so nothing jumps). */
+export async function working(button, fn) {
+  button?.classList.add('is-working'); button?.setAttribute('aria-busy', 'true');
+  try { return await fn(); } finally { button?.classList.remove('is-working'); button?.removeAttribute('aria-busy'); }
+}
+
+const NO_PICTURE = 'The picture did not load yet. A screenshot service can take a moment.';
+/** v2.7.5: "this is what was found": a few facts and a picture before anything is saved. v2.7.6.1: `blur` keeps a sensitive picture blurred until "Show".
+ *  v2.7.7 (owner): `more` = further facts behind "See more" (the window keeps its height and scrolls); `seconds` = the save button counts down and saves by itself unless cancelled
+ *  (opening "See more" stops the count, so nothing is saved while it is being read; it also waits while the tab is hidden); `save` runs while the window stays open with a spinner, and a
+ *  press beside the window does nothing. Resolves true after a save, false when cancelled. */
+export function askPreview({ title, rows = [], more = [], image = '', action = 'Save', blur = false, seconds = 0, save = null }) {
   return new Promise((resolve) => {
-    const dlg = h('dialog', { class: 'adm-dlg is-editor', 'aria-label': title }); let out = false;
+    const dlg = h('dialog', { class: 'adm-dlg is-editor is-preview', 'aria-label': title }); let done = false, saving = false, timer = 0, left = seconds * 1000;
     const veiled = blur && !isMediaShown();
     const img = image ? h('img', { class: ['adm-dlg-img', veiled && 'is-veiled'], src: image, alt: 'Picture found', referrerpolicy: 'no-referrer' }) : null;
     let media = img;
     if (img && veiled) {
       const open = h('button', { type: 'button', class: 'adm-veil-b', on: { click: () => { img.classList.remove('is-veiled'); open.remove(); } } }, ic('eye', 16), h('span', { text: 'Show' }));
       media = h('div', { class: 'adm-veil' }, img, open);
-      img.addEventListener('error', () => { open.remove(); img.replaceWith(h('p', { class: 'adm-fine', text: 'The picture did not load yet. A screenshot service can take a moment.' })); }, { once: true });
-    } else {
-      img?.addEventListener('error', () => img.replaceWith(h('p', { class: 'adm-fine', text: 'The picture did not load yet. A screenshot service can take a moment.' })), { once: true });
+      img.addEventListener('error', () => { open.remove(); img.replaceWith(h('p', { class: 'adm-fine', text: NO_PICTURE })); }, { once: true });
+    } else img?.addEventListener('error', () => img.replaceWith(h('p', { class: 'adm-fine', text: NO_PICTURE })), { once: true });
+
+    const pairs = (list) => list.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })]);
+    const facts = h('dl', { class: 'adm-dlg-facts' }, ...pairs(rows));
+    const moreBtn = more.length ? h('button', { type: 'button', class: 'adm-link adm-more', text: `See more (${more.length})`, 'aria-expanded': 'false' }) : null;
+    const body = h('div', { class: 'adm-dlg-body' }, ...[media, facts, moreBtn].filter(Boolean));
+
+    const label = h('span', { text: action }), go = btn('', { kind: 'main' }), no = btn('Cancel', { kind: 'quiet' });
+    go.classList.add('adm-count'); go.append(label);
+    const stop = () => { clearInterval(timer); timer = 0; left = 0; go.classList.remove('is-counting'); label.textContent = action; };
+    const submit = async () => {
+      if (saving) return; stop();
+      if (!save) { done = true; dlg.close(); return; }
+      saving = true; go.disabled = no.disabled = true;
+      try { await working(go, save); done = true; dlg.close(); }
+      catch (e) { flash(say(e && e.code), true); go.disabled = no.disabled = false; }
+      finally { saving = false; }
+    };
+    go.addEventListener('click', submit); no.addEventListener('click', () => dlg.close());
+    moreBtn?.addEventListener('click', () => {
+      body.style.height = `${body.offsetHeight}px`;   // the window must not grow: the new facts are reached by scrolling
+      facts.append(...pairs(more)); moreBtn.remove(); if (timer) stop(); body.tabIndex = -1; body.focus({ preventScroll: true });
+    });
+    dlg.addEventListener('cancel', (e) => { if (saving) e.preventDefault(); });
+    dlg.addEventListener('close', () => { clearInterval(timer); dlg.remove(); resolve(done); });
+    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), body, h('div', { class: 'adm-dlg-row' }, no, go));
+    openDialog(dlg, { outside: false }); go.focus({ preventScroll: true });
+    if (seconds > 0) {
+      const tick = () => { label.textContent = `${action} · ${Math.ceil(left / 1000)}s`; };
+      go.classList.add('is-counting'); go.style.setProperty('--count', `${seconds}s`); tick();
+      let at = Date.now();
+      timer = setInterval(() => {
+        const now = Date.now(), gone = now - at; at = now;
+        const hidden = document.hidden; go.classList.toggle('is-paused', hidden); if (hidden) return;
+        left -= gone; if (left <= 0) submit(); else tick();
+      }, 100);
     }
-    const go = btn(action, { kind: 'main', onClick: () => { out = true; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
-    dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
-    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), ...[media, h('dl', { class: 'adm-dlg-facts' }, ...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })]))].filter(Boolean), h('div', { class: 'adm-dlg-row' }, no, go));
-    openDialog(dlg); go.focus({ preventScroll: true });
   });
 }
 

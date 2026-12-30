@@ -25,6 +25,7 @@ import { registerShortcuts } from '../../core/shortcuts.js';
 import { undoLast, redoLast } from '../../core/undo-stack.js';   // v2.6.2
 import { subscribeAdmin } from '../../core/admin.js';
 import { getLock, subscribeLock, lockNow } from '../../core/lock.js';   // v2.5.1: the sidebar's Lock now row
+import { vaultOn, getVault, closeVault } from '../../core/vault.js';   // v2.7.7: Unlock / Lock folders in the account menu
 import { shownUser } from '../../core/profile-data.js';   // v2.5.0: the saved profile photo and name win over the sign-in provider's
 // ! Unused since v2.2.3: the install banner above every page was removed (owner). Library shows a floating suggestion instead (install-card.js mountInstallSuggest).
 // import { mountInstallBanner } from './install-banner.js';
@@ -91,6 +92,8 @@ export function mountShell({ router }) {
     menuHandle = openMenu(anchor, [
       { label: 'Profile', icon: 'user', onSelect: () => router.navigate('/profile') },
       { label: 'Settings', icon: 'settings', onSelect: () => router.navigate('/settings') },
+      // v2.7.7 (owner): the way into the locked folders (the search box no longer unlocks)
+      ...(!vaultOn() ? [] : getVault().open && !getVault().quiet ? [{ label: 'Lock folders now', icon: 'lock', onSelect: () => closeVault() }] : [{ label: 'Unlock folders', icon: 'unlock', onSelect: () => import('../vault/vault-unlock.js').then((m) => m.unlockFlow()) }]),
       ...(isAdminAccount() ? [{ label: 'Admin panel', icon: 'shield', onSelect: openAdminPanel }] : []),   // v2.7.2
       ...(getSession().mode === 'account' ? [{ label: 'Switch account', icon: 'users', onSelect: () => import('./switch-account.js').then((m) => m.openSwitchAccount(router)) }] : []),   // v2.3.1
       // v2.6.11 (owner): the light / dark switch lives in this menu now (it was a row in the sidebar). The label and icon show what a click will switch TO.
@@ -99,22 +102,28 @@ export function mountShell({ router }) {
       { label: 'Log out', icon: 'logout', danger: true, onSelect: () => logOut(router) }
     ], { align: 'start' });
   };
-  const more = h('button', { type: 'button', class: 'pf-more', 'aria-label': 'Account menu', 'data-tip': 'Account menu', 'data-tip-pos': 'top', 'aria-haspopup': 'menu', on: { click: () => toggleAccountMenu(more) } }, icon('more', { size: 18 }));
+  let byHover = false;
+  const more = h('button', { type: 'button', class: 'pf-more', 'aria-label': 'Account menu', 'aria-haspopup': 'menu', on: { click: () => { if (byHover && menuHandle && menuHandle.isOpen()) { byHover = false; return; } byHover = false; toggleAccountMenu(more); } } }, icon('more', { size: 18 }));   // a click keeps the menu that hover opened
   // v2.6.4 (owner): while the sidebar is collapsed, pointing at the round photo opens the account menu (after a short pause, and it stays open while the
   // pointer is on the photo or the menu); CLICKING the photo goes to the Profile page like any link. (v2.5.2 had the click open the menu instead.) Mouse only.
   let hoverT = 0, leaveT = 0;
-  const inside = () => pfLink.matches(':hover') || !!(menuHandle && menuHandle.isOpen() && menuHandle.el.matches(':hover'));
-  const leaveSoon = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { if (menuHandle && menuHandle.isOpen() && !inside()) { menuHandle.close(); menuHandle = null; } }, 260); };
-  pfLink.addEventListener('pointerenter', (e) => {
-    if (e.pointerType !== 'mouse' || app.dataset.collapsed !== 'true') return;
-    clearTimeout(leaveT); clearTimeout(hoverT);
-    hoverT = setTimeout(() => {
-      if (app.dataset.collapsed !== 'true' || !pfLink.matches(':hover') || (menuHandle && menuHandle.isOpen())) return;
-      toggleAccountMenu(pfLink);
-      if (menuHandle && menuHandle.el) menuHandle.el.addEventListener('pointerleave', leaveSoon);
-    }, 140);
-  });
-  pfLink.addEventListener('pointerleave', () => { clearTimeout(hoverT); leaveSoon(); });
+  const inside = () => pfLink.matches(':hover') || more.matches(':hover') || !!(menuHandle && menuHandle.isOpen() && menuHandle.el.matches(':hover'));
+  const leaveSoon = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { if (menuHandle && menuHandle.isOpen() && !inside()) { menuHandle.close(); menuHandle = null; byHover = false; } }, 260); };
+  /* v2.7.7 (owner): collapsed = pointing at the photo; expanded = pointing at the three dots. The same menu either way. Mouse only. */
+  const hoverOpens = (anchor, wanted) => {
+    anchor.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || !wanted()) return;
+      clearTimeout(leaveT); clearTimeout(hoverT);
+      hoverT = setTimeout(() => {
+        if (!wanted() || !anchor.matches(':hover') || (menuHandle && menuHandle.isOpen())) return;
+        toggleAccountMenu(anchor); byHover = true;
+        if (menuHandle && menuHandle.el) menuHandle.el.addEventListener('pointerleave', leaveSoon);
+      }, 140);
+    });
+    anchor.addEventListener('pointerleave', () => { clearTimeout(hoverT); leaveSoon(); });
+  };
+  hoverOpens(pfLink, () => app.dataset.collapsed === 'true');
+  hoverOpens(more, () => app.dataset.collapsed !== 'true');
   const badge = h('div', { class: 'pf-badge' }, pfLink, more);
 
   sidebar.replaceChildren(

@@ -105,6 +105,7 @@ html[data-admin='true'] .admin-chip.is-shield { display: inline-grid; place-item
 
 /* ---- v2.4.2: History card, and the All settings card of the Menu ---- */
 .binrow-ic.is-accent { background: var(--accent-soft); color: var(--accent-text); }
+.binrow-ic.is-plain { background: var(--surface-2); color: var(--sub); }   /* v2.7.7: the locked-folders card stays quiet */
 
 /* ---- v2.4.2: Page not found, centred ---- */
 .nf { display: grid; place-items: center; min-height: 100%; }

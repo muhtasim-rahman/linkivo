@@ -9,7 +9,7 @@
  *      Guests have no account: their choice stays on the device and the dialog says so; nothing is sent.
  * Privacy: the person confirms before anything is sent, and the dialog says what is sent (the cleaned address, the reason and the message, nothing else).
  * API: REASONS  reasonLabel(t, c)  getOverride(link) -> 'b'|'s'|''   setOverride({ link, value, adapter?, uid? }) -> Promise<boolean>   loadOverrides({ adapter, uid }) -> Promise<number>
- *      noteReportChoice(link, value) (v2.7.5)      getMyReport(link) -> { t, c, o, m, ts, prev, u } | null      submitReport({ link, t, c, o, m, adapter?, uid? }) -> Promise<{ local, sent }>      undoReport({ link, adapter?, uid? }) -> Promise<{ undone, sent }>
+ *      noteReportChoice(link, value) (v2.7.5)      getMyReport(link) -> { t, c, o, m, ts, prev, u } | null      submitReport({ link, t, c, o, m, adapter?, uid? }) -> Promise<{ local, sent }>      undoReport({ link, key?, adapter?, uid? }) -> Promise<{ undone, sent }>
  *      reportAddress(url) (v2.7.5, pure)      localReports() -> [{ key, ...record }] (v2.7.5, this device's reports, newest first)
  *      cleanReportInput({ c, o, m }, t) -> { ok, c, o, m }  (pure)
  */
@@ -95,14 +95,14 @@ export function reportAddress(url) {
   return (clean ? `${/^http:\/\//i.test(url) ? 'http' : 'https'}://${clean}` : String(url || '')).slice(0, 300);
 }
 /** Withdraw this person's report: the record goes, and so does their vote (the counter goes down by one in the same write). v2.7.5: the blur / unblur that the report set for this person goes back to what it was. */
-export async function undoReport({ link, adapter = null, uid = '' } = {}) {
-  const key = link && sensKey(link.url); if (!key) return { undone: false, sent: false };
-  const mine = getMyReport(link), map = readMap(K_REPORTS); delete map[key]; writeMap(K_REPORTS, map);
+export async function undoReport({ link, key: given = '', adapter = null, uid = '' } = {}) {
+  const key = (link && link.url && sensKey(link.url)) || given; if (!key) return { undone: false, sent: false };   // v2.7.7: an old report without an address is cancelled by its key
+  const map = readMap(K_REPORTS), mine = map[key] && (map[key].t === 's' || map[key].t === 'n') ? map[key] : null; delete map[key]; writeMap(K_REPORTS, map);
   const res = { undone: true, sent: false };
   // only when the choice is still the one the report made: a later choice by the person stays
   const setByReport = mine ? mine.set || (mine.t === 's' ? 'b' : 's') : '';   // `set`: flipped in the report popup
-  if (setByReport && getOverride(link) === setByReport) await setOverride({ link, value: mine.prev || '', adapter, uid });
-  else if (!mine) await setOverride({ link, value: '', adapter, uid });   // a report made on another device: back to automatic
+  if (link && link.url && setByReport && getOverride(link) === setByReport) await setOverride({ link, value: mine.prev || '', adapter, uid });
+  else if (link && link.url && !mine) await setOverride({ link, value: '', adapter, uid });   // a report made on another device: back to automatic
   if (!adapter || !uid) return res;
   try {
     const upd = { [`${FEEDBACK_NODE}/${key}/${uid}`]: null };

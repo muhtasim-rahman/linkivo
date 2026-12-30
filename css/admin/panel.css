@@ -103,3 +103,32 @@ video.adm-pic { background: #000; }
 .adm-devs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 .adm-devs li:last-child { border-bottom: 0; }
 .adm-devs span { grid-column: 1; color: var(--sub); font-size: var(--fs-xs); } .adm-devs time { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--sub); font-size: var(--fs-xs); }
+
+/* v2.7.7: the split "Not sensitive" button: main press + an arrow that lists the other way (opens upwards, the bar is at the bottom) */
+.adm-split { position: relative; display: flex; min-width: 0; }
+.adm-split > .adm-act:first-child { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.adm-split > .adm-split-t { flex: none; width: 44px; min-width: 44px; padding: 0; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; background: var(--surface-2); box-shadow: inset 1px 0 0 var(--line); }
+.adm-split-t .adm-ic { transform: rotate(-90deg); transition: transform var(--t-std) var(--ease); }   /* the icon points right: up while closed (the list opens upwards), down while open */
+.adm-split-t[aria-expanded='true'] .adm-ic { transform: rotate(90deg); }
+.adm-split-m { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; display: grid; width: max-content; min-width: 100%; max-width: min(320px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-float); animation: adm-up-small 160ms var(--ease); }
+@keyframes adm-up-small { from { opacity: 0; transform: translateY(6px); } }
+.adm-split-i { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 6px var(--s3); border: 0; border-radius: 9px; background: none; color: var(--text); font: 500 var(--fs-sm)/1.3 var(--font-ui); text-align: left; cursor: pointer; }
+.adm-split-i > .adm-ic { flex: none; color: var(--accent-text); }
+.adm-split-i > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.adm-split-i b { font-weight: 600; } .adm-split-i small { color: var(--sub); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.adm-split-i:focus-visible { background: var(--accent-soft); }
+@media (hover: hover) { .adm-split-i:hover { background: var(--accent-soft); } }
+.adm-pf.is-tight .adm-split > .adm-act:first-child { flex-direction: column; }
+
+/* v2.7.7: "Save what was found?" — picture and facts scroll inside a window that keeps its height */
+.adm-dlg.is-preview[open] { display: flex; flex-direction: column; }
+.adm-dlg.is-preview .adm-dlg-body { display: grid; align-content: start; gap: var(--s3); min-height: 0; max-height: min(56dvh, 460px); overflow: auto; overscroll-behavior: contain; }
+.adm-dlg.is-preview .adm-dlg-facts { max-height: none; overflow: visible; margin: 0; }
+.adm-dlg.is-preview .adm-dlg-row { flex: none; margin-top: var(--s3); }
+.adm-link { border: 0; background: none; padding: 0; color: var(--accent-text); font: 600 var(--fs-sm)/1.4 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.adm-more { justify-self: start; min-height: 44px; }
+.adm-count { position: relative; overflow: hidden; isolation: isolate; font-variant-numeric: tabular-nums; }
+.adm-count.is-counting::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgba(255, 255, 255, 0.22); transform-origin: left; animation: adm-count var(--count, 5s) linear forwards; }
+.adm-count.is-paused::before { animation-play-state: paused; }
+@keyframes adm-count { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .adm-count.is-counting::before { display: none; } }

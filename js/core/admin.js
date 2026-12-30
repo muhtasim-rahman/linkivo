@@ -1,7 +1,7 @@
 /**
  * Linkivo — js/core/admin.js  (v2.3.1)
- * Purpose: the admin list and the daily screenshot allowance. An admin is an account whose uid is listed under `admins/<uid>: true` in the Realtime Database
- *          (set by hand in the console; the rules let a signed-in user read ONLY their own entry and nobody write it, so a user can not make themselves admin).
+ * Purpose: the admin list and the daily screenshot allowance. An admin is an account with a row in the Supabase `admins` table (the adapter path `admins/<uid>`;
+ *          the database lets a signed-in user read ONLY their own row and no client write it, so a user can not make themselves admin). v2.7.7: the Firebase list is gone.
  *          Admins get the higher limits and the fastest services first. The control "View the app as" (Settings > Account, admins only; v2.4.4: choosing Normal user hides every admin feature on this device until /admin-reset is visited) lets an admin test what a normal
  *          user sees; it only LOWERS the privileges of this device, it can never raise them.
  *          Screenshots: thum.io first (normal users 10 a day, admins no limit), then WordPress mShots. The count is kept per UTC day on this device.

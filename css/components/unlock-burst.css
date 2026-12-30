@@ -1,4 +1,4 @@
-/* v2.5.3: the unlock animation on the search page (js/ui/unlock-burst.js) */
+/* v2.5.3: the unlock animation (js/ui/unlock-burst.js); v2.7.7: inside the "Locked folders are open" toast */
 .ub { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; transition: opacity .26s ease; }
 .ub.is-out { opacity: 0; }
 .ub-svg { width: 76px; height: 76px; color: var(--accent); filter: drop-shadow(0 6px 18px var(--accent-soft)); animation: ub-pop .5s cubic-bezier(.2, .9, .3, 1.2) both; }

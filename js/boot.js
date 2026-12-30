@@ -34,7 +34,7 @@ import { forgetThumbs } from './ui/thumb.js';   // v2.5.6
 import { refreshServerDefaults } from './core/app-defaults.js';   // v2.5.6
 import { setNavigator } from './core/nav-bridge.js';   // v2.6.7
 import { getLock, subscribeLock } from './core/lock.js';
-import { startConfigWatch } from './core/config-watch.js';
+import { startConfigWatch, checkConfig } from './core/config-watch.js';
 import { trackPage, CONFIG_CACHE } from './core/analytics.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './core/config.js';
 import { subscribeVault, closeStaleVaultSession, refreshVaultData } from './core/vault.js';   // v2.5.5; v2.7.3: refreshVaultData
@@ -117,9 +117,10 @@ export async function boot() {
   initPullRefresh({ scroller: container, enabled: () => router.canRefresh() && (getSession().mode !== 'none' || router.current()?.route?.guard === 'open'),   // v2.6.12 (owner): the open pages (Docs, Terms, Privacy, 404) pull-refresh without a login too
     onRefresh: () => refreshApp(), reloadEnabled: () => prefs.get('ui.pullReload', true) !== false });   // v2.5.7: the reload stage has a setting (v2.6.9: no more hold)
   // v2.5.3 (owner): ONE refresh for the gesture, the header icon and the menus: sync the account, then rebuild the page from the current data (like a reload of that page)
+  let sharedWatch = null;   // v2.7.7: set below; a refresh also asks whether a shared setting or the "not sensitive" list changed
   setRefreshHandler(async () => {
     forgetThumbs();   // v2.5.7 (owner): a refresh makes every row ask for its saved picture and page data again (a picture that did not load, or an old one, comes back right)
-    await Promise.all([(async () => { const e = getEngine(); if (e && e.syncNow) { await e.syncNow({ full: true }).catch(() => {}); await refreshVaultData().catch(() => {}); } })(), /* v2.7.3 (owner: Refresh did nothing): a FULL read of the account's tables, then an open vault is read again */ (async () => { try { const e = getEngine(); if (e && e.adapter) await reloadLockSettings(e.adapter); } catch { /* ignore */ } })(), /* v2.6.12: the auto-lock time and the vault choices, saved with the account, are read again */ (async () => { try { await getSettingsSync()?.pull(); } catch { /* ignore */ } })(), sleep(450)]);   // v2.5.7: a refresh also reads the account's settings
+    await Promise.all([(async () => { const e = getEngine(); if (e && e.syncNow) { await e.syncNow({ full: true }).catch(() => {}); await refreshVaultData().catch(() => {}); } })(), /* v2.7.3 (owner: Refresh did nothing): a FULL read of the account's tables, then an open vault is read again */ (async () => { try { const e = getEngine(); if (e && e.adapter) await reloadLockSettings(e.adapter); } catch { /* ignore */ } })(), /* v2.6.12: the auto-lock time and the vault choices, saved with the account, are read again */ (async () => { try { await getSettingsSync()?.pull(); } catch { /* ignore */ } })(), sleep(450), (async () => { try { if (sharedWatch) await checkConfig(sharedWatch); } catch { /* offline: the timed check does it later */ } })()]);   // v2.5.7: a refresh also reads the account's settings
     if (router.canRefresh()) await router.refreshCurrent();
   });
 
@@ -148,7 +149,10 @@ export async function boot() {
     if (!res.ok) return { ok: false };
     prefs.set(CONFIG_CACHE, ((await res.json())[0] || {}).value || null); trackPage(location.pathname); return { ok: true };
   };
-  if (!POPUP) { const later = setTimeout(() => startConfigWatch({ sensitiveLists: sharedLists, appDefaults: sharedDefaults, appLocks: sharedDefaults, analytics: statsIds }), 6000); later?.unref?.(); }
+  // v2.7.7 (owner): "Not sensitive" in the admin panel reaches open apps in minutes (or at once with Refresh), not after up to 12 hours
+  const sharedSafe = async () => { const m = await import('./core/sensitive-lists.js'); const r = await m.refreshSafe({ force: true }); if (r && r.ok) m.announceSensChange(); return r; };
+  sharedWatch = { sensitiveLists: sharedLists, safeStamp: sharedSafe, appDefaults: sharedDefaults, appLocks: sharedDefaults, analytics: statsIds };
+  if (!POPUP) { const later = setTimeout(() => startConfigWatch(sharedWatch), 6000); later?.unref?.(); }
   router.on('route', ({ path }) => trackPage(path));
   // v2.6.3 (owner): the person's own "blur / do not blur this link" choices live in the account: read them once the library is up (a guest keeps them on the device)
   if (!POPUP) setTimeout(() => { import('./features/vault/share-notice.js').then((m) => m.resumeShareVaultPrompt()).catch((e) => log.warn('boot', 'share prompt failed', e)); }, 6000);   // v2.6.3: a permission popup that was reloaded away comes back once

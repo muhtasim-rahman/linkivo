@@ -4,7 +4,7 @@
  *              sent when there really was activity, pushes the end of the session forward. A quiet auto refresh is not activity, so it can never keep the panel open.
  *          (2) every 3 minutes (v2.7.6) the open view is read again while the tab is visible and there was activity in the last 5 minutes, and at once on returning. (3) the Refresh button: it turns while reading, finishes the full turn, and says how old
  *              the data is ("2m ago").
- * API: decide({ now, active, touched }) -> 'lock' | 'touch' | ''   ago(ms) -> string   watchActivity({ onLock, onTouch, onAuto, signal })   refreshButton(read, signal) -> { el, run(), stamp(at) }
+ * API: decide({ now, active, touched }) -> 'lock' | 'touch' | ''   ago(ms) -> string   watchActivity({ onLock, onTouch, onAuto, signal })   refreshButton(read, signal) -> { el, run(), stamp(at) }   (v2.7.7: run() returns the read in progress)
  */
 import { h } from '../core/dom.js';
 import { ic } from './icons.js';
@@ -43,7 +43,7 @@ export function watchActivity({ onLock, onTouch, onAuto, signal }) {
 
 export function refreshButton(read, signal) {
   const icon = ic('refresh', 18), age = h('span', { class: 'adm-age', 'aria-live': 'off' });
-  let at = Date.now(), busy = false, angle = 0, frame = 0;
+  let at = Date.now(), busy = false, angle = 0, frame = 0, reading = null;
   const still = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.documentElement.dataset.motion === 'reduce';
   const paint = () => { age.textContent = ago(Date.now() - at); };
   const spin = () => {
@@ -59,10 +59,12 @@ export function refreshButton(read, signal) {
     frame = requestAnimationFrame(step);
   };
   const el = h('button', { type: 'button', class: 'adm-fresh', title: 'Refresh now', 'aria-label': 'Refresh now' }, age, icon);
-  async function run() {
-    if (busy) return;
+  /** v2.7.7: a second call while reading gets the same promise, so pull-to-refresh and this button stay in step. */
+  function run() {
+    if (reading) return reading;
     busy = true; spin();
-    try { await read(); at = Date.now(); } finally { busy = false; paint(); }
+    reading = (async () => { try { await read(); at = Date.now(); } finally { busy = false; reading = null; paint(); } })();
+    return reading;
   }
   el.addEventListener('click', run);
   const t = setInterval(paint, 5000); signal.addEventListener('abort', () => clearInterval(t));

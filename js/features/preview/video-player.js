@@ -8,7 +8,8 @@
  *          The bar fades away while a video plays and nobody moves; it comes back on move, tap, focus or pause.
  * v2.7.5 (owner): a video address often expires. `renew()` (given by the preview) reads the page again; the player then tries the new address ONCE by itself,
  *          keeping the place it was at. Only when that fails too does it say so, with "Try again".
- * API: createVideoPlayer({ src, title, openHref, renew? }) -> { el, dispose }       fmtTime(sec) -> 'm:ss' | 'h:mm:ss'      clampAspect(w, h) -> number      nextSpeed(cur) -> number      SPEEDS
+ * v2.7.7 (owner): another source (Microlink) is never asked by itself. `other: { label, run() -> address | null }` puts a button for it on the error message.
+ * API: createVideoPlayer({ src, title, openHref, renew?, other? }) -> { el, dispose }       fmtTime(sec) -> 'm:ss' | 'h:mm:ss'      clampAspect(w, h) -> number      nextSpeed(cur) -> number      SPEEDS
  */
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -22,7 +23,7 @@ export function fmtTime(sec) {
   return hr ? `${hr}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function createVideoPlayer({ src, title = 'Video', openHref = '', renew = null }) {
+export function createVideoPlayer({ src, title = 'Video', openHref = '', renew = null, other = null }) {
   let renewed = false, gone = false, current = src;
   const video = h('video', { class: 'vp-v', playsinline: true, preload: 'metadata', 'aria-label': title });
   video.src = src;
@@ -77,6 +78,7 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '', renew =
     box.classList.remove('is-loading', 'is-buffering'); box.classList.add('is-error');
     const msg = h('div', { class: 'vp-state vp-err', role: 'alert' }, h('strong', { text: 'This video could not be played here.' }), h('span', { text: 'The site may only allow it on its own page, or the address expired.' }),
       h('div', { class: 'vp-err-a' }, h('button', { type: 'button', class: 'btn btn-sm', on: { click: () => { renewed = false; load(current); } } }, icon('refresh', { size: 16 }), 'Try again'),
+        other ? h('button', { type: 'button', class: 'btn btn-sm', on: { click: async (e) => { const b = e.currentTarget; b.disabled = true; b.classList.add('is-loading'); try { const next = await other.run(); if (gone) return; if (next) { renewed = true; load(next); } } finally { b.disabled = false; b.classList.remove('is-loading'); } } } }, icon('zap', { size: 16 }), other.label) : null,
         openHref ? h('a', { class: 'btn btn-sm btn-primary', href: openHref, target: '_blank', rel: 'noopener noreferrer' }, icon('external', { size: 16 }), 'Open in new tab') : null));
     box.querySelector('.vp-err')?.remove(); box.appendChild(msg);
   };

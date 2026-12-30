@@ -2,7 +2,7 @@
  * Linkivo — js/admin/why.js  (v2.7.4)
  * Purpose: says WHY a page is marked adult or violent, from the same rules the app and the Worker use, so an admin can judge a mark without opening the picture or the page.
  *          Listed words are shown masked (the panel is not the place to spell them out).
- * API: makeWhy({ domains, words }) -> ({ host, text, fl, reviewed }) -> { flags, reasons: string[], listed: boolean }      maskWord(w)      (pure, tested)
+ * API: makeWhy({ domains, words, allow }) -> ({ host, text, fl, reviewed }) -> { flags, reasons: string[], listed: boolean }      maskWord(w)      (pure, tested)
  */
 import { parseEntries, buildMatcher } from '../core/sensitive-lists.js';
 
@@ -14,14 +14,15 @@ const NAME = { a: 'adult', v: 'violent' };
 
 export const maskWord = (w) => (w.length <= 2 ? `${w[0]}*` : `${w[0]}${'*'.repeat(Math.min(6, w.length - 2))}${w[w.length - 1]}`);
 
-export function makeWhy({ domains = [], words = [] } = {}) {
+export function makeWhy({ domains = [], words = [], allow = [] } = {}) {
   const D = parseEntries(domains), W = parseEntries(words);
   const oneWord = new Map();
   const has = (kind, word, text) => { let m = oneWord.get(kind + word); if (!m) { m = buildMatcher({ words: [kind === 'v' ? `v:${word}` : word] }); oneWord.set(kind + word, m); } return !!m.textFlags(text); };
-  const all = buildMatcher({ domains, words });
+  const all = buildMatcher({ domains, words, allow });
   return ({ host = '', text = '', fl = '', reviewed = false } = {}) => {
     const h = String(host).toLowerCase().replace(/^www\./, ''), reasons = [], flags = new Set();
     let listed = false;
+    if (all.allowed(h)) return { flags: '', reasons: [], listed, allowed: true };   // v2.7.7: "Not sensitive" for the whole domain
     for (const k of ['a', 'v']) {
       const hit = D[k].map((d) => d.replace(/^www\./, '')).find((d) => h === d || h.endsWith(`.${d}`));
       if (hit) { flags.add(k); listed = true; reasons.push(`Listed ${NAME[k]} site: ${hit}`); }

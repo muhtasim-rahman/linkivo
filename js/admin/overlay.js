@@ -2,7 +2,8 @@
  * Linkivo — js/admin/overlay.js  (v2.7.6)
  * Purpose: how every popup of the panel behaves (owner): (1) a question opens BESIDE the button that asked it, never in the middle of the page or as a bottom sheet;
  *          (2) Back closes the top popup first, then works as before (core/nav-stack.js); (3) a phone's bottom sheet follows the finger on its top bar, like the app's sheets.
- * API: openDialog(dlg, { beside }) -> void      besidePosition(anchorRect, w, h, vw, vh, gap?) -> { left, top }  (pure, tested)      dragToClose(sheet, handleSelector, close)
+ * v2.7.7: `outside: false` = a press beside the window does nothing (it holds work that must be saved or cancelled on purpose).
+ * API: openDialog(dlg, { beside, outside }) -> void      besidePosition(anchorRect, w, h, vw, vh, gap?) -> { left, top }  (pure, tested)      dragToClose(sheet, handleSelector, close)
  */
 import { pushLayer } from '../core/nav-stack.js';
 import { dragOutcome, pullUp } from '../ui/sheet.js';
@@ -12,7 +13,7 @@ let last = null, lastRect = null;
 if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
   const t = e.target && e.target.closest ? e.target : null;
   const el = t ? t.closest('.adm-sw') || t.closest('button, a, [role="button"], input') : null;   // a switch is its whole track, not the invisible box inside
-  if (!el || el.closest('dialog, .pop')) return;
+  if (!el || el.closest('dialog, .pop, .adm-split-m')) return;
   last = el; lastRect = el.getBoundingClientRect();
 }, true);
 
@@ -26,7 +27,7 @@ export function besidePosition(a, w, h, vw, vh, gap = 8) {
   return { left: leftSide >= gap ? leftSide : clamp(a.right + gap, gap, vw - w - gap), top };
 }
 
-export function openDialog(dlg, { beside = true } = {}) {
+export function openDialog(dlg, { beside = true, outside = true } = {}) {
   const at = beside && last ? { el: last, rect: lastRect } : null;
   document.body.appendChild(dlg); dlg.showModal();
   const layer = pushLayer(() => dlg.close());
@@ -41,7 +42,7 @@ export function openDialog(dlg, { beside = true } = {}) {
     };
     place(); window.addEventListener('resize', place); vv?.addEventListener('resize', place);
     // a press outside the little window is a "no"
-    dlg.addEventListener('pointerdown', (e) => {
+    if (outside) dlg.addEventListener('pointerdown', (e) => {
       if (e.target !== dlg) return;
       const r = dlg.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();

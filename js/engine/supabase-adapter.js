@@ -27,9 +27,12 @@ export function dbError(status, body = {}) {
 /** The lists every visitor may read (also guests). The answers have the same shape the old database gave. */
 export async function publicGet(path, fetchFn = fetch) {
   const q = path === 'sensitiveSafe' ? 'sensitive?safe=is.true&select=key' : path === 'sensitiveReports' ? 'sensitive?n=gt.0&select=key,n' : `app_config?key=eq.${encodeURIComponent(path)}&select=value`;
-  const res = await fetchFn(`${SUPABASE_URL}/rest/v1/${q}`, { cache: 'no-store', headers: { apikey: SUPABASE_KEY } });
-  if (!res.ok) throw new Error(`read failed (${res.status})`);
-  const rows = await res.json();
+  const read = async (url) => { const res = await fetchFn(`${SUPABASE_URL}/rest/v1/${url}`, { cache: 'no-store', headers: { apikey: SUPABASE_KEY } }); if (!res.ok) throw new Error(`read failed (${res.status})`); return res.json(); };
+  let rows;
+  if (path === 'sensitiveSafe') {   // v2.7.7: one answer holds at most 1,000 rows, so the shared "not sensitive" list is read page by page
+    rows = [];
+    for (let i = 0; i < 20; i++) { const page = await read(`${q}&order=key.asc&limit=1000&offset=${i * 1000}`); if (!Array.isArray(page)) return page; rows.push(...page); if (page.length < 1000) break; }
+  } else rows = await read(q);
   if (!Array.isArray(rows)) return rows;
   if (path === 'sensitiveSafe') return Object.fromEntries(rows.map((r) => [r.key, true]));
   if (path === 'sensitiveReports') return Object.fromEntries(rows.map((r) => [r.key, { n: r.n }]));

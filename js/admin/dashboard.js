@@ -64,7 +64,7 @@ function tabbed(id, label, items, onShow = () => {}) {
 
 export async function overview(ctx) {
   const level = ctx.me.level, full = level !== 'moderator';
-  const kpiEls = [['users', 'Accounts', 'users', 'accounts'], ['pulse', 'Active, 7 days', 'active7d', 'active'], ['list', 'Links', 'links', 'links'], ['db', 'Folders', 'folders'], ['file', 'Shared pages', 'metaMaster']].map(([icon, label, key, series]) => {
+  const kpiEls = [['users', 'Accounts', 'users', 'accounts'], ['pulse', 'Active, 7 days', 'active7d', 'active'], ['db', 'Folders', 'folders'], ['list', 'Links', 'links', 'links'], ['file', 'Shared pages', 'metaMaster']].map(([icon, label, key, series]) => {
     const value = h('b', { text: '·' }), delta = h('small');
     return { key, series, value, delta, el: h('div', { class: 'adm-kpi' }, h('span', { class: 'adm-kpi-l' }, ic(icon, 15), label), value, delta) };
   });

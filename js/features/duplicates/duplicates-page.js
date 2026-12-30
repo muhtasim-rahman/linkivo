@@ -29,7 +29,7 @@ import { watchSticky } from '../../ui/sticky-fade.js';
 import { createThumb } from '../../ui/thumb.js';
 import { loadCss } from '../../core/css-loader.js';
 import { getEngine } from '../../core/app-data.js';
-import { getVault, subscribeVault } from '../../core/vault.js';
+import { getVault, subscribeVault, vaultOn } from '../../core/vault.js';
 import { pushUndo, undoEntry } from '../../core/undo-stack.js';
 import { logActivity } from '../../core/activity.js';
 import { plural, relativeTime } from '../../core/format.js';
@@ -95,15 +95,19 @@ export async function mount(container, ctx = {}) {
   const folders = () => engine.listFolders().filter((f) => (f.lc || 0) > 0 && (!f.lk || getVault().open));
   function paintChips() {
     // v2.6.12 (owner): the chips are kept and patched (a count or a selection changes in place), never thrown away on every scan. ! old: chips.replaceChildren(...) on every paint
-    const all = st.fids === null, items = [{ id: '__all', name: 'All folders', lc: 0 }, ...folders()];
+    const all = st.fids === null, shut = vaultOn() && !(getVault().open && !getVault().quiet);
+    // v2.7.7 (owner): while the locked folders are locked, a last chip opens them; they then join this list
+    const items = [{ id: '__all', name: 'All folders', lc: 0 }, ...folders(), ...(shut ? [{ id: '__locked', name: 'Locked folders', lc: 0 }] : [])];
     liveList(chips, items, {
       key: (f) => f.id, sig: (f) => `${f.name}|${f.lc || 0}|${f.id === '__all' ? all : (!all && st.fids.has(f.id))}|${f.color || ''}`,
       build: (f) => {
+        if (f.id === '__locked') return h('button', { type: 'button', class: ['chip', 'dup-lockchip'], 'aria-haspopup': 'dialog', on: { click: () => import('../vault/vault-unlock.js').then((m) => m.unlockFlow()).catch(() => toast('Could not open the code pad.', { type: 'error' })) } }, icon('lock', { size: 14 }), h('span', { class: 'chip-t', text: 'Locked folders' }));
         if (f.id === '__all') return h('button', { type: 'button', class: ['chip', all && 'is-on'], 'aria-pressed': String(all), on: { click: () => { st.fids = null; scan(); } } }, h('span', { class: 'chip-t', text: 'All folders' }));
         const on = !all && st.fids.has(f.id);
         return h('button', { type: 'button', class: ['chip', 'dup-chip', on && 'is-on'], 'aria-pressed': String(on), style: { '--dc': colorOf(f) }, on: { click: () => toggleFolder(f.id) } }, h('i', { class: 'dup-dot', 'aria-hidden': 'true' }), h('span', { class: 'chip-t', text: f.name }), h('span', { class: 'chip-n', text: String(f.lc || 0) }));
       },
       patch: (node, f) => {
+        if (f.id === '__locked') return true;
         const on = f.id === '__all' ? all : (!all && st.fids.has(f.id));
         toggleClass(node, 'is-on', on); node.setAttribute('aria-pressed', String(on));
         if (f.id !== '__all') { node.style.setProperty('--dc', colorOf(f)); fadeText(node.querySelector('.chip-t'), f.name); fadeText(node.querySelector('.chip-n'), String(f.lc || 0)); }

@@ -9,6 +9,7 @@
  *              sections: [{ title, rows: [[label, value, { copy, link }]], tags: [], quote, code, note }], actions: [{ label, icon, kind, run(button) }] }
  *      nav: { pos, total, prev(), next(), close() }
  *      v2.7.6: a fact's value may be a Node; actions sit in one or two rows.
+ *      v2.7.7: an action may carry `menu: [{ label, hint, icon, run(mainButton) }]`: it becomes a split button (the main press is the default, the arrow opens the other choices above it).
  *      v2.7.6.1: a record re-blurs when closed or when switching to another record; while shown (or while the Show sensitive media timer is on), `shownBadge` replaces the hidden icon badge with the favicon.
  */
 import { h } from '../core/dom.js';
@@ -112,6 +113,38 @@ function section(s) {
     s.note ? h('p', { class: 'adm-fine', text: s.note }) : null);
 }
 
+function actButton(a) {
+  const b = h('button', { type: 'button', class: ['adm-act', a.kind && `is-${a.kind}`] }, a.icon ? ic(a.icon, 16) : null, h('span', { text: a.label }));
+  b.addEventListener('click', () => a.run(b));
+  return b;
+}
+/** v2.7.7 (owner's reference: a "Choose files" button with an arrow): the main press does the usual thing, the arrow lists the other ways. */
+function splitButton(a) {
+  const main = actButton(a), label = `More choices for ${a.label}`;
+  const arrow = h('button', { type: 'button', class: 'adm-act adm-split-t', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': label, title: label }, ic('chev', 16));
+  const list = h('div', { class: 'adm-split-m', role: 'menu', 'aria-label': a.label, hidden: true }, ...a.menu.map((m) => {
+    const item = h('button', { type: 'button', role: 'menuitem', class: 'adm-split-i' }, ic(m.icon, 18), h('span', null, h('b', { text: m.label }), m.hint ? h('small', { text: m.hint }) : null));
+    item.addEventListener('click', () => { set(false); m.run(main); });
+    return item;
+  }));
+  const outside = (e) => { if (!wrap.contains(e.target)) set(false); };
+  const keys = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); set(false); arrow.focus(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...list.children], i = items.indexOf(document.activeElement);
+    e.preventDefault(); e.stopPropagation(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  };
+  const set = (open) => {
+    list.hidden = !open; arrow.setAttribute('aria-expanded', String(open));
+    const on = open ? 'addEventListener' : 'removeEventListener';
+    document[on]('pointerdown', outside, true); document[on]('keydown', keys, true);
+    if (open) list.firstElementChild.focus({ preventScroll: true });
+  };
+  arrow.addEventListener('click', () => set(list.hidden));
+  const wrap = h('div', { class: 'adm-split' }, main, arrow, list);
+  return wrap;
+}
+
 export function panel(spec, nav) {
   const veilKey = spec.stage && spec.stage.veil ? spec.stage.veil.key : '';
   if (!veilKey || veilKey !== openShownKey) clearShown();   // switching to another record resets the previous one so it blurs again next time
@@ -137,10 +170,11 @@ export function panel(spec, nav) {
   const acts = (spec.actions || []).filter(Boolean);
   // v2.7.6 (owner): up to 3 actions in one row, up to 6 in two, more in three
   const cols = acts.length <= 3 ? acts.length : acts.length <= 8 ? Math.ceil(acts.length / 2) : Math.ceil(acts.length / 3);
-  const foot = acts.length ? h('div', { class: ['adm-pf', cols >= 3 && 'is-tight'], style: `--cols:${cols}` }, ...acts.map((a) => { const b = h('button', { type: 'button', class: ['adm-act', a.kind && `is-${a.kind}`] }, a.icon ? ic(a.icon, 16) : null, h('span', { text: a.label })); b.addEventListener('click', () => a.run(b)); return b; })) : null;
+  const foot = acts.length ? h('div', { class: ['adm-pf', cols >= 3 && 'is-tight'], style: `--cols:${cols}` }, ...acts.map((a) => (a.menu ? splitButton(a) : actButton(a)))) : null;
   // what is on screen, so a quiet refresh can leave an unchanged column alone (a playing video, a shown picture and an open fold survive)
   const sig = `${nav.pos}/${nav.total}|${JSON.stringify(spec, (k, v) => (typeof v === 'function' || (typeof Node === 'function' && v instanceof Node) ? undefined : v))}`;
   const el = h('div', { class: 'adm-dt', 'data-sig': sig }, head, body, foot);
   if (st && st.ctrl) veilControllers.set(el, st.ctrl);
+  el._nav = nav;   // v2.7.7: a sideways swipe on the phone sheet moves to the next record (admin.js)
   return el;
 }

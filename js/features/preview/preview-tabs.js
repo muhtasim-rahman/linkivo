@@ -18,7 +18,7 @@ import { bulk } from '../library/link-actions.js';
 import { frameState, videoSource, audioSource, pdfSource, mshotUrl, thumUrl, detailsRows, parseLog, SHOT_SPEC, SHOT_WAITS, SHOT_ERROR_RETRIES, canonicalShot, isShotPlaceholder, photoSource } from './preview-model.js';
 import { canUseThum, countThum, shotQuota, isAdminView } from '../../core/admin.js';
 import { thumAllowed } from './preview-ctx.js';
-import { microlinkMeta } from '../../core/microlink.js';
+import { microlinkMeta, failureNote } from '../../core/microlink.js';
 import { contributeMeta, masterShot, fetchMeta } from '../../core/worker-client.js';   // v2.6.1; v2.7.5: fetchMeta for an expired video address
 import { flagsOf } from '../../core/sensitive-lists.js';   // v2.6.2: replaces the v2.6.1 per-picture blur
 import { sensitiveSection } from './sens-section.js';   // v2.6.3
@@ -49,18 +49,22 @@ function videoTab({ link, meta, engine }) {
   const v = videoSource(link, meta);
   if (v.kind === 'file') {
     // v2.6.12 (owner): our own minimal player (features/preview/video-player.js) instead of the browser's bar; it keeps a 16:9 box while loading. ! old: <video controls> (130 px tall until the video loaded)
-    // v2.7.6 (owner: old videos failed even after Refresh, while Microlink worked): sites hand out temporary video addresses. A failed one is read again: Linkivo's server first,
-    //   then Microlink once (never for a locked link: that address stays with us). The fresh address is saved with the link.
+    // v2.7.6 (owner: old videos failed even after Refresh): sites hand out temporary video addresses. A failed one is read again by Linkivo's server; the fresh address is saved with the link.
+    // v2.7.7 (owner): Microlink is no longer asked by itself; the error message has a button for it (never for a locked link: that address stays with us).
     let current = v.src;
     const fresh = (video) => { const next = video ? videoSource(link, { video }) : null; return next && next.kind === 'file' && next.src !== current ? next.src : null; };
     const renew = async () => {
       let next = null;
       try { const got = (await fetchMeta([link.url], { refresh: true, vault: !!link.lk })).get(link.url); next = got && got.ok !== false ? fresh(got.video) : null; } catch { /* try the second source */ }
-      if (!next && !link.lk) { const ml = await microlinkMeta(link.url); next = ml ? fresh(ml.video) : null; }
-      if (next) { current = next; if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { video: next }).catch(() => {}); }
-      return next;
+      return next && keep(next);
     };
-    const player = createVideoPlayer({ src: v.src, title: link.title || 'Video', openHref: safeHref(link.url), renew });
+    const keep = (next) => { current = next; if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { video: next }).catch(() => {}); return next; };
+    const other = link.lk ? null : { label: 'Try Microlink', run: async () => {
+      const ml = await microlinkMeta(link.url), next = ml ? fresh(ml.video) : null;
+      if (next) return keep(next);
+      toast(ml ? 'Microlink found no other address for this video.' : failureNote(), { type: 'error' }); return null;
+    } };
+    const player = createVideoPlayer({ src: v.src, title: link.title || 'Video', openHref: safeHref(link.url), renew, other });
     return { el: h('div', { class: 'pv-tabbody' }, player.el), dispose: player.dispose };
   }
   const { wrap, frame: f } = frame(v.src, `Video: ${link.title || link.host}`, { allow: 'fullscreen; picture-in-picture; encrypted-media' });

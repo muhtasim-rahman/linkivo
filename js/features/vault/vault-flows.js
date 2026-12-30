@@ -3,7 +3,6 @@
  * Purpose: the popups behind Settings > Security > Locked folders. Each flow is ONE popup (pin-flow.js) like the app-lock flows. The code is a separate six-digit code: it is never
  *          the app PIN, and the Worker (/vault/*) is the only place that checks it.
  * API: setupVaultFlow() changeVaultCodeFlow() removeVaultFlow() forgotVaultCodeFlow()   (each resolves true when it changed something)
- *      codeExample(prefix) -> "@482913"   (what the person types into the search box)
  */
 import { toast } from '../../ui/toast.js';
 import { getSession } from '../../core/session.js';
@@ -14,19 +13,16 @@ import { vaultEntries } from '../../engine/vault-layer.js';
 import { describeError } from '../lock/pin-sheet.js';
 import { h } from '../../core/dom.js';
 import { offerShareVault } from './share-notice.js';   // v2.6.1
-import { VAULT_PREFIXES } from '../../core/vault.js';
 import { openPinFlow, stagePad, stageCreate, stageForm } from '../lock/pin-flow.js';
 import { verifiedPin, forgetVerifiedPin, GATE_MS } from '../../core/security-gate.js';   // v2.6.2
 import { confirmItsYou } from '../lock/forgot-pin.js';
 import { changeCodeSteps, codeMessage } from './vault-code.js';   // v2.7.3
 
-/** What the code LOOKS like (owner, v2.5.3: shown as %000000 since v2.5.4). It is only a shape example: choose your own six digits. */
-export const codeExample = (prefix = '%') => `${prefix}000000`;
 const message = codeMessage;   // v2.7.3: the text lives in vault-code.js now (the unlock popup uses it too)
 
-/** Turn folder lock on: TWO short steps in ONE popup (owner, v2.6.2). 1) the six-digit code, typed twice (with a Start over button), 2) the symbol. Nothing is saved until the very end:
- *  closing the popup earlier sets nothing, and opening it again starts from step 1. The app PIN is NOT asked here: it was confirmed to open these settings (security-gate.js keeps it in
- *  memory for the 3 minute window; the Worker still checks it). Only when that memory is gone (for example after "Forgot PIN") is it asked once, before step 1. */
+/** Turn folder lock on: the six-digit code, typed twice. Nothing is saved until the second entry matches; closing the popup earlier sets nothing. The app PIN is NOT asked here: it was
+ *  confirmed to open these settings (security-gate.js keeps it in memory for the 3 minute window; the Worker still checks it). Only when that memory is gone is it asked once, first.
+ *  v2.7.7 (owner): the second step (choosing a symbol for the search box) is gone, because the search box no longer unlocks. */
 export async function setupVaultFlow() {
   const flow = await openPinFlow({ title: 'Choose your code' });
   let current;
@@ -39,24 +35,10 @@ export async function setupVaultFlow() {
       flow.setTitle('Choose your code');
     }
   }
-  const code = await stageCreate(flow, { digits: 6, text: 'Step 1 of 2. Choose six digits (not all the same, not a straight run). It is not your app PIN. You will type it twice.' });
+  const code = await stageCreate(flow, { digits: 6, text: 'Choose six digits (not all the same, not a straight run). It is not your app PIN. You will type it twice.' });
   if (!code) { forgetVerifiedPin(); return false; }
-  flow.setTitle('Choose a symbol');
-  let prefix = getLock().vaultPrefix || '%';
-  const pick = (p) => { prefix = p; for (const b of chips.children) b.setAttribute('aria-checked', String(b.textContent === p)); ex.textContent = codeExample(p); };
-  const chips = h('div', { class: 'seg vault-prefix', role: 'radiogroup', 'aria-label': 'Code symbol' }, VAULT_PREFIXES.map((p) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(p === prefix), 'aria-label': `Symbol ${p}`, on: { click: () => pick(p) } }, p)));
-  // v2.6.3 (owner): the symbol is chosen with the Left and Right arrow keys, and Enter turns the folder lock on (the keys work while this step is showing)
-  const onKey = (e) => {
-    const i = VAULT_PREFIXES.indexOf(prefix);
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const n = VAULT_PREFIXES[(i + (e.key === 'ArrowRight' ? 1 : VAULT_PREFIXES.length - 1)) % VAULT_PREFIXES.length]; pick(n); const b = [...chips.children].find((x) => x.textContent === n); if (b) b.focus(); }
-    else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('.pf-actions'))) { e.preventDefault(); const go = document.querySelector('.pf-go'); if (go && !go.disabled) go.click(); }
-  };
-  const ex = h('strong', { class: 'vault-ex', text: codeExample(prefix) });
-  document.addEventListener('keydown', onKey); setTimeout(() => { const on = chips.querySelector('[aria-checked="true"]'); if (on) on.focus(); }, 60);
-  let go; try { go = await stageForm(flow, { text: 'Step 2 of 2. The code starts with a symbol. You will type the symbol and your six digits into the search box to unlock, for example:', kids: [h('p', { class: 'vault-ex-wrap' }, ex), chips], go: { label: 'Turn on folder lock', onClick: () => true } }); } finally { document.removeEventListener('keydown', onKey); }
-  if (!go) { forgetVerifiedPin(); return false; }
   flow.working('Turning on folder lock...');
-  try { await vaultCall('/vault/set', { code, current, prefix }); }
+  try { await vaultCall('/vault/set', { code, current }); }
   catch (e) { forgetVerifiedPin(); await flow.finish(); toast(message(e), { type: 'error' }); return false; }
   forgetVerifiedPin();   // used: the PIN leaves memory now
   await flow.finish();

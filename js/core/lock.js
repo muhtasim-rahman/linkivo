@@ -11,7 +11,7 @@
  *          without the PIN, from the key kept by lock-resume.js; after that time the PIN is asked. Accounts also keep a PIN VERIFIER on the device after every online unlock, so the PIN
  *          can be checked OFFLINE (the Worker is not reachable): the app then runs on the stored copy only (`offline: true` = no server session yet) and asks for the PIN again once
  *          the connection is back, to open the server session and sync.
- *          The key lives in memory only. State: { scope, ready, enabled, hasPin, vaultSep, hideVault, away, open }.
+ *          The key lives in memory only. State: { scope, ready, enabled, hasPin, vaultSep, away, open }.
  * v2.7.3: turning the lock off DELETES the PIN (the Worker does it for accounts), so `hasPin` is false afterwards and the next turn-on starts with a new PIN.
  * v2.7.3: reloadLockSettings also adopts a lock turned on/off on another device (onRemoteLockOff(fn) tells the data layer to restart); unlock() accepts "no PIN" (turned off elsewhere).
  * API: loadLock(session, adapter) -> state   getLock() subscribeLock(fn)   isLocked() getBox()
@@ -32,7 +32,7 @@ const ASK_KEY = 'lock.askOnReload', GUEST = 'guest.lock', verKey = (uid) => `loc
 export const AWAY_CHOICES = [0, 30, 60, 120, 300, 600, 900, 1800, -1];   // v2.5.4: 120 added
 export const DEFAULT_AWAY = 120;   // v2.5.4 (owner): the default auto lock is 2 minutes (was 1)
 const normAway = (v) => (v !== undefined && v !== null && AWAY_CHOICES.includes(Number(v)) ? Number(v) : DEFAULT_AWAY);
-const store = createStore({ scope: 'none', uid: '', ready: false, enabled: false, hasPin: false, vaultSep: false, hideVault: false, vaultPrefix: '%', away: DEFAULT_AWAY, open: true, offline: false });   // v2.5.4: default symbol %; v2.5.5: offline = unlocked without the server
+const store = createStore({ scope: 'none', uid: '', ready: false, enabled: false, hasPin: false, vaultSep: false, away: DEFAULT_AWAY, open: true, offline: false });   // v2.5.4: default symbol %; v2.5.5: offline = unlocked without the server
 let box = null;
 export const getLock = () => store.get();
 export const subscribeLock = (fn) => store.subscribe(fn);
@@ -54,11 +54,11 @@ export function setAskOnReload(on) {
 /** The app is on screen (or was just left): remembers the time for a resume after a reload. Cheap, never throws. */
 export function touchSeen(hold = 0) { const s = store.get(); if (s.enabled && s.open && !askOnReload() && s.scope !== 'none') touchResume(scopeKey(s), hold); }
 const isNetworkError = (e) => !!e && !e.code && (e.status === undefined || e.status === 0 || e.name === 'TypeError');
-/** v2.5.2: the Worker answers every vault call with the lock view; this copies the vault fields (code exists, hidden entry, prefix) into the store and the device copy. */
+/** v2.5.2: the Worker answers every vault call with the lock view; this copies the vault field (a code exists) into the store and the device copy. */
 export function applyServerLock(l) {
   if (!l) return; const s = store.get(); if (s.scope !== 'account') return;
-  const next = { vaultSep: l.vaultSep === true, hideVault: l.hideVault === true, vaultPrefix: ['@', '#', '%', '$', '!'].includes(l.vaultPrefix) ? l.vaultPrefix : '%' };
-  store.set(next); const c = prefs.get(cacheKey(s.uid), null); if (c) prefs.set(cacheKey(s.uid), { ...c, vaultSep: next.vaultSep, hideVault: next.hideVault, vaultPrefix: next.vaultPrefix });
+  const next = { vaultSep: l.vaultSep === true };
+  store.set(next); const c = prefs.get(cacheKey(s.uid), null); if (c) prefs.set(cacheKey(s.uid), { ...c, vaultSep: next.vaultSep });
 }
 /** v2.5.2 (owner 7): the PIN gate can check by itself as soon as the PIN length is reached. The length is learned from every correct PIN, PIN set or PIN change and kept on THIS device only
  *  (local prefs, not on the server); until it is known the gate waits for the Submit key. */
@@ -75,7 +75,7 @@ const accountSalt = (uid) => { let s = prefs.get(saltKey(uid), ''); if (!s) { s 
 export async function loadLock(session, adapter = null) {
   box = null;
   if (session.mode === 'guest') {
-    const g = guestRec(); store.set({ scope: 'guest', uid: '', ready: true, enabled: !!(g && g.verifier), hasPin: !!(g && g.verifier), vaultSep: false, hideVault: false, away: normAway(g && g.away), open: !(g && g.verifier) });
+    const g = guestRec(); store.set({ scope: 'guest', uid: '', ready: true, enabled: !!(g && g.verifier), hasPin: !!(g && g.verifier), vaultSep: false, away: normAway(g && g.away), open: !(g && g.verifier) });
     return store.get();
   }
   if (session.mode !== 'account') { store.set({ scope: 'none', uid: '', ready: true, enabled: false, hasPin: false, open: true }); return store.get(); }
@@ -90,7 +90,7 @@ export async function loadLock(session, adapter = null) {
   else try { if (offline && adapter) throw new Error('offline'); v = adapter ? await withTimeout(adapter.get(`users/${uid}/lockState`), 4000, 'lock state') : null; if (v) prefs.set(cacheKey(uid), v); else if (adapter) prefs.remove(cacheKey(uid)); }
   catch (e) { log.warn('lock', 'lock state not read, using the copy on this device', e); v = prefs.get(cacheKey(uid), null); }
   const L = v || {};
-  store.set({ scope: 'account', uid, ready: true, enabled: L.app === true, hasPin: L.pin === true, vaultSep: L.vaultSep === true, hideVault: L.hideVault === true, vaultPrefix: ['@', '#', '%', '$', '!'].includes(L.vaultPrefix) ? L.vaultPrefix : '%', away: normAway(L.away), open: L.app !== true });
+  store.set({ scope: 'account', uid, ready: true, enabled: L.app === true, hasPin: L.pin === true, vaultSep: L.vaultSep === true, away: normAway(L.away), open: L.app !== true });
   return store.get();
 }
 
@@ -109,7 +109,7 @@ export async function reloadLockSettings(adapter) {
     const v = await withTimeout(adapter.get(`users/${s.uid}/lockState`), 4000, 'lock state');
     if (!v) return false;
     prefs.set(cacheKey(s.uid), v);
-    const next = { away: normAway(v.away), hideVault: v.hideVault === true, vaultSep: v.vaultSep === true, vaultPrefix: ['@', '#', '%', '$', '!'].includes(v.vaultPrefix) ? v.vaultPrefix : '%' };
+    const next = { away: normAway(v.away), vaultSep: v.vaultSep === true };
     // v2.7.3 (owner: "many things do not sync"): the lock itself follows the account too. Turned ON elsewhere: this device locks (the lock watch shows the PIN screen); turned OFF elsewhere (the PIN
     // is deleted there): this device forgets its key and starts the data layer again (it opens the plain copy; a copy sealed with the old PIN is thrown away and downloaded again).
     const nowOn = v.app === true;
@@ -248,5 +248,5 @@ export async function setAway(sec) {
   store.set({ away: sec });
 }
 /** Signed out: forget the key and the state, so the next sign-in starts from a clean lock. */
-export function resetLock() { setBox(null); store.set({ scope: 'none', uid: '', ready: false, enabled: false, hasPin: false, vaultSep: false, hideVault: false, away: DEFAULT_AWAY, open: true, offline: false }); }
+export function resetLock() { setBox(null); store.set({ scope: 'none', uid: '', ready: false, enabled: false, hasPin: false, vaultSep: false, away: DEFAULT_AWAY, open: true, offline: false }); }
 export function eraseGuestLock() { prefs.remove(GUEST); setBox(null); store.set({ enabled: false, hasPin: false, open: true }); }

@@ -91,3 +91,11 @@
 .adm-decided { display: inline-flex; align-items: center; gap: var(--s2); }
 .adm-table td:has(.adm-decided) { overflow: visible; }
 .adm-table td:has(.adm-person) { height: 52px; }
+
+/* v2.7.7 (owner): More on a phone holds one row per section */
+.adm-more-rows { display: grid; margin: var(--s3) 0; border: 1px solid var(--line); border-radius: var(--r-group); overflow: hidden; }
+.adm-more-row { display: flex; align-items: center; gap: var(--s3); min-height: 54px; padding: 0 var(--s4); border: 0; background: var(--surface); color: var(--text); font: 600 var(--fs)/1 var(--font-ui); text-align: left; cursor: pointer; }
+.adm-more-row + .adm-more-row { border-top: 1px solid var(--line); }
+.adm-more-row > span:nth-child(2) { flex: 1; }
+.adm-more-row > .adm-ic:last-child { color: var(--sub); }
+.adm-more-row[aria-current='page'] { color: var(--accent-text); background: var(--accent-soft); }

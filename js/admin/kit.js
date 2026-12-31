@@ -61,8 +61,9 @@ export function askConfirm({ title, text, word = '', pin = false, action = 'Conf
     go.addEventListener('click', () => { out = { pin: code ? code.value : '' }; dlg.close(); }); no.addEventListener('click', () => dlg.close());
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     submitOnEnter(dlg, go);
-    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, typed, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go));
-    openDialog(dlg); (typed || code || go).focus({ preventScroll: true });
+    const about = !text ? null : typeof text === 'string' ? h('p', { class: 'adm-dlg-p', text }) : h('div', { class: 'adm-dlg-p' }, text);
+    dlg.append(...[h('h2', { class: 'adm-dlg-t', text: title }), about, typed, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go)].filter(Boolean));
+    openDialog(dlg, { beside: !pin && !word }); (typed || code || go).focus({ preventScroll: true });
   });
 }
 
@@ -75,7 +76,7 @@ export function askText({ title, text, value = '', action = 'Save', check = null
     let out = null; const go = btn(action, { kind: 'main', onClick: () => { const why = check ? check(ta.value) : ''; if (why) { bad.textContent = why; ta.focus(); return; } out = ta.value; dlg.close(); } }), no = btn('Cancel', { kind: 'quiet', onClick: () => dlg.close() });
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ta, bad, h('div', { class: 'adm-dlg-row' }, no, go));
-    openDialog(dlg, { beside: false }); ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;   // a large editor, not a question
+    openDialog(dlg); ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;   // a large editor, not a question
   });
 }
 
@@ -139,6 +140,18 @@ export function askPreview({ title, rows = [], more = [], image = '', action = '
     }
   });
 }
+
+/* v2.7.8 (owner): work that must not be cut off by leaving. The browser asks before a reload or a closed tab, the panel before a page switch. */
+const holds = new Set();
+const warnUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+/** Marks work in progress. -> release(). `why` is shown when somebody wants to leave. */
+export function hold(why) {
+  const h0 = { why }; holds.add(h0); window.addEventListener('beforeunload', warnUnload);
+  return () => { holds.delete(h0); if (!holds.size) window.removeEventListener('beforeunload', warnUnload); };
+}
+export async function guarded(why, fn) { const release = hold(why); try { return await fn(); } finally { release(); } }
+/** True when nothing is running, or the person says to leave anyway (the browser's own question). */
+export const mayLeave = () => !holds.size || window.confirm(`${[...holds][0].why}\n\nLeave this page anyway?`);
 
 /** A square icon button. The visible name is a tooltip and the accessible name; 44 px target on touch screens (css). */
 export const iconBtn = (name, label, onClick, { kind = '', on = false } = {}) => h('button', { type: 'button', class: ['adm-ib', kind && `is-${kind}`, on && 'is-on'], title: label, 'aria-label': label, on: onClick ? { click: onClick } : {} }, ic(name, 18));

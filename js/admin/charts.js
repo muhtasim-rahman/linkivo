@@ -17,15 +17,28 @@ const long = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en', { weekday
 /* ---- one tooltip for the whole panel, placed beside the pointer and kept inside the window */
 let tip = null;
 export function tipAt(x, y, nodes) {
-  if (!tip || !tip.isConnected) { tip = h('div', { class: 'adm-tip', role: 'tooltip' }); document.body.appendChild(tip); addEventListener('scroll', hideTip, { capture: true, passive: true }); }
+  if (!tip || !tip.isConnected) {
+    tip = h('div', { class: 'adm-tip', role: 'tooltip' }); document.body.appendChild(tip); addEventListener('scroll', unpin, { capture: true, passive: true });
+    // a finger's tooltip stays until the next press somewhere else
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('[data-tip]')) unpin(); }, true);
+  }
   tip.replaceChildren(...nodes); tip.classList.add('is-on');
   const w = tip.offsetWidth, ht = tip.offsetHeight, left = x + 14 + w > innerWidth - 8 ? x - w - 14 : x + 14, top = y - ht - 12 < 8 ? y + 18 : y - ht - 12;
   tip.style.transform = `translate(${Math.max(8, Math.round(left))}px, ${Math.round(top)}px)`;
 }
 export function hideTip() { if (tip) tip.classList.remove('is-on'); }
-export function followTip(el, nodes) {
-  el.addEventListener('pointermove', (e) => tipAt(e.clientX, e.clientY, nodes()));
-  el.addEventListener('pointerleave', hideTip); el.addEventListener('pointercancel', hideTip);
+/* v2.7.8 (owner: tooltips did not work on a phone): a touch has no "leave". A tap pins the tooltip above the finger; another press or a scroll removes it. */
+let pinned = null;
+function unpin() { hideTip(); pinned?.(); pinned = null; }
+function pin(off) { if (pinned && pinned !== off) pinned(); pinned = off; }
+export function followTip(el, nodes, mark = () => {}) {
+  const off = () => mark(false);
+  el.setAttribute('data-tip', '');
+  el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; pin(off); mark(true); tipAt(e.clientX, el.getBoundingClientRect().top, nodes()); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') tipAt(e.clientX, e.clientY, nodes()); });
+  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') mark(true); });
+  el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hideTip(); mark(false); } });
+  el.addEventListener('pointercancel', () => { hideTip(); mark(false); });
 }
 const tipBody = (head, value, note) => [h('span', { class: 'adm-tip-h', text: head }), h('b', { text: value }), note ? h('small', { text: note }) : null].filter(Boolean);
 
@@ -55,8 +68,14 @@ export function areaChart(points, unit) {
     const r = box.getBoundingClientRect(), before = i ? points[i - 1][1] : null, d = before === null ? 0 : p[1] - before;
     tipAt(x ?? r.left + (xy[i][0] / W) * r.width, y ?? r.top + (xy[i][1] / H) * r.height, tipBody(long(p[0]), `${fmt(p[1])} ${unit}`, before === null ? '' : d === 0 ? 'Same as the day before' : `${d > 0 ? '+' : '-'}${fmt(Math.abs(d))} from the day before`));
   };
-  box.addEventListener('pointermove', (e) => { const r = box.getBoundingClientRect(); show(Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1)))), e.clientX, e.clientY); });
-  box.addEventListener('pointerleave', () => show(-1));
+  // a mouse hovers; a finger taps or drags sideways (the page swipe stays off here), the tooltip sits above the chart and stays after the finger lifts
+  box.setAttribute('data-tip', ''); box.setAttribute('data-noswipe', '');
+  const under = (e) => { const r = box.getBoundingClientRect(), mouse = e.pointerType === 'mouse'; show(Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1)))), e.clientX, mouse ? e.clientY : r.top); };
+  const clear = () => show(-1);
+  box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; pin(clear); under(e); });
+  box.addEventListener('pointermove', under);
+  box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') clear(); });
+  box.addEventListener('pointercancel', clear);
   box.addEventListener('blur', () => show(-1));
   box.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); show(Math.max(0, Math.min(points.length - 1, (at < 0 ? points.length - 1 : at) + (e.key === 'ArrowLeft' ? -1 : 1)))); });
   rule.style.display = dot.style.display = 'none';
@@ -70,11 +89,9 @@ export function rankList(rows, { empty = 'No data yet.', limit = 6 } = {}) {
   const max = list[0][1], sum = all.reduce((n, r) => n + r[1], 0) || 1;
   return h('ul', { class: 'adm-rank' }, ...list.map(([name, n, shown]) => {
     const li = h('li', null, h('i', { style: `width:${Math.max(3, (n / max) * 100)}%` }), h('span', { text: name }), h('b', { text: shown || fmt(n) }));
-    followTip(li, () => tipBody(name, shown || fmt(n), `${((n / sum) * 100).toFixed(1)}% of this list`));
     // v2.7.7 (owner): the row whose tooltip is up stays bright, the others step back
     const lift = (on) => { li.classList.toggle('is-hl', on); li.parentElement?.classList.toggle('has-hl', on); };
-    li.addEventListener('pointerenter', () => lift(true));
-    li.addEventListener('pointerleave', () => lift(false)); li.addEventListener('pointercancel', () => lift(false));
+    followTip(li, () => tipBody(name, shown || fmt(n), `${((n / sum) * 100).toFixed(1)}% of this list`), lift);
     return li;
   }));
 }

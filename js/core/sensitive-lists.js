@@ -3,7 +3,7 @@
  * Purpose: decides which links are "sensitive" for the Settings switch "Blur sensitive content". Nothing is blocked: a sensitive link only gets its pictures blurred and a "See anyway" cover
  *          in the preview. The decision is made on this device from
  *            1. the DOMAIN lists, 2. the WORD lists (title, description, keywords, tags and the words of the address), 3. the flag the Worker may have put on the link (l.fl),
- *          minus the links the person (or the community) marked "Not a sensitive URL", and (v2.7.7) minus the sites in the list's `allow` part ("Not sensitive" for a whole domain).
+ *          minus the links the person (or the community) marked "Not a sensitive URL". v2.7.8: an admin's rules (one link, or a site) come first, see judgeLink; `links` of the row holds the link rules that say Sensitive.
  *          Lists: the database row `sensitiveLists` (table app_config, public read, edited in the admin panel; v2.7.3: nothing is built into the app any more). Refreshed at most every 12 hours,
  *          cached on the device for offline use. Pictures themselves can not be analysed here (no free way to do that on a phone), so a link is judged by its text and site.
  * Reports: "Not a sensitive URL" is applied at once for the person (saved on this device). For an account it is also counted in `sensitiveReports/<key>` (one vote per person, enforced by the
@@ -11,7 +11,7 @@
  *          nobody sees it blurred. A few reports alone change nothing for others.
  * v2.6.3 (owner): a PERSONAL choice per address comes first: "Blur for me" always blurs it (flag 'a'), "Do not blur" never does. It is kept by core/sensitive-reports.js (account, or the device
  *          for guests) in the same local key `sensitive.over`, which this file only reads.
- * API: parseEntries(raw) -> { a: string[], v: string[] }      buildMatcher({ domains, words }) -> { hostFlags(host), textFlags(text) }      sensKey(url) -> string (short hash of the cleaned address)
+ * API: parseEntries(raw) -> { a: string[], v: string[] }      buildMatcher({ domains, words, allow }) -> { site(host), allowed(host), hostFlags(host), textFlags(text) }      judgeLink(link, ctx) (v2.7.8)      sensKey(url) -> string (short hash of the cleaned address)
  *      flagsOf(link) -> '' | 'a' | 'v' | 'av'      listFlagsOf(link) (v2.6.5: without the person's own choice)      announceSensChange() (v2.6.5)      isSensitiveLink(link) -> boolean      markSafeLocal(link)      isSafeLocal(link)      refreshLists({ fetchFn?, force? }) -> Promise<{ ok, domains, words }>
  *      refreshSafe({ fetchFn?, force? }) -> Promise<{ ok, count }>      reportNotSensitive({ link, adapter?, uid? }) -> Promise<{ local: true, sent: boolean, shared: boolean }>
  *      LISTS_NODE  SAFE_NODE  REPORT_NODE  REPORT_THRESHOLD
@@ -49,25 +49,48 @@ export function buildMatcher({ domains = [], words = [], allow = [] } = {}) {
   const groups = { a: [...W.a], v: [...W.v] };
   const rx = (list) => (list.length ? new RegExp(`(?:^|[^\\p{L}\\p{N}\\p{M}])(?:${list.sort((x, y) => y.length - x.length).map(esc).join('|')})(?=$|[^\\p{L}\\p{N}\\p{M}])`, 'iu') : null);
   const re = { a: rx(groups.a), v: rx(groups.v) };
+  /* v2.7.8: the MOST SPECIFIC site rule wins. Walking from the full host towards the domain, the first host that has a rule decides, so a rule for a
+     subdomain never changes its parent domain (and the other way round a safe subdomain stays safe inside a sensitive domain). -> null | { rule, safe, flags } */
+  const site = (host) => {
+    let h = String(host || '').toLowerCase().replace(/^www\./, '');
+    while (h.includes('.')) {
+      if (open.has(h)) return { rule: h, safe: true, flags: '' };
+      const flags = (dom.a.has(h) ? 'a' : '') + (dom.v.has(h) ? 'v' : '');
+      if (flags) return { rule: h, safe: false, flags };
+      h = h.slice(h.indexOf('.') + 1);
+    }
+    return null;
+  };
   return {
-    /** v2.7.7: true when the site (or a parent of it) was marked "Not sensitive" with all its paths: nothing on it is judged by the lists. */
-    allowed(host) { let h = String(host || '').toLowerCase().replace(/^www\./, ''); while (h.includes('.')) { if (open.has(h)) return true; h = h.slice(h.indexOf('.') + 1); } return false; },
-    hostFlags(host) {
-      let h = String(host || '').toLowerCase().replace(/^www\./, ''), f = '';
-      while (h.includes('.')) { if (dom.a.has(h)) f += 'a'; if (dom.v.has(h)) f += 'v'; h = h.slice(h.indexOf('.') + 1); }
-      return [...new Set(f)].join('');
-    },
+    site,
+    allowed: (host) => !!site(host)?.safe,
+    hostFlags: (host) => site(host)?.flags || '',
     textFlags(text) { const t = String(text || '').toLowerCase(); return (re.a && re.a.test(t) ? 'a' : '') + (re.v && re.v.test(t) ? 'v' : ''); }
   };
+}
+
+/* ---- v2.7.8: ONE decision for every page (app and admin) ------------------------------------------------------------------------------------
+   Order, the first that applies wins:  1. a "Sensitive" rule for this exact link   2. a "Safe" rule for this exact link
+                                        3. the most specific site rule            4. automatic (listed words, the page's own rating)
+   The person's own choice (flagsOf) sits above all of these and only changes what that person sees. Pure. */
+export function judgeLink({ url = '', host = '', text = '', fl = '' } = {}, { matcher: m, blur = new Set(), safe = new Set() }) {
+  const key = url ? sensKey(url) : '';
+  if (key && blur.has(key)) return { flags: 'a', sensitive: true, by: 'link', rule: '' };
+  if (key && safe.has(key)) return { flags: '', sensitive: false, by: 'link', rule: '' };
+  const s = m.site(host || hostOf(url) || '');
+  if (s) return { flags: s.flags, sensitive: !s.safe, by: 'site', rule: s.rule };
+  const flags = [...new Set(`${String(fl).replace(/[^av]/g, '')}${m.textFlags(text)}`.split(''))].sort().join('');
+  return { flags, sensitive: !!flags, by: flags ? 'auto' : '', rule: '' };
 }
 
 // ---- the live matcher: seed + cached database lists ------------------------------------------------------------------------------------------
 // v2.7.3 (owner: "the sensitive list must not be in the code, always from Supabase"): there is NO built-in list any more. The lists are the row `sensitiveLists` of the database table app_config
 // (public read, so guests get it too; edited in the admin panel under Moderate > Lists). This device keeps the last copy it downloaded (offline use). The very first start without a connection
 // has no list yet, so nothing is blurred until the first download succeeds (a few seconds after the app opens).
-let matcher = null;
+let matcher = null, blurKeys = new Set();
 function rebuild() {
   const c = prefs.get(K_LISTS, null) || {};
+  blurKeys = new Set(Array.isArray(c.blur) ? c.blur : []);
   matcher = buildMatcher({ domains: Array.isArray(c.domains) ? c.domains : [], words: Array.isArray(c.words) ? c.words : [], allow: Array.isArray(c.allow) ? c.allow : [] });
 }
 const get = () => matcher || (rebuild(), matcher);
@@ -101,13 +124,10 @@ export function flagsOf(link) {
 /** v2.6.5: what the lists and the whitelist say WITHOUT the person's own choice. The report buttons use it: a link the lists treat as sensitive can only be reported "not sensitive", any other only "sensitive". */
 export function listFlagsOf(link) {
   if (!link || typeof link !== 'object') return '';
-  if (isSafeLocal(link)) return '';
   const m = get();
-  if (m.allowed(link.host || hostOf(link.url) || '')) return '';
-  let f = String(link.fl || '').replace(/[^av]/g, '');
-  f += m.hostFlags(link.host || hostOf(link.url) || '');
-  f += m.textFlags(`${link.title || ''} ${link.desc || ''} ${link.kw || ''} ${link.tags || ''} ${urlWords(link.url || '')}`);
-  return [...new Set(f.split(''))].sort().join('');
+  const safe = { has: (k) => localSet().has(k) || sharedSet().has(k) };
+  const text = `${link.title || ''} ${link.desc || ''} ${link.kw || ''} ${link.tags || ''} ${urlWords(link.url || '')}`;
+  return judgeLink({ url: link.url || '', host: link.host || '', text, fl: link.fl || '' }, { matcher: m, blur: blurKeys, safe }).flags;
 }
 export const isSensitiveLink = (link) => flagsOf(link) !== '';
 /** v2.6.5 (owner: a Blur choice did not blur the picture): thumbnails are judged when they are built, so after a choice, a report or a whitelist change this event tells every open thumbnail and the preview cover to look again. */
@@ -117,12 +137,13 @@ export const announceSensChange = () => { try { if (typeof window !== 'undefined
 export async function refreshLists({ fetchFn = typeof fetch === 'function' ? fetch : null, force = false } = {}) {
   if (!fetchFn || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { ok: false };
   const c = prefs.get(K_LISTS, null);
-  if (!force && c && c.v === 2 && Date.now() - (c.t || 0) < HALF_DAY) return { ok: true, cached: true };   // v2.7.3: a copy saved by an older version (no `v`) is refreshed at once: it only held the few entries added in the database, the starter lists used to be in the code
+  if (!force && c && c.v === 3 && Date.now() - (c.t || 0) < HALF_DAY) return { ok: true, cached: true };   // v2.7.3: a copy saved by an older version (no `v`) is refreshed at once: it only held the few entries added in the database, the starter lists used to be in the code
   try {
     const raw = await publicGet(LISTS_NODE, fetchFn);
     const d = parseEntries(raw && raw.domains), w = parseEntries(raw && raw.words), al = parseEntries(raw && raw.allow);
     const pack = (p) => [...p.a, ...p.v.map((s) => `v:${s}`)];
-    prefs.set(K_LISTS, { v: 2, t: Date.now(), domains: pack(d), words: pack(w), allow: [...al.a, ...al.v] }); rebuild();
+    const blur = (Array.isArray(raw && raw.links) ? raw.links : []).filter((k) => /^[a-z0-9]{6,16}$/.test(k)).slice(0, MAX_ENTRIES);   // v2.7.8: links with a "Sensitive" rule (short hashes, no address)
+    prefs.set(K_LISTS, { v: 3, t: Date.now(), domains: pack(d), words: pack(w), allow: [...al.a, ...al.v], blur }); rebuild();
     return { ok: true, domains: d.a.length + d.v.length, words: w.a.length + w.v.length };
   } catch (e) { log.debug?.('sensitive', 'lists not refreshed', { message: e && e.message }); return { ok: false }; }
 }

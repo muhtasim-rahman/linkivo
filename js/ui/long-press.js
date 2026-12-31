@@ -12,7 +12,7 @@ export function attachLongPress(root, { selector, onPress, ms = 480 }) {
     if (e.pointerType === 'mouse' || (e.button != null && e.button > 0)) return;
     const el = e.target && e.target.closest ? e.target.closest(selector) : null;
     if (!el || !root.contains(el) || e.target.closest('input, textarea, select')) return;
-    press = { el, x: e.clientX, y: e.clientY, timer: setTimeout(() => { if (!press) return; const p = press; press = null; swallow = true; clearTimeout(swallowT); swallowT = setTimeout(() => { swallow = false; }, 900); try { onPress(p.el, e); } catch { /* a handler error never breaks scrolling */ } }, ms) };
+    press = { el, x: e.clientX, y: e.clientY, timer: setTimeout(() => { if (!press) return; const p = press; press = null; try { onPress(p.el, e); } catch { /* a handler error never breaks scrolling */ } swallow = true; clearTimeout(swallowT); swallowT = setTimeout(() => { swallow = false; }, 900); }, ms) };   // v2.7.8: swallow only AFTER the handler, so a click the handler makes (a menu button) goes through
   };
   const move = (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_PX) { clearTimeout(press.timer); press = null; } };
   const end = () => { if (press) { clearTimeout(press.timer); press = null; } };
@@ -24,5 +24,8 @@ export function attachLongPress(root, { selector, onPress, ms = 480 }) {
   root.addEventListener('pointermove', move, { passive: true });
   root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
   root.addEventListener('click', click, true); root.addEventListener('contextmenu', menu); root.addEventListener('dragstart', drag);
-  return () => { end(); root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', end); root.removeEventListener('pointercancel', end); root.removeEventListener('click', click, true); root.removeEventListener('dragstart', drag); root.removeEventListener('contextmenu', menu); };
+  // v2.7.8: what the long press opened (a menu) lies OUTSIDE `root` and often under the finger: the release must not press an item there. A new touch ends the guard.
+  const fresh = () => { swallow = false; };
+  window.addEventListener('click', click, true); window.addEventListener('pointerdown', fresh, true);
+  return () => { end(); window.removeEventListener('click', click, true); window.removeEventListener('pointerdown', fresh, true); root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', end); root.removeEventListener('pointercancel', end); root.removeEventListener('click', click, true); root.removeEventListener('dragstart', drag); root.removeEventListener('contextmenu', menu); };
 }

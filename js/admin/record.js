@@ -6,7 +6,7 @@
  *          moderators can cross-check and decide on reports and shared metadata while keeping media protected until pressed. All stored text and media details are shown.
  * v2.7.7 (owner): a link marked "Not sensitive" (the record's ok, its address in the cleared list, or its whole domain allowed) is never covered, in the panel as in the app.
  *          The shared list keeps no link address for pages it could not read: Fetch again then asks for it and checks it against the record's one-way key.
- * API: judgeRecord(lists, { data, url, reasons }) -> { flags, reasons, listed, cleared, url, host, adult, graphic, sensitive }   (pure, tested)
+ * API: judgeRecord(lists, { data, url, reasons, key }) -> { flags, sensitive, by, reasons, listed, cleared, url, host, adult, graphic }   (pure, tested)
  *      addressFor(key, judged) -> Promise<string>   ('' = cancelled or not this record's address)
  *      mediaStage(key, data, judged) -> stage spec for panel.js          recordSections(key, row, judged) -> sections for panel.js
  *      fetchAgain({ row, key, url, graphic }) -> Promise<boolean>        (true = the record was saved)      toFields(result) -> record fields (pure, tested)
@@ -24,16 +24,18 @@ import { picture } from './panel.js';
 const web = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
 const day = (v) => (v ? new Date(v).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
-export function judgeRecord(lists, { data = null, url = '', reasons = {} } = {}) {
-  const d = data || {}, link = web(d.c) || web(url), host = d.h || (link ? hostOf(link) : '');
+/** One answer for a page, the same as the app gives: sensitive or safe, and why. `lists.addr` (record key -> address of a link rule) lets a page without a stored address be judged by its rule. */
+export function judgeRecord(lists, { data = null, url = '', reasons = {}, key = '' } = {}) {
+  const d = data || {}, link = web(url) || web(d.c) || lists.addr?.get(key) || '', host = d.h || (link ? hostOf(link) : '');
   let path = ''; try { path = decodeURIComponent(new URL(link).pathname).replace(/[-_./+]+/g, ' '); } catch { /* no address */ }
-  const w = lists.why({ host, text: [d.t, d.d, d.k, path].filter(Boolean).join(' '), fl: d.fl, reviewed: !!d.ok });
-  const said = d.ok ? [] : Object.keys(reasons || {}).map((x) => x.toLowerCase());
-  const cleared = !!(d.ok || w.allowed || (link && lists.safe && lists.safe.has(sensKey(link))));
-  if (cleared) return { ...w, flags: '', reasons: [], cleared, url: link, host, adult: false, graphic: false, sensitive: false };
-  const adult = w.flags.includes('a') || said.includes('adult');
-  const graphic = adult || (w.listed && w.flags.includes('v'));
-  return { ...w, cleared, url: link, host, adult, graphic, sensitive: !!w.flags || adult || said.includes('violence') };
+  const w = lists.why({ url: link, host, text: [d.t, d.d, d.k, path].filter(Boolean).join(' '), fl: d.fl, reviewed: !!d.ok });
+  const ruledSensitive = w.by === 'link' && w.sensitive;
+  const cleared = !ruledSensitive && !!(d.ok || (w.by && !w.sensitive) || (link && lists.safe && lists.safe.has(sensKey(link))));
+  if (cleared) return { ...w, flags: '', sensitive: false, reasons: w.by && !w.sensitive ? w.reasons : ['Marked safe by an admin'], cleared, url: link, host, adult: false, graphic: false };
+  const said = Object.keys(reasons || {}).map((x) => x.toLowerCase());
+  const adult = w.flags.includes('a') || said.includes('adult');   // the picture stays veiled while people say it is adult
+  const graphic = adult || said.includes('violence') || (w.listed && w.flags.includes('v'));   // veiled while people report it, even before a rule exists
+  return { ...w, cleared, url: link, host, adult, graphic, sensitive: !!w.flags };
 }
 
 const given = new Map();   // record key -> the address an admin gave in this visit (never stored)
@@ -66,13 +68,13 @@ export function mediaStage(key, data, j) {
     video && { id: 'video', label: 'Video', make: () => videoNode(video) },
     web(d.a) && { id: 'audio', label: 'Sound', make: () => { const a = h('audio', { class: 'adm-audio', controls: true, preload: 'none' }); a.src = d.a; return a; } }
   ].filter(Boolean);
-  const veil = j.sensitive || j.graphic ? { key: key || url, reasons: j.reasons.length ? j.reasons : ['Marked as sensitive content'] } : null;
+  const veil = j.sensitive || j.graphic ? { key: key || url, reasons: j.reasons.length ? j.reasons : ['People reported this page'] } : null;
   return tabs.length ? { tabs, href: url, key: [key, d.i, d.sh, d.v, d.a, url].join('|'), veil } : null;
 }
 
 export function recordSections(key, row, j) {
   const d = (row && row.data) || {};
-  const media = [['Picture', d.i], ['Screenshot', d.sh], ['Video', d.v], ['Sound', d.a], ['Icon', d.f], ['Canonical', d.c]].filter((x) => x[1]).map(([l, v]) => [l, v, { link: true, copy: true, wide: true }]);
+  const media = [['Picture', d.i], ['Screenshot', d.sh], ['Video', d.v], ['Sound', d.a], ['Icon', d.f]].filter((x) => x[1]).map(([l, v]) => [l, v, { link: true, copy: true, wide: true }]);
   const raw = Object.keys(d).length ? JSON.stringify(d, null, 2) : '';
   return [
     { title: 'Description', quote: d.d || '' },
@@ -87,7 +89,7 @@ export function recordSections(key, row, j) {
 /** The answer of a service -> the short field names of a record (only the fields it really found), with the same limits the Worker uses when it saves a record. */
 export function toFields(r) {
   const text = { t: [r.title, 300], d: [r.desc, 500], k: [r.kw, 200], s: [r.site, 100], au: [r.author, 100], l: [r.lang, 16], p: [r.published, 40], ty: [r.type, 20] };
-  const links = { i: r.image, v: r.video, a: r.audio, c: r.canonical, f: /google\.com\/s2\/favicons/.test(r.favicon || '') ? '' : r.favicon };
+  const links = { i: r.image, v: r.video, a: r.audio, f: /google\.com\/s2\/favicons/.test(r.favicon || '') ? '' : r.favicon };
   const out = {};
   for (const [k, [v, n]] of Object.entries(text)) if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, n);
   for (const [k, v] of Object.entries(links)) if (typeof v === 'string' && /^https:\/\//i.test(v) && v.length <= 2048) out[k] = v;
@@ -118,12 +120,12 @@ export async function fetchAgain({ row = null, key = '', url = '', graphic = fal
   const save = async () => {
     const id = key || await metaKey(link);
     const full = (await call('/admin/master', { op: 'get', key: id })).row;
-    const data = { ...(full ? full.data : { h: hostOf(link), c: link }), ...fields };
+    const data = { ...(full ? full.data : { h: hostOf(link), }), ...fields };
     if (row && row.data) delete data.w;   // the record has page text now
     await call('/admin/master', { op: 'put', key: id, data: fit(data) });
   };
   const ok = await askPreview({ title: 'Save what was found?', rows: [['Title', fields.t], ['Description', fields.d]].filter((x) => x[1]),
-    more: MORE.filter(([k]) => fields[k]).map(([k, label]) => [label, fields[k]]), image: fields.sh || fields.i || '', blur: graphic, action: 'Save into the record', seconds: 5, save });
+    more: MORE.filter(([k]) => fields[k]).map(([k, label]) => [label, fields[k]]), image: fields.sh || fields.i || '', blur: graphic, action: 'Save into the record', seconds: 10, save });
   if (ok) flash('Saved');
   return ok;
 }

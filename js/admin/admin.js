@@ -16,7 +16,7 @@ import { setTokenProvider } from '../core/worker-client.js';
 import { isAdminHidden } from '../core/admin.js';
 import { h } from '../core/dom.js';
 import { setAuth, call, say, workerInfo } from './api.js';
-import { btn, pinInput, iconBtn, tabs, emptyState, bones, askConfirm } from './kit.js';
+import { btn, pinInput, iconBtn, tabs, emptyState, bones, askConfirm, mayLeave } from './kit.js';
 import { openDialog, dragToClose } from './overlay.js';
 import { emailNode, avatar as photo } from './people.js';
 import { pushLayer, handlePop, leaveTo } from '../core/nav-stack.js';
@@ -31,9 +31,12 @@ import { clearShown, syncPanelVeil } from './panel.js';
 import { askMediaTimer, clearMediaTimer, formatRemaining, isMediaShown, mediaRemaining, onMediaTimerChange } from './media-timer.js';
 import { backup } from './backup.js';
 import { swipeNav, slideIn } from './swipe.js';
+import { initUpdates } from '../core/update.js';
+import { showUpdateCard } from '../features/shell/update-card.js';
 import { initPullRefresh } from '../ui/pull-refresh.js';
 
 applyAppearance();
+initUpdates({ onAvailable: showUpdateCard });   // v2.7.8: the panel says when it is an old copy, too
 const root = document.getElementById('adm-root');
 document.documentElement.classList.add('adm-doc');
 let fb = null, me = null, user = null, worker = { ok: true, old: false, version: '', expected: '' }, life = null;
@@ -43,7 +46,7 @@ const badges = { moderate: 0 };
 const GROUPS = [
   { id: 'overview', icon: 'home', name: 'Overview', tabs: [['home', 'home', 'Overview', overview, 'moderator']] },
   { id: 'moderate', icon: 'flag', name: 'Moderate', tabs: [['reports', 'flag', 'Reports', V.reports, 'moderator']] },   // v2.7.7 (owner): report work only
-  { id: 'data', icon: 'db', name: 'Data', tabs: [['metadata', 'file', 'Shared pages', V.metadata, 'moderator'], ['lists', 'eyeoff', 'Sensitive lists', V.lists, 'moderator'], ['audit', 'clock', 'Audit log', V.audit, 'admin'], ['backup', 'download', 'Backup', backup, 'admin']] },
+  { id: 'data', icon: 'db', name: 'Data', tabs: [['metadata', 'file', 'Shared pages', V.metadata, 'moderator'], ['lists', 'eyeoff', 'Rules', V.lists, 'moderator'], ['audit', 'clock', 'Audit log', V.audit, 'admin'], ['backup', 'download', 'Backup', backup, 'admin']] },
   { id: 'people', icon: 'users', name: 'People', tabs: [['accounts', 'users', 'Accounts', V.accounts, 'admin'], ['team', 'key', 'Team', V.team, 'admin']] },
   { id: 'control', icon: 'sliders', name: 'Control', tabs: [['defaults', 'sliders', 'Defaults and limits', C.defaults, 'admin'], ['notices', 'mega', 'Notices', C.notices, 'admin'], ['analytics', 'pulse', 'Statistics', C.analytics, 'admin']] },
   { id: 'testing', icon: 'flask', name: 'Testing', tabs: [['tester', 'flask', 'Metadata tester', T.tester, 'admin'], ['services', 'pulse', 'Services', T.services, 'admin'], ['log', 'bug', 'Debug log', T.log, 'admin']] }
@@ -272,6 +275,7 @@ async function shell() {
   async function show() {
     const [g, t] = route(), key = `${g.id}/${t[0]}`;
     if (key === currentKey) { drawNav(); return; }
+    if (currentKey && !mayLeave()) { history.replaceState(null, '', shownHash); return; }   // v2.7.8: an import or export is running
     if (unsaved()) {
       const want = location.hash; history.replaceState(null, '', shownHash);
       const leave = await askConfirm({ title: 'Leave without saving?', text: 'A value you typed is not saved yet. Press the tick beside it to keep it.', action: 'Leave', danger: true });
@@ -287,6 +291,8 @@ async function shell() {
     else if (sameTabs) for (const b of tabHost.querySelectorAll('.adm-tab')) b.setAttribute('aria-selected', String(b.dataset.id === t[0]));
     else tabHost.replaceChildren(tabs(ts.map((x) => [x[0], x[1], x[2]]), t[0], (id) => go(g.id, id), `${g.name} views`));
     tabHost.dataset.g = g.id;
+    const strip = tabHost.querySelector('.adm-tabs'), on = strip?.querySelector('[aria-selected="true"]');   // v2.7.8: on a narrow screen the active tab (and its line) must be in view
+    if (on) requestAnimationFrame(() => strip.scrollTo({ left: on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }));
     for (const v of views.values()) v.el.hidden = true;
     main.querySelector('.adm-old')?.remove();
     if (worker.old && g.id !== 'testing') { main.append(h('div', { class: 'adm-page adm-old' }, outdated())); return; }
@@ -310,8 +316,8 @@ async function shell() {
   const top = h('header', { class: 'adm-top' }, crumb, h('span', { class: 'adm-sp' }), chip, refresh.el, h('button', { type: 'button', class: 'adm-jump', 'aria-label': 'Jump to (Ctrl K)', on: { click: palette } }, ic('search', 14), h('span', { text: 'Ctrl K' })));
   app.append(rail, h('div', { class: 'adm-stage' }, top, main), detail, grip, scrim, bar);
   scrim.addEventListener('click', closeDetail); root.replaceChildren(app);
-  /* v2.7.7 (owner): a sideways swipe on a phone moves between the sub-pages of a section */
-  const neighbour = (dir) => { const [g, t] = route(), ts = tabsOf(g), i = ts.indexOf(t) + dir; return ts.length > 1 && i >= 0 && i < ts.length ? [g.id, ts[i][0]] : null; };
+  /* v2.7.8 (owner): a sideways swipe on a phone walks every page in order: through a section's sub-pages, then on into the next section */
+  const neighbour = (dir) => { const [g, t] = route(), flat = groups().flatMap((x) => tabsOf(x).map((tab) => [x.id, tab[0]])), i = flat.findIndex((p) => p[0] === g.id && p[1] === t[0]) + dir; return flat[i] || null; };
   swipeNav(main, { signal, pane: () => current()?.el || null, can: (dir) => !!neighbour(dir), go: (dir) => { const to = neighbour(dir); if (to) { pageTurn = dir; go(to[0], to[1]); } } });
   /* v2.7.7 (owner): the app's own pull to refresh here too: a pull does what the header's Refresh does (they move together), a long pull reloads the page */
   const endPull = initPullRefresh({ scroller: main, onRefresh: () => refresh.run(), onReload: () => location.reload(), enabled: () => !detailOpen() && !document.querySelector('dialog[open]'), reloadEnabled: () => prefs.get('ui.pullReload', true) !== false });

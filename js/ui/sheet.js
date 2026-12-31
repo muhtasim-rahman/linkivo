@@ -5,6 +5,7 @@
  *          v2.2.1: on phones the sheet follows the finger when its top bar (grab handle or title row) is dragged down and closes when released low
  *          enough or flicked; a shorter drag springs back. It is never full height (CSS caps it at 82% of the screen; the body scrolls).
  *          `beforeClose` (async, returns false to keep it open) guards Escape, the scrim, the close button, the drag and Back: used when typed input would be lost.
+ *          v2.7.8: on a phone the whole sheet can be pulled down (dragAnywhere) when nothing under the finger can scroll up.
  *          v2.3.1: `scrimClose: false` keeps the close button, Escape and Back but ignores a click on the dark area outside (risky popups such as Delete account).
  * API: openSheet({ title, body, actions, wide, dismissible, scrimClose, beforeClose, onClose, role }) -> { el, close(result), requestClose(), setBusy(bool), body }
  *      dragOutcome(dy, dt, height) -> 'close'|'back' (pure, tested)   scrimOpacity(dy, height)  pullUp(up)  (v2.6.2, pure)
@@ -27,6 +28,41 @@ export const dragOutcome = (dy, dt, height) => (dy > Math.max(80, height * 0.25)
 export const scrimOpacity = (dy, height) => Math.max(0, Math.min(1, 1 - dy / Math.max(1, height * 0.9)));
 /** v2.6.2: rubber band for a pull UP: moves less than the finger and never more than 44px. Pure, tested. */
 export const pullUp = (up) => Math.min(44, up * 0.45);
+
+/** v2.7.8 (owner): on a phone the WHOLE sheet can be pulled down, not only its top bar, as long as nothing under the finger can still scroll up.
+ *  Touch events, because the browser keeps a vertical touch for scrolling: the first movement decides who gets it. `close` animates and closes. */
+export function dragAnywhere(sheet, { close, isPhone, onDrag, onRest }) {
+  let s = null;
+  const blocked = (t) => {
+    for (let n = t; n; n = n.parentElement) {
+      if (/^(INPUT|TEXTAREA|SELECT|VIDEO|AUDIO|IFRAME|CANVAS)$/.test(n.tagName) || n.hasAttribute('data-nodrag')) return true;
+      if (n.scrollTop > 0) return true;                                   // something under the finger can still scroll up
+      if (getComputedStyle(n).touchAction === 'none') return true;        // it has a gesture of its own (slider, reorder handle)
+      if (n === sheet) break;
+    }
+    return false;
+  };
+  sheet.addEventListener('touchstart', (e) => {
+    s = e.touches.length === 1 && isPhone() && !blocked(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), dy: 0, on: false } : null;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!s) return;
+    const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+    if (!s.on) {
+      if (!dx && !dy) return;
+      if (dy <= 0 || Math.abs(dx) > dy || e.touches.length !== 1 || !e.cancelable || blocked(e.target)) { s = null; return; }
+      s.on = true; sheet.style.transition = 'none';
+    }
+    e.preventDefault(); s.dy = Math.max(0, dy); sheet.style.transform = `translateY(${s.dy}px)`; onDrag?.(s.dy);
+  }, { passive: false });
+  const end = () => {
+    if (!s?.on) { s = null; return; }
+    const out = dragOutcome(s.dy, performance.now() - s.t, sheet.offsetHeight); s = null;
+    sheet.style.transition = 'transform 200ms var(--ease)';
+    if (out === 'close') close(); else { sheet.style.transform = ''; onRest?.(); }
+  };
+  sheet.addEventListener('touchend', end); sheet.addEventListener('touchcancel', end);
+}
 
 export function openSheet({ title = '', body = null, actions = [], wide = false, dismissible = true, scrimClose = true, beforeClose = null, onClose = null, role = 'dialog' } = {}) {
   const returnTo = document.activeElement;
@@ -90,7 +126,7 @@ export function openSheet({ title = '', body = null, actions = [], wide = false,
     const handles = [sheet.querySelector('.sheet-grab'), sheet.querySelector('.sheet-head')].filter(Boolean);
     let startY = 0, t0 = 0, dy = 0, active = false;
     const wideScreen = () => typeof matchMedia === 'function' && matchMedia('(min-width: 720px)').matches;
-    const down = (e) => { if (wideScreen() || e.target.closest('button')) return; active = true; startY = e.clientY; t0 = performance.now(); dy = 0; sheet.style.transition = 'none'; overlay.classList.add('is-dragging'); e.currentTarget.setPointerCapture?.(e.pointerId); };
+    const down = (e) => { if (e.pointerType === 'touch' || wideScreen() || e.target.closest('button')) return; active = true; startY = e.clientY; t0 = performance.now(); dy = 0; sheet.style.transition = 'none'; overlay.classList.add('is-dragging'); e.currentTarget.setPointerCapture?.(e.pointerId); };
     const move = (e) => {
       if (!active) return;
       const raw = e.clientY - startY; dy = Math.max(0, raw);
@@ -98,13 +134,15 @@ export function openSheet({ title = '', body = null, actions = [], wide = false,
       if (raw < 0) { sheet.style.transform = `translateY(${-pullUp(-raw)}px)`; overlay.style.setProperty('--scrim-o', '1'); return; }
       sheet.style.transform = `translateY(${dy}px)`; overlay.style.setProperty('--scrim-o', String(scrimOpacity(dy, sheet.offsetHeight)));   // v2.6.2 (owner): the dark area fades while the sheet goes down
     };
-    const up = async () => {
+    const rest = () => { sheet.style.transform = ''; overlay.style.removeProperty('--scrim-o'); };
+    const slideAway = () => { sheet.style.transform = 'translateY(100%)'; overlay.style.setProperty('--scrim-o', '0'); setTimeout(async () => { if (beforeClose && (await beforeClose()) === false) return rest(); api.close(); }, 180); };
+    const up = () => {
       if (!active) return; active = false;
       const out = dragOutcome(dy, performance.now() - t0, sheet.offsetHeight);
       sheet.style.transition = 'transform 200ms var(--ease)'; overlay.classList.remove('is-dragging');
-      if (out === 'close' && dismissible) { sheet.style.transform = 'translateY(100%)'; overlay.style.setProperty('--scrim-o', '0'); setTimeout(async () => { if (beforeClose && (await beforeClose()) === false) { sheet.style.transform = ''; overlay.style.removeProperty('--scrim-o'); return; } api.close(); }, 180); }
-      else { sheet.style.transform = ''; overlay.style.removeProperty('--scrim-o'); }
+      if (out === 'close' && dismissible) slideAway(); else rest();
     };
+    if (dismissible) dragAnywhere(sheet, { close: () => { overlay.classList.remove('is-dragging'); slideAway(); }, isPhone: () => !wideScreen(), onDrag: (d) => { overlay.classList.add('is-dragging'); overlay.style.setProperty('--scrim-o', String(scrimOpacity(d, sheet.offsetHeight))); }, onRest: () => { overlay.classList.remove('is-dragging'); overlay.style.removeProperty('--scrim-o'); } });
     for (const hd of handles) { hd.classList.add('is-draggable'); hd.addEventListener('pointerdown', down); hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up); }
   }
 

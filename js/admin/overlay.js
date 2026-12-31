@@ -1,12 +1,13 @@
 /**
  * Linkivo — js/admin/overlay.js  (v2.7.6)
- * Purpose: how every popup of the panel behaves (owner): (1) a question opens BESIDE the button that asked it, never in the middle of the page or as a bottom sheet;
+ * Purpose: how every popup of the panel behaves (owner, v2.7.8): (1) a phone shows a bottom sheet; a wide screen centres it, only quick row questions open beside their button;
  *          (2) Back closes the top popup first, then works as before (core/nav-stack.js); (3) a phone's bottom sheet follows the finger on its top bar, like the app's sheets.
  * v2.7.7: `outside: false` = a press beside the window does nothing (it holds work that must be saved or cancelled on purpose).
  * API: openDialog(dlg, { beside, outside }) -> void      besidePosition(anchorRect, w, h, vw, vh, gap?) -> { left, top }  (pure, tested)      dragToClose(sheet, handleSelector, close)
  */
 import { pushLayer } from '../core/nav-stack.js';
-import { dragOutcome, pullUp } from '../ui/sheet.js';
+import { dragOutcome, pullUp, dragAnywhere } from '../ui/sheet.js';
+import { h } from '../core/dom.js';
 
 /* The control that was pressed last OUTSIDE a popup: a question opens next to it. */
 let last = null, lastRect = null;
@@ -27,8 +28,16 @@ export function besidePosition(a, w, h, vw, vh, gap = 8) {
   return { left: leftSide >= gap ? leftSide : clamp(a.right + gap, gap, vw - w - gap), top };
 }
 
-export function openDialog(dlg, { beside = true, outside = true } = {}) {
-  const at = beside && last ? { el: last, rect: lastRect } : null;
+const onPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches;
+
+/** v2.7.8 (owner): a phone always gets a bottom sheet. On a wide screen a dialog is centred; only a quick question about the row in front of you
+ *  (`beside: true`) opens next to its button. */
+export function openDialog(dlg, { beside = false, outside = true } = {}) {
+  const phone = onPhone(), at = beside && !phone && last ? { el: last, rect: lastRect } : null;
+  if (phone && dlg.classList.contains('adm-dlg')) {
+    dlg.classList.add('is-sheet'); dlg.prepend(h('div', { class: 'adm-grab', 'aria-hidden': 'true' }));
+    dragAnywhere(dlg, { close: () => { dlg.style.transform = 'translateY(105%)'; setTimeout(() => dlg.close(), 180); }, isPhone: onPhone });
+  }
   document.body.appendChild(dlg); dlg.showModal();
   const layer = pushLayer(() => dlg.close());
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
@@ -41,13 +50,13 @@ export function openDialog(dlg, { beside = true, outside = true } = {}) {
       dlg.style.left = `${p.left}px`; dlg.style.top = `${p.top}px`;
     };
     place(); window.addEventListener('resize', place); vv?.addEventListener('resize', place);
-    // a press outside the little window is a "no"
-    if (outside) dlg.addEventListener('pointerdown', (e) => {
-      if (e.target !== dlg) return;
-      const r = dlg.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
-    });
   }
+  // a press on the dark area is a "no" (never where long text is being typed)
+  if (outside && !dlg.querySelector('textarea')) dlg.addEventListener('pointerdown', (e) => {
+    if (e.target !== dlg) return;
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+  });
   dlg.addEventListener('close', () => { layer.remove(); if (at) { at.el.classList.remove('is-asking'); window.removeEventListener('resize', place); vv?.removeEventListener('resize', place); } });
 }
 
@@ -55,8 +64,10 @@ export function openDialog(dlg, { beside = true, outside = true } = {}) {
 export function dragToClose(sheet, handleSelector, close) {
   let start = null;
   const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 899px)').matches;
+  // v2.7.8: a finger can pull from anywhere on the sheet; the top bar keeps serving a mouse or a pen
+  dragAnywhere(sheet, { isPhone: phone, close: () => { sheet.style.transform = 'translateY(105%)'; setTimeout(() => { close(); sheet.style.transform = ''; sheet.style.transition = ''; }, 180); } });
   sheet.addEventListener('pointerdown', (e) => {
-    if (!phone() || !e.target.closest(handleSelector) || e.target.closest('button, a, input')) return;
+    if (e.pointerType === 'touch' || !phone() || !e.target.closest(handleSelector) || e.target.closest('button, a, input')) return;
     start = { y: e.clientY, t: performance.now(), dy: 0 }; sheet.style.transition = 'none'; sheet.setPointerCapture?.(e.pointerId);
   });
   sheet.addEventListener('pointermove', (e) => {

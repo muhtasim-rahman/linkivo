@@ -83,7 +83,7 @@ export function initTooltips() {
     if (e.pointerType === 'mouse') return;
     const el = find(e.target);
     if (!el) return;
-    press = { el, x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => { press.fired = true; swallowClick = true; show(el); }, LONG_PRESS_MS) };
+    press = { el, x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => { if (el.hasAttribute('data-hold')) return; press.fired = true; swallowClick = true; show(el); }, LONG_PRESS_MS) };   // v2.7.8: a held button with its own action shows no tooltip
   }
   function onMove(e) { if (press && !press.fired && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_CANCEL_PX) { clearTimeout(press.timer); press = null; } }
   function onUp() {

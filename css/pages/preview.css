@@ -287,3 +287,9 @@ html[data-popup-win] .pv-step, html[data-popup-win] .pv-step-n { display: none !
 @media (prefers-reduced-motion: reduce) { .vp-hud.is-on { animation: none; } }
 
 .vp-err-a { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); } .vp-err .vp-err-a .btn:not(.btn-primary) { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.28); }
+
+/* v2.7.8 (owner: the Microlink retry was missing): the error box grows to hold all its buttons instead of clipping them; frames get a retry row under them */
+.vp.is-error { aspect-ratio: auto; max-height: none; min-height: 232px; }
+.vp.is-error video { position: absolute; inset: 0; }
+.vp.is-error .vp-state.vp-err { position: relative; min-height: 232px; }
+.pv-vretry { display: flex; justify-content: center; flex: none; padding: var(--s2) 0; }

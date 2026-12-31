@@ -15,7 +15,7 @@ import { prefs } from '../../core/local-prefs.js';
 import { createSelect } from '../../ui/select.js';
 import { askClipboard } from '../../core/clipboard-watch.js';
 import { icon } from '../../ui/icons.js';
-import { shotQuota, subscribeAdmin } from '../../core/admin.js';
+import { shotQuota, subscribeAdmin, isAdminAccount } from '../../core/admin.js';
 
 export const LONG_DESC = 100;
 /** A row caption. Over LONG_DESC characters it gets `.is-long` (one step smaller text), so only the few big captions shrink. */
@@ -75,7 +75,7 @@ function renderControlOwn(entry) {
     return follow(row, sync);
   }
   if (entry.type === 'seg' && entry.options.length > 3) {
-    const sel = createSelect({ options: entry.options, value: get(), label: entry.label, align: 'end', onChange: (v) => prefs.set(entry.key, v) });
+    const sel = createSelect({ options: entry.options.filter((o) => !o.admin || isAdminAccount()), value: get(), label: entry.label, align: 'end', onChange: (v) => prefs.set(entry.key, v) });
     return follow(shell(entry, sel), () => sel.setValue(get()));
   }
   if (entry.type === 'seg') {

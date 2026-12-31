@@ -82,3 +82,28 @@
 .lock.is-opening .lock-mark { animation: lock-turn 520ms var(--ease) both; }
 @keyframes lock-turn { from { transform: rotate(0); } 50% { transform: rotate(-14deg) scale(1.08); } to { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { .lock.is-opening .lock-mark { animation: none; } }
+
+/* ---- v2.7.8 (owner): App PIN and Folder code are two different places ---------------------------------------------------------------------- */
+.pin-head { display: grid; justify-items: center; gap: 8px; }
+.pin-art svg { display: block; overflow: visible; }
+.pin-art .a-body { fill: var(--pin-soft); stroke: var(--pin); stroke-width: 2.5; }
+.pin-art .a-line { stroke: var(--pin); stroke-width: 2.5; stroke-linecap: round; }
+.pin-art .a-fill { fill: var(--pin); }
+.pin-art .a-hole { fill: var(--surface); } .pin-art .a-hole-l { stroke: var(--surface); stroke-width: 2.5; stroke-linecap: round; }
+.pin-art .a-dial { transform: rotate(var(--turn, 0deg)); transform-origin: 40px 35px; transition: transform 320ms var(--spring); }
+.pin-kind { display: flex; align-items: baseline; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--pin-soft); }
+.pin-kind b { color: var(--pin); font: 700 var(--fs-sm)/1.2 var(--font-brand); }
+.pin-kind span { color: var(--sub); font: 500 var(--fs-xs)/1.2 var(--font-ui); }
+.pin.is-app { --pin: var(--accent); --pin-soft: var(--accent-soft); }
+.pin.is-vault { --pin: #9a5f06; --pin-soft: rgba(154, 95, 6, 0.12); }
+:root[data-theme='dark'] .pin.is-vault { --pin: #e9b252; --pin-soft: rgba(233, 178, 82, 0.13); }
+.pin.is-vault .pin-dots { gap: 6px; padding: 7px; border: 1px solid var(--pin); border-radius: 14px; background: var(--pin-soft); }
+.pin.is-vault .pin-dot { display: grid; place-items: center; width: 30px; height: 36px; border: 0; border-radius: 8px; background: var(--surface); transform: none; }
+.pin.is-vault .pin-dot::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--pin); transform: scale(0); transition: transform var(--t-micro) var(--spring); }
+.pin.is-vault .pin-dot.is-on { background: var(--surface); } .pin.is-vault .pin-dot.is-on::after { transform: scale(1); }
+.pin.is-vault .pin-key { border-radius: 14px; border-color: var(--line-strong); box-shadow: 0 3px 0 var(--line-strong); font-family: var(--font-mono, monospace); }
+.pin.is-vault .pin-key:active:not(:disabled), .pin.is-vault .pin-key.is-hit { transform: translateY(3px); box-shadow: 0 0 0 var(--line-strong); }
+.pin.is-vault .pin-key.is-go { background: var(--pin); color: var(--surface); border-color: transparent; }
+.sheet:has(.pin.is-vault) { box-shadow: inset 0 3px 0 #c88a1e, var(--shadow-float); }
+.lock .pin-art { display: none; }   /* the lock screen has its own mark and title above the pad */
+@media (max-height: 700px) { .pin-art { display: none; } }

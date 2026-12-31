@@ -11,8 +11,9 @@
  * v2.3.1 (owner): the automatic update tracker is OFF. It reloaded the app a second time after an update had already been applied, so it is parked until a
  *      better logic is designed (AUTO_UPDATE below). The service worker is still registered (it is network-first and skips waiting, so the next normal load gets
  *      the new files), but nothing here reloads the page, applies an update or opens the popup by itself. Manual helpers (clearCachesAndReload) still work.
- * API: initUpdates({ isBusy, onReady, onAvailable }) -> void     checkForUpdates({ launch }) -> Promise<'updating'|'available'|'current'|'unsupported'|'error'>
- *      applyUpdate() -> Promise<void>     clearCachesAndReload() -> Promise<void>     compareVersions(a, b) -> -1|0|1     updateState (store: { ready, checking, lastCheck, available })
+ * v2.7.8 (owner): finding a new version is back ON (nothing reloads by itself): see findNewer and watchVersions; the card is features/shell/update-card.js.
+ * API: initUpdates({ isBusy, onReady, onAvailable }) -> void     checkForUpdates() -> Promise<'available'|'current'|'unsupported'>     findNewer(current?, fetchFn?) -> Promise<string|null>
+ *      applyUpdate() -> Promise<boolean> (false = offline, nothing touched)     clearCachesAndReload() -> Promise<void>     compareVersions(a, b) -> -1|0|1     updateState (store: { ready, checking, lastCheck, available })
  */
 import { createStore } from './events.js';
 import { prefs } from './local-prefs.js';
@@ -59,14 +60,19 @@ function onNewVersion() {
   waiting = setInterval(() => { if (!busyFn()) { clearInterval(waiting); reloadNow(); } }, 2000);
 }
 
-/** Make this page run the newest code: worker first, then (if the page is still old) clear app caches and reload. */
+/** v2.7.8: is a newer version deployed than the code that is running? Asked in two independent ways, past every cache: app.json and the service worker file.
+ *  -> the newest version number, or null. Pure apart from `fetchFn`. */
+export async function findNewer(current = app.version, fetchFn = (...a) => fetch(...a)) {
+  const ask = async (url, pick) => { try { const res = await fetchFn(url, { cache: 'no-store' }); return res.ok ? pick(await res.text()) : null; } catch { return null; } };
+  const found = await Promise.all([ask('/app.json', (t) => { try { return JSON.parse(t).version; } catch { return null; } }), ask('/sw.js', (t) => (t.match(/const VERSION = '([0-9.]+)'/) || [])[1] || null)]);
+  return found.filter((v) => typeof v === 'string' && compareVersions(v, current) > 0).sort(compareVersions).pop() || null;
+}
+
+/** Make this page run the newest code: a hard reload with the app's own caches and worker removed first. Never offline (the offline copy would be lost). */
 export async function applyUpdate() {
-  try {
-    registration = registration || (await navigator.serviceWorker?.getRegistration?.());
-    if (registration) await registration.update();
-  } catch (e) { log.warn('update', 'worker update failed', e); }
-  await new Promise((r) => setTimeout(r, 4000)); // a controllerchange in this window reloads the page by itself
+  if (!(await fetchLatestVersion())) return false;
   await clearCachesAndReload();
+  return true;
 }
 
 /** Delete the cached app files, drop the worker and reload: the next load fetches everything fresh (Settings > Advanced uses it too). */
@@ -79,42 +85,42 @@ export async function clearCachesAndReload() {
   location.reload();
 }
 
-export async function checkForUpdates({ launch = false } = {}) {
-  if (!('serviceWorker' in navigator)) return 'unsupported';
-  if (!AUTO_UPDATE) return 'current';   // v2.3.1: the tracker is off (see the header)
+/* v2.7.8 (owner): look on launch, when the tab comes back, when the network returns, when a new worker takes over and every 10 minutes. A newer version
+ * never reloads by itself: the app shows a card that stays until the person presses it, and everything else (running jobs too) goes on. */
+let watching = false, askedAt = 0;
+async function look(force = false) {
+  if (!force && Date.now() - askedAt < 60000) return updateState.get().available;
+  askedAt = Date.now();
+  const latest = await findNewer();
+  prefs.set('update.lastCheck', askedAt); updateState.set({ lastCheck: askedAt });
+  if (latest) { updateState.set({ available: latest }); availableFn(latest); }
+  return latest;
+}
+function watchVersions() {
+  if (watching || typeof window === 'undefined' || typeof document === 'undefined') return;
+  watching = true;
+  setTimeout(() => look(true), 3000);
+  setInterval(() => look(), 10 * 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+  window.addEventListener('online', () => look());
+  window.addEventListener('pageshow', (e) => { if (e.persisted) look(true); });
+}
+
+/** "Check now": -> 'available' | 'current' | 'unsupported'. */
+export async function checkForUpdates() {
+  if (typeof fetch !== 'function') return 'unsupported';
   updateState.set({ checking: true });
-  try {
-    registration = registration || (await navigator.serviceWorker.getRegistration());
-    if (registration) await registration.update();
-    const now = Date.now();
-    prefs.set('update.lastCheck', now);
-    updateState.set({ lastCheck: now });
-    // The version beacon decides first: a worker that is merely installing for the very first time must not hide a newer deployed version.
-    const latest = await fetchLatestVersion();
-    const newer = !!latest && compareVersions(latest, app.version) > 0;
-    if (!newer) {
-      updateState.set({ available: null });
-      return registration && (registration.installing || registration.waiting) ? 'updating' : 'current';
-    }
-    updateState.set({ available: latest });
-    // launch: apply at once, but at most once per version per 10 minutes so a stale CDN can never cause a reload loop
-    const tried = prefs.get('update.autoTry', null);
-    const recently = tried && tried.v === latest && Date.now() - tried.t < 10 * 60 * 1000;
-    // setting "Update automatically" (default on): when off, even a launch check only raises the popup
-    if (launch && !recently && true /* v2.2.2: the "Update automatically" setting was removed (owner): the website always updates itself */) { prefs.set('update.autoTry', { v: latest, t: Date.now() }); applyUpdate(); return 'updating'; }
-    availableFn(latest);
-    return 'available';
-  } catch (e) { log.warn('update', 'update check failed', e); return 'error'; }
-  finally { updateState.set({ checking: false }); }
+  try { return (await look(true)) ? 'available' : 'current'; } finally { updateState.set({ checking: false }); }
 }
 
 export function initUpdates({ isBusy = () => false, onReady = () => {}, onAvailable = () => {} } = {}) {
   busyFn = isBusy; readyFn = onReady; availableFn = onAvailable;
+  watchVersions();
   if (!('serviceWorker' in navigator)) return;
   hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) { hadController = true; return; } // very first install: nothing to replace
-    onNewVersion();
+    look(true); onNewVersion();
   });
   // The version beacon runs even when the worker could not register (private mode, blocked storage): the app can still tell the user.
   navigator.serviceWorker.register('/sw.js').then((reg) => { registration = reg; })

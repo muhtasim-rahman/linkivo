@@ -2,7 +2,7 @@
  * Linkivo — js/admin/people.js  (v2.7.6)
  * Purpose: how a person is shown anywhere in the panel (owner): a photo (a grey circle while it loads, the first letter only when there is no photo), the name, and an e-mail
  *          that stays masked until "Show" is pressed in the details column. Lists only ever show the masked form.
- * API: avatar(photo, name, { big }) -> Element      masked(email) -> string      emailNode(email) -> Element (masked, show, copy)
+ * API: avatar(photo, name, { big }) -> Element      masked(email) -> string      emailNode(email) -> Element (masked, show, copy)      idNode(uid) (v2.7.8, same)
  *      personCell({ name, email, photo, uid }) -> Element (a table cell: photo, name, masked e-mail)
  */
 import { h } from '../core/dom.js';
@@ -26,16 +26,19 @@ export function avatar(photo, name, { big = false } = {}) {
 }
 const loaded = new Set();
 
-export function emailNode(email) {
-  if (!email) return '';
+/** A value that stays hidden until "Show" is pressed, with a copy button. */
+function secretNode(value, hidden, what) {
   let open = false;
-  const text = h('span', { class: 'adm-mail-t', text: masked(email) });
-  const eye = iconBtn('eye', 'Show the e-mail', () => {
-    open = !open; text.textContent = open ? email : masked(email);
-    eye.replaceChildren(ic(open ? 'eyeoff' : 'eye', 16)); eye.setAttribute('aria-label', open ? 'Hide the e-mail' : 'Show the e-mail'); eye.title = eye.getAttribute('aria-label');
+  const text = h('span', { class: 'adm-mail-t', text: hidden });
+  const eye = iconBtn('eye', `Show the ${what}`, () => {
+    open = !open; text.textContent = open ? value : hidden;
+    eye.replaceChildren(ic(open ? 'eyeoff' : 'eye', 16)); eye.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} the ${what}`); eye.title = eye.getAttribute('aria-label');
   }, { kind: 'small' });
-  return h('span', { class: 'adm-mail' }, text, h('span', { class: 'adm-mail-b' }, eye, copyBtn(email, 'Copy the e-mail')));
+  return h('span', { class: 'adm-mail' }, text, h('span', { class: 'adm-mail-b' }, eye, copyBtn(value, `Copy the ${what}`)));
 }
+export const emailNode = (email) => (email ? secretNode(email, masked(email), 'e-mail') : '');
+/** v2.7.8 (owner): an account id is hidden like an e-mail. Only its last four characters show. */
+export const idNode = (id) => (id ? secretNode(id, `••••••••${String(id).slice(-4)}`, 'account id') : '');
 
 export const personCell = ({ name = '', email = '', photo = '', uid = '' } = {}) => h('span', { class: 'adm-person' },
   avatar(photo, name || email || uid),

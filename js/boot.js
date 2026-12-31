@@ -54,7 +54,7 @@ const POPUP = typeof location !== 'undefined' && /(^|[?&])popup=1(&|$)/.test(loc
 
 export async function boot() {
   document.documentElement.dataset.offlineOk = '1';   // v2.7.2: the slow-start popup may offer "Use offline" now
-  if (!POPUP) initUpdates({ isBusy: () => !!(getQueue() && getQueue().isBusy()), onAvailable: (v) => import('./features/shell/update-prompt.js').then((m) => m.showUpdatePrompt(v)) });
+  if (!POPUP) initUpdates({ isBusy: () => !!(getQueue() && getQueue().isBusy()), onAvailable: (v) => import('./features/shell/update-card.js').then((m) => m.showUpdateCard(v)) });   // v2.7.8: a card that stays until it is pressed
   await Promise.race([initAuth(), offlineWish.then(offlineSession)]);   // v2.6.12: "Use offline" on the slow-start card does not wait for the sign-in service any more
 
   let router = null, shell = null, checkedUid = null, destroyChip = null, lastKey = '';

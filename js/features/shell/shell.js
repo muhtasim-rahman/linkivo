@@ -14,6 +14,7 @@
 import { h } from '../../core/dom.js';
 import { icon } from '../../ui/icons.js';
 import { openMenu } from '../../ui/popover.js';
+import { attachHoldMenu } from './hold-menu.js';
 import { openAdminPanel } from '../../ui/admin-entry.js';   // v2.7.2
 import { isAdminAccount } from '../../core/admin.js';
 import { prefs } from '../../core/local-prefs.js';
@@ -135,6 +136,8 @@ export function mountShell({ router }) {
   const ring = h('span', { class: 'bar-ring' });
   const marker = h('span', { class: 'bar-marker', 'data-hidden': 'true', 'aria-hidden': 'true' }, ring);
   bar.replaceChildren(marker, ...BAR.map((it) => h('a', { class: ['bar-item', it.primary && 'bar-import'], href: it.href, 'data-tab': it.tab, 'aria-label': it.label, 'data-tip': it.label }, it.primary ? h('span', null, icon(it.icon, { size: 22 })) : icon(it.icon, { size: 22 }))));
+
+  const holdItem = bar.querySelector('[data-tab="menu"]'); if (holdItem) attachHoldMenu(holdItem, { router });   // v2.7.8 (owner): hold Menu for a chosen action
 
   // The ring: both edges go to the new tab's column, the leading edge quickly and the trailing edge a little later (timings in CSS variables).
   // If the ring was hidden (Import page) or not placed yet, it jumps to the new tab without animation and fades in.

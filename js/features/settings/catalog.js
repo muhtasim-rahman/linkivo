@@ -54,6 +54,7 @@ export const CATALOG = [
   { id: 'sidebarCollapsed', local: true, section: 'behavior', type: 'switch', key: 'ui.sidebarCollapsed', label: 'Collapse the sidebar', desc: 'Wide screens only.', default: false, keywords: ['navigation', 'sidebar'], since: '2.1.0' },
   { id: 'selBar', local: true, section: 'behavior', type: 'switch', key: 'ui.selBar', label: 'Actions for selected text', desc: 'On a computer, a small bar next to selected text (and on right click) with Copy and Search. Phones use their own menu.', default: true, keywords: ['select', 'selection', 'copy', 'text', 'highlight'], since: '2.6.12' },
   { id: 'pullReload', local: true, section: 'behavior', type: 'switch', key: 'ui.pullReload', label: 'Pull far to reload', desc: 'Phones only. A short pull refreshes the page; keep pulling a long way and let go to reload the app.', default: true, keywords: ['pull', 'refresh', 'reload', 'hold', 'gesture'], since: '2.5.7' },
+  { id: 'holdMenu', local: true, section: 'behavior', type: 'seg', key: 'ui.holdMenu', label: 'Hold the Menu button', desc: 'Phones only. Press and keep holding Menu in the bottom bar until the ring closes.', default: 'none', options: [{ value: 'none', label: 'Nothing' }, { value: 'profile', label: 'Open Profile' }, { value: 'settings', label: 'Open Settings' }, { value: 'vault', label: 'Lock or unlock folders' }, { value: 'docs', label: 'Open the help pages' }, { value: 'admin', label: 'Open admin panel', admin: true }], keywords: ['long press', 'bottom bar', 'shortcut', 'gesture'], since: '2.7.8' },
   { id: 'hideBar', section: 'behavior', type: 'switch', key: 'ui.hideBar', label: 'Hide bottom bar on scroll', desc: 'Phones only. The bar returns when you scroll up.', default: true, keywords: ['navigation', 'bottom bar', 'scroll'], since: '2.1.0' },
 
   // ---- Library and links (v2.2.0)
@@ -147,7 +148,7 @@ export const CATALOG = [
 /** v2.5.2: the ONE place that says which category a setting lives in and in which order. A setting missing here (or listed twice) is caught by the tests, so none can get lost. */
 export const LAYOUT = {
   appearance: ['theme', 'accent', 'fontSize', 'density', 'splash'],   // v2.6.4 (owner): Motion left the page (its entry and code stay; it follows the device setting)   // v2.6.2 (owner): Show thumbnails and Blur sensitive content moved to Library and links
-  behavior: ['pullReload', 'hideBar', 'toastTime', 'clipboard', 'selBar', 'chipPos'],   // v2.6.13: selBar and chipPos were missing here, so they never showed
+  behavior: ['pullReload', 'holdMenu', 'hideBar', 'toastTime', 'clipboard', 'selBar', 'chipPos'],   // v2.6.13: selBar and chipPos were missing here, so they never showed
   library: ['libView', 'folderView', 'libSort', 'gridCols', 'openIn', 'uiThumbs', 'blurSensitive', 'showUrl', 'goTarget', 'confirmDelete', 'slOn', 'slAuto', 'slProfile'],   // v2.6.13 (owner): the Save for later settings were hidden the same way
   search: ['searchRecent', 'searchPages'],
   random: ['rndRemember'],   // v2.6.4 (owner): pick mode, avoid recent and skip dead live in the Random page itself, so they are not repeated here

@@ -110,3 +110,15 @@ html[data-admin='true'] .avatar .avatar-admin { display: grid; }
 .lock-row[hidden] { display: none !important; }
 /* v2.5.1 (owner): the admin shield on the sidebar avatar was clipped by the badge's overflow:hidden and flickered in. The badge no longer clips; only the text column does. */
 .pf-badge { overflow: visible; } .pf-text { overflow: hidden; } .pf-avatar { position: relative; z-index: 1; }
+
+/* v2.7.8 (owner): hold the Menu button: a ring in the shape of the active marker fills (js/features/shell/hold-menu.js) */
+.hold-ring { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); pointer-events: none; animation: hold-in 160ms var(--ease); transition: opacity 160ms, transform 300ms var(--spring); }
+.hold-ring svg { display: block; overflow: visible; }
+.hold-ring rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: hold-fill var(--fill) linear forwards; }
+.hold-tip { position: absolute; left: 50%; bottom: calc(100% + 16px); transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-float); color: var(--text); font: 600 var(--fs-xs)/1 var(--font-ui); white-space: nowrap; }
+.bar-item:last-child .hold-tip { left: auto; right: 0; transform: none; }
+.hold-ring.is-off { opacity: 0; }
+.hold-ring.is-done { opacity: 0; transform: translate(-50%, -50%) scale(1.3); transition: opacity 300ms, transform 300ms var(--spring); }
+.hold-ring.is-done rect { stroke-dashoffset: 0; animation: none; }
+@keyframes hold-fill { to { stroke-dashoffset: 0; } }
+@keyframes hold-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } }

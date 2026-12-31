@@ -8,7 +8,7 @@
  *  - skipWaiting: a new worker takes over at once; the page reloads itself (js/core/update.js).
  * KEEP `VERSION` identical to app.json "version" and PRECACHE complete (both checked by @ Creator/tools/check.mjs).
  */
-const VERSION = '2.7.7';
+const VERSION = '2.7.8';
 const SHELL_CACHE = `linkivo-shell-${VERSION}`;
 const LIB_CACHE = 'linkivo-libs-v1';
 const NET_TIMEOUT_MS = 3000;
@@ -80,6 +80,7 @@ const PRECACHE = [
   '/css/components/toast.css',
   '/css/components/tooltip.css',
   '/css/components/unlock-burst.css',
+  '/css/components/update-card.css',
   '/css/core/base.css',
   '/css/core/layout.css',
   '/css/core/motion.css',
@@ -187,6 +188,7 @@ const PRECACHE = [
   '/js/core/session.js',
   '/js/core/settings-sync.js',
   '/js/core/shortcuts.js',
+  '/js/core/site-scope.js',
   '/js/core/sync-choice.js',
   '/js/core/tag-merge.js',
   '/js/core/undo-stack.js',
@@ -340,6 +342,7 @@ const PRECACHE = [
   '/js/features/shell/bin-card.js',
   '/js/features/shell/duplicates-card.js',
   '/js/features/shell/history-card.js',
+  '/js/features/shell/hold-menu.js',
   '/js/features/shell/install-banner.js',
   '/js/features/shell/install-card.js',
   '/js/features/shell/offline-notice.js',
@@ -355,7 +358,7 @@ const PRECACHE = [
   '/js/features/shell/shell-parts.js',
   '/js/features/shell/shell.js',
   '/js/features/shell/switch-account.js',
-  '/js/features/shell/update-prompt.js',
+  '/js/features/shell/update-card.js',
   '/js/features/splash/splash-start.js',
   '/js/features/splash/splash.js',
   '/js/features/vault/lock-job.js',

@@ -62,14 +62,18 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '', renew =
   const goFull = () => { const d = document; if (d.fullscreenElement) d.exitFullscreen && d.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen().catch(() => {}); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
   const fsChange = () => { const on = document.fullscreenElement === box; box.classList.toggle('is-fs', on); orient(on && video.videoWidth > video.videoHeight ? 'landscape' : ''); turn.hidden = !on || !(screen.orientation && screen.orientation.lock); full.replaceChildren(icon(on ? 'shrink' : 'expand', { size: 20 })); full.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen'); };
 
-  video.addEventListener('loadedmetadata', () => { box.style.setProperty('--vp-ar', String(clampAspect(video.videoWidth, video.videoHeight))); box.classList.remove('is-loading'); clock(); });
+  video.addEventListener('loadedmetadata', () => { clearTimeout(stall); box.style.setProperty('--vp-ar', String(clampAspect(video.videoWidth, video.videoHeight))); box.classList.remove('is-loading'); clock(); });
   video.addEventListener('loadeddata', () => box.classList.remove('is-loading'));
   video.addEventListener('waiting', () => box.classList.add('is-buffering'));
   for (const ev of ['playing', 'canplay', 'seeked']) video.addEventListener(ev, () => box.classList.remove('is-buffering', 'is-loading'));
   video.addEventListener('play', () => { sync(); wake(); }); video.addEventListener('pause', () => { sync(); wake(); }); video.addEventListener('ended', () => { sync(); wake(); });
   video.addEventListener('timeupdate', clock); video.addEventListener('durationchange', clock);
   video.addEventListener('volumechange', () => { const m = video.muted || video.volume === 0; mute.replaceChildren(icon(m ? 'volume-off' : 'volume', { size: 20 })); mute.setAttribute('aria-label', m ? 'Unmute' : 'Mute'); });
+  // v2.7.8: an address that answers with nothing at all never raises "error": after 20 s without even the video's size it counts as failed
+  let stall = 0;
+  const watch = () => { clearTimeout(stall); stall = setTimeout(() => { if (!gone && !video.readyState && box.isConnected) showError(); }, 20000); };
   const load = (url, at = 0) => {
+    watch();
     box.querySelector('.vp-err')?.remove(); box.classList.remove('is-error'); box.classList.add('is-loading');
     current = url; video.src = url; video.load();
     if (at > 0) video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
@@ -89,6 +93,7 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '', renew =
     Promise.resolve().then(renew).then((next) => { if (gone) return; if (next) load(next, at); else showError(); }, () => { if (!gone) showError(); });
   });
 
+  watch();
   big.addEventListener('click', toggle); play.addEventListener('click', toggle);
   const gestures = attachGestures(box, video, { toggle, seekBy, setVolume, fullscreen: () => { goFull(); wake(); } });
   turn.hidden = true; turn.addEventListener('click', () => { orient(sideways === 'landscape' ? 'portrait' : 'landscape'); wake(); });
@@ -114,5 +119,5 @@ export function createVideoPlayer({ src, title = 'Video', openHref = '', renew =
   });
   document.addEventListener('fullscreenchange', fsChange);
   sync(); wake();
-  return { el: box, dispose: () => { gone = true; clearTimeout(idleTimer); gestures.dispose(); if (sideways) orient(''); document.removeEventListener('fullscreenchange', fsChange); try { video.pause(); } catch { /* ignore */ } video.removeAttribute('src'); video.load(); } };
+  return { el: box, dispose: () => { gone = true; clearTimeout(stall); clearTimeout(idleTimer); gestures.dispose(); if (sideways) orient(''); document.removeEventListener('fullscreenchange', fsChange); try { video.pause(); } catch { /* ignore */ } video.removeAttribute('src'); video.load(); } };
 }

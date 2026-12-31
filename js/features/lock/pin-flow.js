@@ -52,7 +52,8 @@ export function stagePad(flow, { text = '', notice = '', submitLabel = 'Continue
     const lead = h('p', { class: 'pin-text', text });
     let settled = false;
     const end = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const pad = buildPinPad({ submitLabel, min: () => digits || (known ? getPinLen() : 0) || 4, max: () => digits || (known ? getPinLen() : 0) || 8, onSubmit: async (pin) => {
+    const pad = buildPinPad({ submitLabel, kind: digits ? 'vault' : 'app', min:   // only the six-digit folder code passes `digits`
+       () => digits || (known ? getPinLen() : 0) || 4, max: () => digits || (known ? getPinLen() : 0) || 8, onSubmit: async (pin) => {
       try {
         const bad = check ? await check(pin) : '';
         if (bad) { pad.shake(); pad.message(bad, 'error'); return; }

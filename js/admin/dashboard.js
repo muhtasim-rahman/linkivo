@@ -113,15 +113,19 @@ export async function overview(ctx) {
   const again = (source) => { const b = h('button', { type: 'button', class: 'adm-btn', text: 'Check again' }); b.addEventListener('click', () => run(b, () => source.load(true))); return b; };
   function drawSource(src, r, days) {
     if (!r.configured) return [h('p', { class: 'adm-fine', text: `Setup needed: ${(r.missing || []).join(', ')}. See docs/ANALYTICS-SETUP.md.` }), h('div', { class: 'adm-row' }, again(src), h('button', { type: 'button', class: 'adm-btn', text: 'Add the IDs', on: { click: () => ctx.go('control', 'analytics') } }))];
-    if (r.error) return [h('p', { class: 'adm-fine', text: `The service answered with an error: ${r.error}` }), again(src)];
+    // v2.7.8: an error says what to do; the last numbers that did arrive stay on the card
+    const problem = !r.error ? null : h('div', { class: 'adm-srcerr', role: 'alert' }, h('p', { text: r.error }),
+      r.data ? h('small', { text: `The numbers below are from ${when(r.at) || 'an earlier check'}.` }) : null,
+      h('div', { class: 'adm-row' }, /^https:\/\/console\.(developers|cloud)\.google\.com\//.test(r.fix || '') ? h('a', { class: 'adm-btn is-main', href: r.fix, target: '_blank', rel: 'noopener', text: 'Open the Enable page' }) : null, again(src)));
+    if (problem && !r.data) return [problem];
     const d = r.data || {}, strip = (...a) => h('div', { class: 'adm-strip' }, ...a.map(([l, v]) => stat(l, v)));
     const chart = (key, unit) => areaChart(fillDays(d.series, key, src.id === 'worker' ? Math.min(days, 30) : days), unit);
     const lists = (...all) => h('div', { class: 'adm-lists' }, ...all.map(([title, rows]) => h('div', null, h('h4', { text: title }), rankList(rows))));
     const foot = h('p', { class: 'adm-fine', text: `Read ${when(r.at) || 'just now'}` });
-    if (src.id === 'worker') return [strip(['Requests', fmt(d.requests)], ['Errors', fmt(d.errors)], ['CPU typical', `${d.cpu50 ?? '-'} ms`], ['CPU slowest', `${d.cpu99 ?? '-'} ms`]), meter('Today, of 100,000 free', fmt(d.today), (d.today / 100000) * 100), chart('requests', 'requests'), foot];
-    if (src.id === 'visitors') return [strip(['Page views', fmt(d.views)], ['Visits', fmt(d.visits)]), chart('views', 'page views'), lists(['Countries', (d.countries || []).map(([c, n]) => [country(c), n])], ['Pages', d.pages], ['Came from', d.referrers]), foot];
-    if (src.id === 'ga') return [strip(['Users', fmt(d.users)], ['Page views', fmt(d.views)]), chart('views', 'page views'), lists(['Countries', d.countries], ['Pages', d.pages]), foot];
-    return [strip(['Clicks', fmt(d.clicks)], ['Impressions', fmt(d.impressions)], ['Click rate', `${d.ctr ?? 0}%`], ['Position', d.position ?? '-']), chart('clicks', 'clicks'), lists(['Searches', d.queries], ['Pages', d.pages]), h('p', { class: 'adm-fine', text: 'Search Console data is two or three days behind.' }), foot];
+    if (src.id === 'worker') return [...(problem ? [problem] : []), strip(['Requests', fmt(d.requests)], ['Errors', fmt(d.errors)], ['CPU typical', `${d.cpu50 ?? '-'} ms`], ['CPU slowest', `${d.cpu99 ?? '-'} ms`]), meter('Today, of 100,000 free', fmt(d.today), (d.today / 100000) * 100), chart('requests', 'requests'), foot];
+    if (src.id === 'visitors') return [...(problem ? [problem] : []), strip(['Page views', fmt(d.views)], ['Visits', fmt(d.visits)]), chart('views', 'page views'), lists(['Countries', (d.countries || []).map(([c, n]) => [country(c), n])], ['Pages', d.pages], ['Came from', d.referrers]), foot];
+    if (src.id === 'ga') return [...(problem ? [problem] : []), strip(['Users', fmt(d.users)], ['Page views', fmt(d.views)]), chart('views', 'page views'), lists(['Countries', d.countries], ['Pages', d.pages]), foot];
+    return [...(problem ? [problem] : []), strip(['Clicks', fmt(d.clicks)], ['Impressions', fmt(d.impressions)], ['Click rate', `${d.ctr ?? 0}%`], ['Position', d.position ?? '-']), chart('clicks', 'clicks'), lists(['Searches', d.queries], ['Pages', d.pages]), h('p', { class: 'adm-fine', text: 'Search Console data is two or three days behind.' }), foot];
   }
   async function refresh(all = false) {
     await readBase();

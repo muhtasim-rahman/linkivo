@@ -10,7 +10,8 @@
 import { h } from '../core/dom.js';
 import { call, say, myUid, sendReset } from './api.js';
 import { when, fmt, flash, run, askConfirm, bones, working } from './kit.js';
-import { avatar, emailNode, masked } from './people.js';
+import { avatar, emailNode, idNode, masked } from './people.js';
+import { FIREBASE_CONFIG } from '../core/config.js';
 
 const FRESH = 60000;
 const day = (v) => (v ? new Date(v).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -49,14 +50,16 @@ export function accountCard(ctx) {
     const ask = (question, work) => (b) => run(b, async () => { const ok = await askConfirm(question); if (ok) await working(b, () => work(ok)); });
     const acts = [];
     if (email) acts.push({ label: 'Write e-mail', icon: 'mega', run: () => location.assign(`mailto:${email}`) });
+    // v2.7.8 (owner): both e-mails can always be sent (to yourself too): they only deliver a message
+    if (isAdmin && c.data && email) {
+      acts.push({ label: 'Reset password', icon: 'key', run: ask({ title: 'Send a password reset e-mail?', text: `It goes to ${masked(email)}.${ways.length && !ways.includes('password') ? ' This account signs in with Google: the link lets them add a password.' : ''}`, action: 'Send' }, async () => { await sendReset(email); flash('Reset e-mail sent'); }) });
+      if (!a.verified) acts.push({ label: 'Send verification', icon: 'check', run: ask({ title: 'Send the verification e-mail?', text: `It goes to ${masked(email)}.`, action: 'Send' }, async () => { await act('sendverify', { apiKey: FIREBASE_CONFIG.apiKey }); flash('Verification e-mail sent'); }) });
+    }
     if (mayAct && c.data) {
-      if (ways.includes('password') && email) {
-        acts.push({ label: 'Reset password', icon: 'key', run: ask({ title: 'Send a password reset e-mail?', text: `It goes to ${masked(email)}.`, action: 'Send' }, async () => { await sendReset(email); flash('E-mail sent'); }) });
-        if (d.auth && !a.verified) acts.push({ label: 'Mark verified', icon: 'check', run: ask({ title: 'Mark the e-mail as verified?', text: `Only do this when you know ${masked(email)} really belongs to ${who}.`, action: 'Mark verified' }, async () => { await act('verify'); await after('E-mail marked as verified'); }) });
-      }
+      if (d.auth && !a.verified && email) acts.push({ label: 'Mark verified', icon: 'check', kind: 'quiet', run: ask({ title: 'Mark the e-mail as verified?', text: `Only do this when you know ${masked(email)} really belongs to ${who}.`, action: 'Mark verified' }, async () => { await act('verify'); await after('E-mail marked as verified'); }) });
       acts.push({ label: 'Sign out all', icon: 'lock', run: ask({ title: `Sign ${who} out everywhere?`, text: 'Every device has to sign in again within an hour.', action: 'Sign out' }, async () => { await act('signout'); await after('Signed out'); }) });
       if (leaving) acts.push({ label: 'Keep account', icon: 'back', run: ask({ title: `Keep ${who}?`, text: 'The planned deletion is cancelled and the account works as before.', action: 'Keep account' }, async () => { await act('keep'); await after('Deletion cancelled'); }) });
-      if (!d.level && !leaving) acts.push({ label: 'Make moderator', icon: 'users', run: ask({ title: `${who} becomes a moderator?`, text: 'They can handle reports, the sensitive lists and shared pages. They need their own admin PIN.', pin: true, action: 'Make moderator' }, async (ok) => { await call('/admin/team', { op: 'add', email, level: 'moderator', confirm: ok.pin }); await after('Added as moderator'); }) });
+      if (!d.level && !leaving) acts.push({ label: 'Make moderator', icon: 'users', run: ask({ title: `${who} becomes a moderator?`, text: 'They can handle reports, the sensitive rules and shared pages. They need their own admin PIN.', pin: true, action: 'Make moderator' }, async (ok) => { await call('/admin/team', { op: 'add', email, level: 'moderator', confirm: ok.pin }); await after('Added as moderator'); }) });
       acts.push(disabled ? { label: 'Enable', icon: 'check', run: (b) => run(b, async () => { await act('enable'); await after('Account enabled'); }) }
         : { label: 'Disable', icon: 'x', kind: 'danger', run: ask({ title: `Disable ${who}?`, text: 'They cannot sign in until you enable the account. Nothing is deleted.', pin: true, action: 'Disable', danger: true }, async (ok) => { await act('disable', { confirm: ok.pin }); await after('Account disabled'); }) });
     }
@@ -66,10 +69,11 @@ export function accountCard(ctx) {
       chips: [disabled ? ['Disabled', 'bad'] : leaving ? ['Being deleted', 'warn'] : ['Active', 'good'], d.level ? [d.level, 'good'] : null, ...ways.map((w) => [WAY[w] || w]), c.data && d.auth ? [a.verified ? 'E-mail verified' : 'E-mail not verified', a.verified ? 'good' : 'warn'] : null],
       stats: c.data ? [['Links', n.links == null ? '-' : fmt(n.links)], ['Folders', n.folders == null ? '-' : fmt(n.folders)], ['Open reports', n.reports == null ? '-' : fmt(n.reports)]] : [],
       sections: [
-        { title: 'Account', rows: [['E-mail', email ? emailNode(email) : '', { wide: true }], ['Account id', u.uid, { copy: true, wide: true }], ['Joined', day(user.created_at || u.created || a.created)], ['Last sign-in', day(a.login)], ['Last seen', day(user.last_seen_at || u.seen)]] },
+        { title: 'Account', rows: [['E-mail', email ? emailNode(email) : '', { wide: true }], ['Account id', idNode(u.uid), { wide: true }], ['Joined', day(user.created_at || u.created || a.created)], ['Last sign-in', day(a.login)], ['Last seen', day(user.last_seen_at || u.seen)]] },
         counted.length ? { title: 'Library, counts only', rows: counted } : null,
         c.error ? { note: c.error } : { title: 'Profile', rows: about, note: about.some((x) => x[1]) ? '' : 'The profile is empty.' },
         c.data ? { title: 'Devices', node: devicesNode(d.devices || []) } : null,
+        c.data && !d.auth ? { note: 'Sign-in details (photo, sign-in ways, verified or not) could not be read. Check the Worker’s service account in the setup check.' } : null,
         { note: 'Profile details and counts only. Nobody’s links or folders, by design.' }].filter(Boolean),
       actions: acts };
   }

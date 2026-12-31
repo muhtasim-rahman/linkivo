@@ -68,7 +68,23 @@ function videoTab({ link, meta, engine }) {
     return { el: h('div', { class: 'pv-tabbody' }, player.el), dispose: player.dispose };
   }
   const { wrap, frame: f } = frame(v.src, `Video: ${link.title || link.host}`, { allow: 'fullscreen; picture-in-picture; encrypted-media' });
-  return { el: h('div', { class: 'pv-tabbody' }, wrap), dispose: () => { f.src = 'about:blank'; } };
+  const body = h('div', { class: 'pv-tabbody' }, wrap);
+  let player = null;
+  // v2.7.8 (owner: a failed video showed no Microlink button): a page shown in a frame can not tell us it failed, so the button is always under it
+  // (not for YouTube or Vimeo, whose own players work, and never for a locked link: that address stays with us)
+  if (!link.lk && !/(youtube(-nocookie)?\.com|youtu\.be|vimeo\.com)\//.test(v.src)) {
+    const btn = actionBtn('zap', 'Video not playing? Try Microlink', async () => {
+      btn.disabled = true;
+      const ml = await microlinkMeta(link.url), next = ml && ml.video ? videoSource(link, { video: ml.video }) : null;
+      btn.disabled = false;
+      if (!next || next.src === v.src) { toast(ml ? 'Microlink found no other address for this video.' : failureNote(), { type: 'error' }); return; }
+      if (engine && engine.patchLinkMeta && link.id) engine.patchLinkMeta(link.id, { video: ml.video }).catch(() => {});
+      f.src = 'about:blank';
+      if (next.kind === 'file') { player = createVideoPlayer({ src: next.src, title: link.title || 'Video', openHref: safeHref(link.url) }); body.replaceChildren(player.el); } else { f.src = next.src; btn.remove(); }
+    });
+    body.append(h('div', { class: 'pv-vretry' }, btn));
+  }
+  return { el: body, dispose: () => { f.src = 'about:blank'; player?.dispose(); } };
 }
 
 function imageTab(src, alt, extra = null, fl = '') {

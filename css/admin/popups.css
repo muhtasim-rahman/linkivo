@@ -99,3 +99,47 @@
 .adm-more-row > span:nth-child(2) { flex: 1; }
 .adm-more-row > .adm-ic:last-child { color: var(--sub); }
 .adm-more-row[aria-current='page'] { color: var(--accent-text); background: var(--accent-soft); }
+
+/* ---- v2.7.8 (owner): on a phone every question is a bottom sheet */
+.adm-dlg.is-sheet { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; max-height: 90dvh; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + var(--safe-b)); }
+.adm-dlg.is-sheet[open] { animation: adm-up var(--t-large) var(--ease); }
+.adm-dlg.is-sheet > .adm-grab { margin-bottom: var(--s3); }
+.adm-dlg.is-sheet .adm-dlg-row > * { flex: 1; min-height: 46px; justify-content: center; }
+/* the person at the top of More: a larger photo, name and e-mail close together (the buttons keep a 44px hit area) */
+.adm-more-who .adm-av { width: 54px; height: 54px; font-size: 21px; }
+.adm-more-who > div { gap: 0; }
+.adm-more-who .adm-mail { gap: 4px; }
+.adm-more-who .adm-mail-b { gap: 0; }
+.adm-more-who .adm-mail .adm-ib { position: relative; width: 30px; height: 26px; }
+.adm-more-who .adm-mail .adm-ib::after { content: ''; position: absolute; inset: -9px -5px; }
+/* a search box with text shows its clear button only, never the "/" hint too */
+.adm-searchbox:has(input:not(:placeholder-shown)) .adm-kbd { display: none; }
+.adm-tabs { overflow-y: hidden; }
+.adm-tabs > .adm-tab { flex: none; }
+/* Add rules, and what Undo will do */
+.adm-addr .adm-seg { display: flex; margin-bottom: var(--s3); }
+.adm-addr .adm-seg-b { min-height: 38px; }
+.adm-addr-ta { width: 100%; box-sizing: border-box; min-height: 148px; resize: vertical; font: 500 var(--fs-sm)/1.7 var(--font-mono); white-space: pre; }
+.adm-addr-sum { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; margin: var(--s2) 0 0; }
+.adm-dlg.is-editor.adm-addr { width: min(460px, calc(100vw - 32px)); }
+.adm-dlg.is-sheet.is-editor.adm-addr { width: 100%; }
+.adm-undo { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.adm-undo b, .adm-dlg-p b { color: var(--text); font-weight: 700; }
+.adm-dlg-p p { margin: 0 0 var(--s2); }
+
+.adm-srcerr { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line-strong); border-left: 3px solid var(--warn, #d9a13a); border-radius: var(--r-control); background: var(--surface-2); }
+.adm-srcerr p { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; } .adm-srcerr small { color: var(--sub); font-size: var(--fs-xs); }
+.adm-srcerr .adm-row { flex-wrap: wrap; } .adm-srcerr a.adm-btn { text-decoration: none; }
+
+/* ---- v2.7.8 (owner): backup is one narrow column: export, then a drop box and a compact preview */
+.adm-bkwrap { grid-template-columns: minmax(0, 720px); }
+.adm-drop { display: grid; justify-items: center; gap: 4px; padding: var(--s5) var(--s4); border: 1.5px dashed var(--line-strong); border-radius: var(--r-group); background: var(--surface-2); color: var(--sub); font: 500 var(--fs-sm)/1.4 var(--font-ui); cursor: pointer; transition: border-color var(--t-micro), background var(--t-micro); }
+.adm-drop[hidden] { display: none; }
+.adm-drop b { color: var(--text); font-size: var(--fs); } .adm-drop > * { pointer-events: none; }
+.adm-drop.is-over, .adm-drop:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.adm-bk-meta { display: grid; gap: 2px; overflow-wrap: anywhere; } .adm-bk-meta span { color: var(--sub); font-weight: 500; font-size: var(--fs-xs); }
+.adm-bk-list { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--s2); border: 0; }
+.adm-bk-list li { display: grid; gap: 2px; align-content: start; justify-content: start; padding: 10px var(--s3); border: 1px solid var(--line); border-radius: 10px; }
+.adm-bk-list li b { font: 700 var(--fs-lg)/1.1 var(--font-brand); } .adm-bk-list li span { color: var(--sub); font-size: var(--fs-xs); line-height: 1.35; }
+.adm-bk-found .adm-seg { justify-self: start; } .adm-bk-row.is-end { justify-content: flex-end; }
+.adm-hidden-user { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }

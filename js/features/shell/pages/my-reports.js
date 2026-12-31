@@ -2,7 +2,7 @@
  * Linkivo — js/features/shell/pages/my-reports.js  (v2.7.5; v2.7.7)
  * Purpose: the Profile row "My reports" and its popup (owner). v2.7.7: one card per report: what it is about, what you said, what an admin did about it (in words), and named
  *          buttons: Preview (when the link is in your library), Open (new tab), Cancel report (while nobody has decided). The account's list comes from the Worker (/reports/mine),
- *          which keeps a decision for 7 days; a guest sees this device's list.
+ *          which keeps a decision for 30 days; a guest sees this device's list.
  * API: mergeReports(server | null, local, account) -> [{ key, state, t, c, o, m, u, ts }]   (pure, tested)
  *      stateLabel(report, now?) -> [text, kind, explanation, icon]      myReportsRow({ engine, router, guest }) -> { el, refresh() }
  */
@@ -35,7 +35,7 @@ export function stateLabel(r, now = Date.now()) {
   if (r.state === 'blur') return safeSaid ? ['Not accepted', '', 'An admin kept this site covered for everyone.', 'eye-off']
     : ['Accepted', 'good', 'An admin covered this site: it is blurred for everyone.', 'check'];
   if (r.state === 'dismiss') return ['Closed', '', 'An admin closed it without changing anything.', 'check'];
-  if (r.state === 'local' && r.ts && now - r.ts > 7 * 864e5) return ['Closed', '', 'It is no longer in the waiting list. Decisions are shown for 7 days.', 'check'];
+  if (r.state === 'local' && r.ts && now - r.ts > 30 * 864e5) return ['Closed', '', 'It is no longer in the waiting list. Decisions are shown for 30 days.', 'check'];
   return ['On this device', '', 'Kept on this device only.', 'flag'];
 }
 

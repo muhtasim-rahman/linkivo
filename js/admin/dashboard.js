@@ -13,6 +13,7 @@ import { fmt, when, bones, emptyState, run } from './kit.js';
 import { areaChart, rankList, fillDays, hideTip } from './charts.js';
 import { prefs } from '../core/local-prefs.js';
 import { ic } from './icons.js';
+import { accessNode } from './roles.js';
 
 const SERIES = [['links', 'Links saved'], ['accounts', 'New accounts'], ['active', 'Active accounts']];
 const SOURCES = [['worker', 'cloud', 'Worker traffic', 'Cloudflare'], ['visitors', 'users', 'Visitors', 'Cloudflare Web Analytics'], ['ga', 'pulse', 'Audience', 'Google Analytics'], ['gsc', 'search', 'Google Search', 'Search Console']];
@@ -142,6 +143,8 @@ export async function overview(ctx) {
   const el = h('div', { class: 'adm-ov' },
     full ? h('div', { class: 'adm-kpis' }, ...kpiEls.map((k) => k.el)) : null,
     needs.el,
+    // v2.7.9 (owner): a moderator's overview says plainly what the level allows
+    full ? null : h('section', { class: 'adm-card adm-yours' }, h('h2', { class: 'adm-h' }, ic('key', 15), h('span', { text: 'Your access: moderator' })), accessNode(level)),
     full ? h('div', { class: 'adm-dash' }, growth.el, system, traffic.el, usage.el) : null);
   const first = (async () => { try { await refresh(true); } catch (e) { ctx.fail(e); needs.fail(say(e.code)); } })();
   return { el, refresh: () => refresh(false), ready: first };

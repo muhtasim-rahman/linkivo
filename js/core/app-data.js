@@ -10,13 +10,13 @@ import { registerVaultMoveJob } from '../features/vault/lock-job.js';   // v2.5.
 import { toast } from '../ui/toast.js';
 import { createLocalEngine } from '../engine/local-engine.js';
 import { createCloudEngine } from '../engine/cloud-engine.js';
-import { createSupabaseAdapter } from '../engine/supabase-adapter.js';
+import { createSupabaseAdapter, metaLookup } from '../engine/supabase-adapter.js';
 import { CACHE_DB } from './config.js';
 import { createJobQueue } from '../engine/job-queue.js';
 import { registerImportJobs, pruneJobs } from '../features/import/import-job.js';
 import { registerCheckJob } from '../features/check/check-job.js';
 import { checkLinks } from './worker-client.js';
-import { fetchMeta, whoami, setMasterReader } from './worker-client.js';
+import { fetchMeta, whoami, setMasterReader, masterLookup } from './worker-client.js';
 import { createDeviceService } from './devices.js';
 import { loadFirebase } from './firebase-loader.js';
 import { log } from './logger.js';
@@ -54,8 +54,8 @@ export async function initData(session) {
     registerVaultMoveJob({ queue, engine, getHistory: () => history });
     engine.subscribe((e) => { if (e.type === 'write-rejected') toast('Some changes could not be saved to your account. They are still on this device.', { type: 'error' }); });
     engine.subscribe((e) => { if (e.type === 'vault-failed') { closeVaultLocal(); toast('Locked folders were closed because they could not be saved. Unlock again and retry.', { type: 'error' }); } });
-    setMasterReader(session.mode === 'account' ? (key) => engine.adapter.get(`metaMaster/${key}`) : null);   // v2.6.1: an account reads single records of the shared list straight from the database (guests ask the Worker)
-    registerImportJobs({ queue, engine, fetchMeta }); // v2.2.0: import and title-fetch handlers must exist before start() resumes interrupted jobs
+    setMasterReader(metaLookup);   // v2.7.9: accounts and guests read the shared list straight from the database, many keys in one call
+    registerImportJobs({ queue, engine, fetchMeta, lookup: masterLookup }); // v2.2.0: import and title-fetch handlers must exist before start() resumes interrupted jobs
     stopAwake = watchQueue(queue, () => prefs.get('import.keepAwake', true) !== false);   // v2.7.4: any background task keeps the screen on
     await queue.start();
     pruneJobs(queue).catch(() => {});

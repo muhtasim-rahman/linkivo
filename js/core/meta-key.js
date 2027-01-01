@@ -1,7 +1,7 @@
 /**
  * Linkivo — js/core/meta-key.js  (v2.6.1)
- * Purpose: the app's half of the shared master list of page details (Realtime Database node metaMaster). The Worker writes it; a signed-in app reads single records
- *          directly, so a link somebody already looked up needs no Worker call at all. Everything here is PURE and a MIRROR of the helpers in
+ * Purpose: the app's half of the shared master list of page details (database table meta_master). The Worker writes it; the app looks up the keys of its own
+ *          addresses directly, so a link somebody already looked up needs no Worker call at all. Everything here is PURE and a MIRROR of the helpers in
  *          @ Creator/worker/worker.js (normalizeKeyUrl, metaKey, sharable, masterAction, fromRecord). @ Creator/tests/v261-client.test.mjs proves both sides give the same key.
  * API: normalizeKeyUrl(href) -> string|null   metaKey(href) -> Promise<string|null> (22 chars)   sharable(urlOrHref) -> boolean   masterAction(rec, now) -> 'hit'|'weakhit'|'live'
  *      recordToResult(rec, input) -> the same result shape /meta returns   hasFlag(fl, 'a'|'v')   FLAGS   MASTER_FRESH_MS

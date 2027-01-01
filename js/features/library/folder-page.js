@@ -117,7 +117,8 @@ export async function mount(container, ctx) {
   // v2.4.1 (owner): after Back or Forward the folder comes back as it was left (search, domain row, scope, sort, view and scroll); a fresh visit starts clean
   const stateKey = `folder:${isFav ? 'fav' : isSaved ? 'saved' : fid}`;
   const saved = takePageState(stateKey, { pop: ctx.pop === true });
-  if (saved) Object.assign(st, { q: saved.q, domain: saved.domain, scope: saved.scope, sort: saved.sort, view: saved.view });
+  // v2.7.9 (owner): the random order is part of the page too: closing a preview shows the same order; only leaving, Refresh or a reload shuffles again
+  if (saved) Object.assign(st, { q: saved.q, domain: saved.domain, scope: saved.scope, sort: saved.sort, view: saved.view, seed: saved.seed || st.seed });
   const pager = createPager({ scroller, noun: 'links', endText: 'End of list', onGrow: () => update() });   // v2.6.3 (owner): a muted "End of list" under the last link   // v2.4.3: 100 links at a time, the next 100 while scrolling
   if (saved && saved.limit) { st.limitKey = [saved.q, saved.domain, saved.scope, saved.sort].join('|'); pager.setLimit(saved.limit); }
   reshuffle = () => { st.seed = Math.random().toString(36).slice(2); if (st.sort === 'random') update(); };
@@ -478,7 +479,7 @@ export async function mount(container, ctx) {
   if (showId) reveal(showId);
   else if (saved && saved.scroll > 0) requestAnimationFrame(() => requestAnimationFrame(() => { scroller.scrollTop = saved.scroll; }));   // after the list has laid out
   inPlace = () => { vl?.refresh(); update(); softIn(body, { from: 0.3, ms: 280 }); return true; };   // v2.6.9 (owner): the refreshed list eases in, no hard cut   // v2.6.8: Refresh and pull-to-refresh rebuild only the list, never the header and filters
-  return () => { inPlace = null; clearTimeout(gateT); roEdit && roEdit.disconnect(); stopSticky(); stopDrag(); guard.stop(); stopHold(); range.detach(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
+  return () => { inPlace = null; clearTimeout(gateT); roEdit && roEdit.disconnect(); stopSticky(); stopDrag(); guard.stop(); stopHold(); range.detach(); offPrefs.forEach((o) => o()); savePageState(stateKey, { q: st.q, domain: st.domain, scope: st.scope, sort: st.sort, view: st.view, seed: st.seed, scroll: scroller.scrollTop, limit: pager.limit() }); reshuffle = null; pager.destroy(); off(); offKeys(); removeDock(); detachChips(); scroller.removeEventListener('scroll', onTopScroll); topBtn.remove(); cancelAnimationFrame(raf); clearTimeout(t); vl?.destroy(); };
 }
 
 let inPlace = null;   // v2.6.8: set by the mounted page (refresh() below answers true when it was used)

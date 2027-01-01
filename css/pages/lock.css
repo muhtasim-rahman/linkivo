@@ -11,28 +11,30 @@
 .lock-link.is-quiet { color: var(--sub); }
 .pin-sheet .pin-forgot { display: block; margin: var(--s2) auto 0; }   /* v2.5.4: Forgot PIN? under the keypad of a PIN gate popup */
 @media (hover: hover) { .lock-link:hover { text-decoration: underline; } }
-.pin { display: grid; justify-items: center; gap: var(--s3); width: 100%; outline: none; }
-.pin .pin-grid { margin-top: 6px; }   /* v2.6.8 (owner): a small extra gap between the upper part (dots, message) and the keypad */
-.pin-dots { display: flex; justify-content: center; align-items: center; gap: 14px; min-height: 22px; }
-.pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); background: transparent; transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease); }
+/* v2.7.9 (owner, design B): open round keys. No boxes and no drawings: large numbers that fill the width, so there is no empty strip beside them and
+   the whole pad (about 320px) fits a short phone without scrolling. App PIN and Folder code differ only by the small icon and name on top. */
+.pin { display: grid; justify-items: center; gap: var(--s2); width: 100%; outline: none; }
+.pin-kind { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--sub); font: 600 var(--fs-sm)/1.2 var(--font-brand); }
+.pin-kind svg { color: var(--accent-text); }
+.pin-dots { display: flex; justify-content: center; align-items: center; gap: 14px; min-height: 28px; }
+.pin-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: transparent; transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease); }
 .pin-dot.is-more { border-style: dashed; opacity: 0.55; animation: pin-more var(--t-std) var(--ease); }
 @keyframes pin-more { from { transform: scale(0.4); opacity: 0; } }
-.pin-dot.is-on { background: var(--accent); border-color: var(--accent); transform: scale(1.08); }
+.pin-dot.is-on { background: var(--accent); border-color: var(--accent); transform: scale(1.15); }
 .pin-dots.is-shake { animation: pin-shake 360ms var(--ease); }
 @keyframes pin-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
-.pin-msg { margin: 0; min-height: 20px; font-size: var(--fs-sm); color: var(--sub); } .pin-msg.is-error { color: var(--danger, #dc2626); }
-.pin-grid { display: grid; grid-template-columns: repeat(3, 64px); gap: 14px; justify-content: center; }
-.pin-key { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 22px / 1 var(--font-brand); cursor: pointer; transition: background-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease), opacity var(--t-std) var(--ease); touch-action: manipulation; }
-.pin-key:active:not(:disabled) { transform: scale(0.93); background: var(--surface-2); }
-.pin-key.is-go { background: var(--accent-strong); color: var(--accent-fg); border-color: transparent; } .pin-key.is-aux { color: var(--sub); }
-.pin-key:disabled { opacity: 0.4; cursor: default; }
-@media (hover: hover) { .pin-key:hover:not(:disabled):not(.is-go) { background: var(--surface-2); } }
-.pin-sheet { display: grid; justify-items: center; gap: var(--s3); padding-bottom: var(--s3); } .pin-sheet .pin-text { margin: 0; text-align: center; color: var(--sub); font-size: var(--fs-sm); }
-@media (max-height: 640px) { .pin-grid { gap: 10px; grid-template-columns: repeat(3, 56px); } .pin-key { width: 56px; height: 56px; } .lock-mark { display: none; } }
-@media (prefers-reduced-motion: reduce) { .lock, .pin-dots.is-shake { animation: none; } }
-/* v2.5.1: a key typed on the physical keyboard flashes like a press; the PIN flow popup (one popup for all steps) */
-.pin-key.is-hit { background: var(--surface-2); transform: scale(0.93); }
+.pin-msg { margin: 0; min-height: 20px; font-size: var(--fs-sm); color: var(--sub); text-align: center; } .pin-msg.is-error { color: var(--danger, #dc2626); }
+.pin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; width: 100%; max-width: 340px; }
+.pin-key { display: grid; place-items: center; width: 100%; height: 56px; border: 0; border-radius: 28px; background: transparent; color: var(--text); font: 500 26px / 1 var(--font-brand); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease), opacity var(--t-std) var(--ease); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pin-key:active:not(:disabled), .pin-key.is-hit { transform: scale(0.95); background: var(--surface-2); }
+.pin-key.is-go { color: var(--accent-text); } .pin-key.is-aux { color: var(--sub); }
+.pin-key:disabled { opacity: 0.35; cursor: default; }
 .pin-key:focus { outline: none; }
+@media (hover: hover) { .pin-key:hover:not(:disabled) { background: var(--surface-2); } }
+.pin-sheet { display: grid; justify-items: center; gap: var(--s3); padding-bottom: var(--s3); } .pin-sheet .pin-text { margin: 0; text-align: center; color: var(--sub); font-size: var(--fs-sm); }
+@media (max-height: 640px) { .pin-key { height: 48px; } .lock-mark { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lock, .pin-dots.is-shake { animation: none; } }
+/* v2.5.1: the PIN flow popup (one popup for all steps) */
 .pf-body { display: grid; gap: var(--s3); } .pf-body .pin-text { margin: 0; color: var(--sub); font-size: var(--fs-sm); }
 .pf-actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; }
 .pf-work { display: grid; justify-items: center; gap: var(--s3); padding: var(--s5) 0; color: var(--sub); font-size: var(--fs-sm); text-align: center; }
@@ -49,7 +51,7 @@
 .pf-back { display: block; margin: var(--s2) auto 0; }
 
 /* ---- v2.6.3 (owner): the lock screen on a phone uses the whole width. The keys are wide rounded keys that stretch edge to edge (they were small circles with big gaps on the sides), the heading stays
-   at the top and the keypad sits low where the thumb is. Popups that carry a keypad (PIN gates) keep the compact circles. ---- */
+   at the top and the keypad sits low where the thumb is. ---- */
 .lock-why { margin: -4px 0 0; padding-bottom: clamp(3px, 0.8vh, 8px);   /* v2.6.12 (owner): the gap between this note and the keypad follows the DEVICE HEIGHT. PC (mouse): small, 3 to 8 px. It is padding, not margin, so it never collapses into the keypad's own margin (that is why v2.6.11 changed only the PC: on a phone the 10 px margin merged with the keypad's 8 px and grew by 2 px). ! old (v2.6.11): margin: -4px 0 10px */ color: var(--sub); font-size: var(--fs-xs); text-align: center; }   /* v2.6.7: lives inside .pin, under the dots */
 @media (max-width: 640px) {
   .lock { align-items: stretch; padding-left: var(--s3); padding-right: var(--s3); }
@@ -58,13 +60,10 @@
   .lock-card { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100%; align-content: center; gap: 6px; padding-block: var(--s4); }
   .lock-mark { margin-top: clamp(12px, 4vh, 36px); margin-bottom: 4px; }
   .lock-who { margin: 0 0 var(--s2); }
-  .lock .pin { gap: var(--s3); }
-  .lock .pin .pin-grid { margin-top: 8px; }   /* v2.6.8 (owner) */
-  .lock .pin-dots { gap: 16px; } .lock .pin-dot { width: 15px; height: 15px; }
+  .lock .pin-dots { gap: 16px; } .lock .pin-dot { width: 13px; height: 13px; }
   .lock .pin-msg { min-height: 0; } .lock .pin-msg:empty { display: none; }
-  .lock .pin-grid { width: min(100%, 316px); margin-inline: auto; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .lock .pin-key { width: 100%; height: clamp(54px, 8.5vh, 62px); border-radius: 18px; font-size: 22px; }
-  .lock .pin-key svg { width: 22px; height: 22px; }
+  .lock .pin-grid { max-width: 360px; margin-top: 6px; }
+  .lock .pin-key { height: clamp(52px, 8.5vh, 64px); font-size: 28px; }
   .lock-links { margin-top: var(--s2); padding-bottom: var(--s2); }
 }
 
@@ -83,27 +82,5 @@
 @keyframes lock-turn { from { transform: rotate(0); } 50% { transform: rotate(-14deg) scale(1.08); } to { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { .lock.is-opening .lock-mark { animation: none; } }
 
-/* ---- v2.7.8 (owner): App PIN and Folder code are two different places ---------------------------------------------------------------------- */
-.pin-head { display: grid; justify-items: center; gap: 8px; }
-.pin-art svg { display: block; overflow: visible; }
-.pin-art .a-body { fill: var(--pin-soft); stroke: var(--pin); stroke-width: 2.5; }
-.pin-art .a-line { stroke: var(--pin); stroke-width: 2.5; stroke-linecap: round; }
-.pin-art .a-fill { fill: var(--pin); }
-.pin-art .a-hole { fill: var(--surface); } .pin-art .a-hole-l { stroke: var(--surface); stroke-width: 2.5; stroke-linecap: round; }
-.pin-art .a-dial { transform: rotate(var(--turn, 0deg)); transform-origin: 40px 35px; transition: transform 320ms var(--spring); }
-.pin-kind { display: flex; align-items: baseline; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--pin-soft); }
-.pin-kind b { color: var(--pin); font: 700 var(--fs-sm)/1.2 var(--font-brand); }
-.pin-kind span { color: var(--sub); font: 500 var(--fs-xs)/1.2 var(--font-ui); }
-.pin.is-app { --pin: var(--accent); --pin-soft: var(--accent-soft); }
-.pin.is-vault { --pin: #9a5f06; --pin-soft: rgba(154, 95, 6, 0.12); }
-:root[data-theme='dark'] .pin.is-vault { --pin: #e9b252; --pin-soft: rgba(233, 178, 82, 0.13); }
-.pin.is-vault .pin-dots { gap: 6px; padding: 7px; border: 1px solid var(--pin); border-radius: 14px; background: var(--pin-soft); }
-.pin.is-vault .pin-dot { display: grid; place-items: center; width: 30px; height: 36px; border: 0; border-radius: 8px; background: var(--surface); transform: none; }
-.pin.is-vault .pin-dot::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--pin); transform: scale(0); transition: transform var(--t-micro) var(--spring); }
-.pin.is-vault .pin-dot.is-on { background: var(--surface); } .pin.is-vault .pin-dot.is-on::after { transform: scale(1); }
-.pin.is-vault .pin-key { border-radius: 14px; border-color: var(--line-strong); box-shadow: 0 3px 0 var(--line-strong); font-family: var(--font-mono, monospace); }
-.pin.is-vault .pin-key:active:not(:disabled), .pin.is-vault .pin-key.is-hit { transform: translateY(3px); box-shadow: 0 0 0 var(--line-strong); }
-.pin.is-vault .pin-key.is-go { background: var(--pin); color: var(--surface); border-color: transparent; }
-.sheet:has(.pin.is-vault) { box-shadow: inset 0 3px 0 #c88a1e, var(--shadow-float); }
-.lock .pin-art { display: none; }   /* the lock screen has its own mark and title above the pad */
-@media (max-height: 700px) { .pin-art { display: none; } }
+/* The lock screen has its own padlock mark and title above the pad. */
+.lock .pin-kind { display: none; }

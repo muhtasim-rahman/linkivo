@@ -170,7 +170,10 @@ export function panel(spec, nav) {
   const acts = (spec.actions || []).filter(Boolean);
   // v2.7.6 (owner): up to 3 actions in one row, up to 6 in two, more in three
   const cols = acts.length <= 3 ? acts.length : acts.length <= 8 ? Math.ceil(acts.length / 2) : Math.ceil(acts.length / 3);
-  const foot = acts.length ? h('div', { class: ['adm-pf', cols >= 3 && 'is-tight'], style: `--cols:${cols}` }, ...acts.map((a) => (a.menu ? splitButton(a) : actButton(a)))) : null;
+  // v2.7.9 (owner): the two "mark" buttons fill the first row, the other one to three share the second (six columns: 3+3 over 6, 3+3 or 2+2+2)
+  const lead = acts.filter((a) => a.lead), rest = acts.filter((a) => !a.lead), paired = lead.length === 2 && rest.length >= 1 && rest.length <= 3;
+  const node = (a) => { const el = a.menu ? splitButton(a) : actButton(a); if (paired) el.style.setProperty('--span', String(a.lead ? 3 : 6 / rest.length)); return el; };
+  const foot = acts.length ? h('div', { class: ['adm-pf', (paired || cols >= 3) && 'is-tight', paired && 'is-paired'], style: `--cols:${paired ? 6 : cols}` }, ...(paired ? [...lead, ...rest] : acts).map(node)) : null;
   // what is on screen, so a quiet refresh can leave an unchanged column alone (a playing video, a shown picture and an open fold survive)
   const sig = `${nav.pos}/${nav.total}|${JSON.stringify(spec, (k, v) => (typeof v === 'function' || (typeof Node === 'function' && v instanceof Node) ? undefined : v))}`;
   const el = h('div', { class: 'adm-dt', 'data-sig': sig }, head, body, foot);

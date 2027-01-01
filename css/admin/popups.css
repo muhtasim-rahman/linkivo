@@ -132,7 +132,10 @@
 .adm-srcerr .adm-row { flex-wrap: wrap; } .adm-srcerr a.adm-btn { text-decoration: none; }
 
 /* ---- v2.7.8 (owner): backup is one narrow column: export, then a drop box and a compact preview */
-.adm-bkwrap { grid-template-columns: minmax(0, 720px); }
+.adm-bkwrap { grid-template-columns: minmax(0, 720px); justify-content: center; }
+.adm-bk-done { display: grid; justify-items: center; gap: var(--s2); padding: var(--s4) var(--s3); text-align: center; animation: adm-up-small 220ms var(--ease); }
+.adm-bk-done h3, .adm-bk-done p { margin: 0; }
+.adm-bk-tick { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: var(--success); background: color-mix(in srgb, var(--success) 16%, transparent); }
 .adm-drop { display: grid; justify-items: center; gap: 4px; padding: var(--s5) var(--s4); border: 1.5px dashed var(--line-strong); border-radius: var(--r-group); background: var(--surface-2); color: var(--sub); font: 500 var(--fs-sm)/1.4 var(--font-ui); cursor: pointer; transition: border-color var(--t-micro), background var(--t-micro); }
 .adm-drop[hidden] { display: none; }
 .adm-drop b { color: var(--text); font-size: var(--fs); } .adm-drop > * { pointer-events: none; }

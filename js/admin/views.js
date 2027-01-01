@@ -18,10 +18,11 @@ import { tag, when, fmt, flash, run, working, askConfirm, askText, askFields, ic
 import { avatar, emailNode, idNode, masked, personCell } from './people.js';
 import { browser } from './table.js';
 import { makeWhy } from './why.js';
-import { judgeRecord, mediaStage, recordSections, fetchAgain, addressFor } from './record.js';
+import { judgeRecord, mediaStage, recordSections, fetchAction, addressFor } from './record.js';
 import { isShown, onShownChange } from './panel.js';
 import { onMediaTimerChange } from './media-timer.js';
 import { accountCard } from './account.js';
+import { accessNode, rolesFor, atLeast } from './roles.js';
 import { exportSharedPages, readBackupFile, chunkRows } from './backup.js';
 import { ic } from './icons.js';
 
@@ -74,7 +75,7 @@ function confirmMark(verdict, c) {
 /** The two buttons every page shows: a press marks this link; the arrow offers link, subdomain or whole domain. */
 function markButtons(address, go) {
   const choices = scopeChoices(address);
-  return [['sensitive', 'Mark sensitive', 'eyeoff'], ['safe', 'Mark safe', 'check']].map(([verdict, label, icon]) => ({ label, icon, run: (b) => go(b, verdict, choices[0]),
+  return [['sensitive', 'Mark sensitive', 'eyeoff'], ['safe', 'Mark safe', 'check']].map(([verdict, label, icon]) => ({ label, icon, lead: true, run: (b) => go(b, verdict, choices[0]),
     menu: choices.length > 1 ? choices.map((c) => ({ label: c.label, hint: c.hint, icon: c.scope === 'link' ? 'link' : 'globe', run: (b) => go(b, verdict, c) })) : null }));
 }
 const statusChip = (j) => (j.sensitive ? ['Sensitive', 'warn'] : ['Safe', 'good']);
@@ -134,7 +135,7 @@ export function reports(ctx) {
         { title: 'Report', rows: [['Report key', g.key, { copy: true, wide: true }], ['Decided by', g.done && g.by ? emailNode(g.by) : '', { wide: true }], ['Undo until', g.done ? day(g.until) : '']] }].filter(Boolean),
       actions: g.done ? [{ label: 'Undo', icon: 'undo', run: undo(g, api) }] : [
         ...marks,
-        g.url ? { label: 'Fetch again', icon: 'refresh', run: (b) => fetchAgain({ row: g.page, key: g.page ? g.page.key : '', url: j.url, graphic: j.graphic }, b).then((ok) => (ok ? api.reload() : null)) } : null,
+        g.url ? fetchAction({ row: g.page, key: g.page ? g.page.key : '', url: j.url, graphic: j.graphic }, () => api.reload()) : null,
         { label: 'Dismiss', icon: 'x', kind: 'quiet', run: (b) => run(b, () => working(b, () => send(g, { action: 'dismiss' }, 'Dismissed', api))) }] };
   };
   const state = (g) => (g.done ? ['off', 'Reviewed'] : g.s >= g.n ? ['warn', 'Mostly reported sensitive'] : ['good', 'Mostly reported safe']);
@@ -237,6 +238,7 @@ export function lists(ctx) {
 }
 
 export function metadata(ctx) {
+  const canAll = atLeast(ctx.me.level, 'admin');
   let L = null, table = null;
   const judge = (r) => judgeRecord(L, { data: r.data || {}, key: r.key });
   const load = async ({ page, size, q, sort, dir }) => { const [r, l] = await Promise.all([call('/admin/master', { page, size, q, sort, dir }), sensitiveLists()]); L = l; return { rows: r.rows, total: r.total }; };
@@ -279,15 +281,15 @@ export function metadata(ctx) {
       sections: [whySection(j), j.url ? null : { note: 'No link address is kept for this page. Marking one link, or "Fetch again", asks you to paste it and checks it against the record.' }, ...recordSections(r.key, r, j)].filter(Boolean),
       actions: [
         ...markButtons(j.url || d.h, mark(r, j)),
-        { label: 'Fetch again', icon: 'refresh', run: (b) => fetchAgain({ row: r, key: r.key, url: j.url, graphic: j.graphic, host: d.h }, b).then((ok) => (ok ? refreshRow(r.key) : null)) },
+        fetchAction({ row: r, key: r.key, url: j.url, graphic: j.graphic, host: d.h }, () => refreshRow(r.key)),
         { label: 'Edit', icon: 'file', run: (b) => run(b, async () => { const full = await working(b, () => getFull(r.key)); if (!full) return flash('That record is gone.', true);
           const text = await askText({ title: 'Edit the record', text: 't title · d description · h site · i picture · sh screenshot · v video', value: JSON.stringify(full.data, null, 2),
             check: (v) => { try { const x = JSON.parse(v); if (!x || typeof x !== 'object' || Array.isArray(x)) return 'The record must be one object { ... }.'; return JSON.stringify(x).length > 4000 ? 'Too long: a record holds 4,000 characters.' : ''; } catch (e) { return `Not valid JSON: ${e.message}`; } } });
           if (text == null) return; await working(b, async () => { await call('/admin/master', { op: 'put', key: r.key, data: JSON.parse(text) }); await refreshRow(r.key); }); flash('Saved'); }) },
-        { label: 'Delete', icon: 'trash', kind: 'danger', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Delete this record?', text: 'Apps fetch the page again the next time someone saves that link.', word: 'delete', pin: true, action: 'Delete', danger: true }); if (!c) return; await working(b, () => call('/admin/master', { op: 'delete', key: r.key, confirm: c.pin })); await api.advance(); flash('Deleted'); }) }] };
+        canAll && { label: 'Delete', icon: 'trash', kind: 'danger', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Delete this record?', text: 'Apps fetch the page again the next time someone saves that link.', word: 'delete', pin: true, action: 'Delete', danger: true }); if (!c) return; await working(b, () => call('/admin/master', { op: 'delete', key: r.key, confirm: c.pin })); await api.advance(); flash('Deleted'); }) }] };
   };
   table = browser({ ctx, signal: ctx.signal, load, detail: spec, rowKey: (r) => r.key, search: 'Search title, site or key', empty: ['db', 'No records'], sort: { key: 'updated', dir: 'desc' },
-    tools: [iconBtn('download', 'Download all (encrypted)', (e) => exportSharedPages(e.currentTarget)), imp, file],
+    tools: canAll ? [iconBtn('download', 'Download all (encrypted)', (e) => exportSharedPages(e.currentTarget)), imp, file] : [],   // v2.7.9: admins and the owner only
     columns: [{ key: 'title', label: 'Title', sort: true, phone: 'title', render: (r) => (judge(r).sensitive && !isShown(r.key) ? coveredCell() : (r.data && r.data.t) || '(no title)') },
       { key: 'site', label: 'Site', sort: true, mono: true, phone: 'sub', render: (r) => (r.data && (r.data.h || r.data.s)) || '' },
       { key: 'type', label: 'Type', phone: 'end', render: (r) => (judge(r).sensitive ? tag('sensitive', 'warn') : tag((r.data && r.data.ty) || 'website')) },
@@ -319,28 +321,28 @@ export function accounts(ctx) {
 }
 
 /* v2.7.6 (owner): an admin's column is about access; their library belongs to People > Accounts. */
-const ROLE_CAN = { moderator: ['Reports', 'Sensitive rules', 'Shared pages'], admin: ['Everything a moderator can', 'Accounts', 'Defaults and notices', 'Audit log and backup', 'Add moderators'], owner: ['Everything an admin can', 'Add and remove admins', 'Change levels'] };
 export function team(ctx) {
-  const isOwner = ctx.me.level === 'owner'; let table = null, you = '';
-  const load = async () => { const r = await call('/admin/team'); you = r.you; return { rows: r.team }; };
+  const isOwner = ctx.me.level === 'owner'; let table = null, you = '', known = [];
+  const load = async () => { const r = await call('/admin/team'); you = r.you; known = r.team; return { rows: r.team }; };
   const add = h('button', { type: 'button', class: 'adm-btn is-main adm-add', 'aria-label': 'Add admin', title: 'Add admin' }, ic('plus', 16), h('span', { text: 'Add admin' }));
   add.addEventListener('click', async () => {
-    const v = await askFields({ title: 'Give admin access', text: 'They must have signed in to Linkivo once, and they need their own admin PIN.', fields: [{ name: 'email', label: 'E-mail', type: 'email', placeholder: 'name@example.com' }, { name: 'level', label: 'Level', options: [['moderator', 'Moderator: reports, rules, shared pages'], ...(isOwner ? [['admin', 'Admin: also settings, accounts, team']] : [])] }], pin: true, action: 'Add' });
+    const v = await askFields({ title: 'Give admin access', text: 'They must have signed in to Linkivo once, and they need their own admin PIN.', fields: [{ name: 'email', label: 'E-mail', type: 'email', placeholder: 'name@example.com' }, { name: 'level', label: 'Level', options: [['moderator', 'Moderator: reports, rules, shared pages'], ...(isOwner ? [['admin', 'Admin: also settings, accounts, team']] : [])] }], pin: true, action: 'Add',
+      check: (x) => (known.some((m) => m.email && m.email.toLowerCase() === x.email.toLowerCase()) ? 'This account is already on the team.' : '') });
     if (v) await run(add, async () => { await call('/admin/team', { op: 'add', email: v.email, level: v.level, confirm: v.pin }); flash('Added'); await table.refresh(); });
   });
   table = browser({ ctx, signal: ctx.signal, client: true, load, cls: 'is-people', rowKey: (m) => m.uid, search: 'Search team', empty: ['users', 'No team'], tools: [add], sort: { key: 'since', dir: 'asc' }, match: (m, q) => !q || `${m.name || ''} ${m.email || m.uid}`.toLowerCase().includes(q),
     columns: [{ key: 'email', label: 'Person', sort: true, phone: 'title', value: (m) => m.name || m.email || m.uid, render: (m) => personCell(m) }, { key: 'level', label: 'Job', sort: true, phone: 'end', render: (m) => tag(m.level, m.level === 'owner' ? 'good' : '') }, { key: 'since', label: 'Since', sort: true, phone: 'sub', render: (m) => date(m.since) }],
     detail: (m, api) => {
       const mine = m.uid === you, can = !mine && m.level !== 'owner' && (isOwner || m.level === 'moderator'), name = m.name || masked(m.email) || m.uid, acts = [];
-      if (can && isOwner) { const to = m.level === 'admin' ? 'moderator' : 'admin'; acts.push({ label: `Make ${to}`, icon: 'key', run: (b) => run(b, async () => { const c = await askConfirm({ title: `${name} becomes ${to}?`, text: `They get: ${ROLE_CAN[to].join(', ')}.`, pin: true, action: 'Change role' }); if (!c) return; await call('/admin/team', { op: 'level', uid: m.uid, level: to, confirm: c.pin }); flash('Role changed'); await api.reload(); }) }); }
+      if (can && isOwner) { const to = m.level === 'admin' ? 'moderator' : 'admin'; acts.push({ label: `Make ${to}`, icon: 'key', run: (b) => run(b, async () => { const c = await askConfirm({ title: `${name} becomes ${to}?`, text: `They can: ${rolesFor(to).can.join(', ').toLowerCase()}.`, pin: true, action: 'Change role' }); if (!c) return; await call('/admin/team', { op: 'level', uid: m.uid, level: to, confirm: c.pin }); flash('Role changed'); await api.reload(); }) }); }
       if (m.email) acts.push({ label: 'Write e-mail', icon: 'mega', run: () => location.assign(`mailto:${m.email}`) });
       if (can) acts.push({ label: 'Remove access', icon: 'trash', kind: 'danger', run: (b) => run(b, async () => { const c = await askConfirm({ title: 'Remove this admin?', text: `${name} loses access at once.`, word: 'remove', pin: true, action: 'Remove', danger: true }); if (!c) return; await call('/admin/team', { op: 'remove', uid: m.uid, confirm: c.pin }); flash('Removed'); await api.advance(); }) });
       return { kicker: mine ? 'You' : 'Admin', big: true, badge: avatar(m.photo, m.name || m.email, { big: true }), title: name, sub: m.email ? emailNode(m.email) : '',
         chips: [[m.level, m.level === 'owner' ? 'good' : '']],
         sections: [{ title: 'Admin access', rows: [['Level', m.level], ['Since', day(m.since)], ['Last seen', day(m.seen), { wide: true }]] },
-          { title: 'What this role can do', tags: ROLE_CAN[m.level] || [] },
+          { title: 'What this role can and cannot do', node: accessNode(m.level) },
           { fold: { label: 'Account', rows: [['Account id', idNode(m.uid), { wide: true }]] } },
-          { note: 'Admin access is kept in one place, the database. The Firebase list is no longer used.' }],
+          { note: 'Admin access is kept in one place: the admins table of the database.' }],
         actions: acts };
     } });
   return table;

@@ -45,4 +45,6 @@ export function initOfflineNotice() {
   if (wired || typeof window === 'undefined') return; wired = true;
   if (navigator.onLine === false) setTimeout(() => { if (navigator.onLine === false) showOfflineNotice(); }, 1200);
   window.addEventListener('offline', () => toast('You are offline. Changes are saved on this device.', { duration: 5000, action: { label: 'What works?', onClick: () => showOfflineNotice() } }));
+  // v2.7.9 (owner): say when the connection is back too (the engine starts syncing on the same event)
+  window.addEventListener('online', () => toast(getSession().mode === 'account' ? 'Back online. Your changes are syncing.' : 'Back online.'));
 }

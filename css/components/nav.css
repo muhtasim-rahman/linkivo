@@ -112,13 +112,14 @@ html[data-admin='true'] .avatar .avatar-admin { display: grid; }
 .pf-badge { overflow: visible; } .pf-text { overflow: hidden; } .pf-avatar { position: relative; z-index: 1; }
 
 /* v2.7.8 (owner): hold the Menu button: a ring in the shape of the active marker fills (js/features/shell/hold-menu.js) */
-.hold-ring { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); pointer-events: none; animation: hold-in 160ms var(--ease); transition: opacity 160ms, transform 300ms var(--spring); }
-.hold-ring svg { display: block; overflow: visible; }
-.hold-ring rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: hold-fill var(--fill) linear forwards; }
+.hold-ring { position: absolute; left: 50%; top: 50%; z-index: -1; width: 42px; height: 42px; margin: -21px 0 0 -21px; pointer-events: none; animation: hold-in 160ms var(--ease); transition: opacity 160ms, transform 300ms var(--spring); }
+.hold-ring svg { display: block; transform: rotate(-90deg); }
+.hold-ring circle { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: hold-fill var(--fill) linear forwards; }
+.bar.is-held .bar-marker { opacity: 0; }   /* v2.7.9 (owner): the current-tab circle fades before the progress ring appears */
 .hold-tip { position: absolute; left: 50%; bottom: calc(100% + 16px); transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-float); color: var(--text); font: 600 var(--fs-xs)/1 var(--font-ui); white-space: nowrap; }
 .bar-item:last-child .hold-tip { left: auto; right: 0; transform: none; }
 .hold-ring.is-off { opacity: 0; }
-.hold-ring.is-done { opacity: 0; transform: translate(-50%, -50%) scale(1.3); transition: opacity 300ms, transform 300ms var(--spring); }
-.hold-ring.is-done rect { stroke-dashoffset: 0; animation: none; }
+.hold-ring.is-done { opacity: 0; transform: scale(1.35); transition: opacity 300ms, transform 300ms var(--spring); }
+.hold-ring.is-done circle { stroke-dashoffset: 0; animation: none; }
 @keyframes hold-fill { to { stroke-dashoffset: 0; } }
-@keyframes hold-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } }
+@keyframes hold-in { from { opacity: 0; transform: scale(0.7); } }

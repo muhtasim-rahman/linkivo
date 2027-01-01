@@ -103,17 +103,19 @@ function fit(data) {
 }
 const MORE = [['s', 'Site name'], ['au', 'Author'], ['p', 'Published'], ['l', 'Language'], ['ty', 'Type'], ['k', 'Keywords'], ['i', 'Picture'], ['sh', 'Screenshot'], ['v', 'Video'], ['a', 'Sound'], ['f', 'Icon'], ['c', 'Canonical']];
 
-export async function fetchAgain({ row = null, key = '', url = '', graphic = false, host = '' } = {}, button) {
+/** The "Fetch again" footer button (v2.7.9, owner: the choice sits beside the button, not in a dialog in the middle): the main press asks our server, the arrow lists the other ways. */
+export function fetchAction(opts, after) {
+  const go = (by) => (b) => fetchAgain({ ...opts, by }, b).then((ok) => (ok ? after() : null));
+  return { label: 'Fetch again', icon: 'refresh', run: go('worker'), menu: [['worker', 'Linkivo server', 'refresh'], ['microlink', 'Microlink', 'link'], ['thum', 'thum.io screenshot', 'eye']].map(([by, label, icon]) => ({ label, icon, run: go(by) })) };
+}
+export async function fetchAgain({ row = null, key = '', url = '', graphic = false, host = '', by = 'worker' } = {}, button) {
   const link = web(url) || (key ? await addressFor(key, { url: '', host }) : '');
   if (!link) return false;
-  const pick = await askFields({ title: 'Fetch this page again', text: link.length > 90 ? `${link.slice(0, 90)}…` : link, action: 'Fetch',
-    fields: [{ name: 'by', label: 'With', options: [['worker', 'Linkivo server'], ['microlink', 'Microlink'], ['thum', 'thum.io screenshot']] }] });
-  if (!pick) return false;
   let fields = null;
   await run(button, () => working(button, async () => {
-    if (pick.by === 'thum') { fields = { sh: thumUrl(link, 960) }; return; }
-    const r = pick.by === 'microlink' ? await microlinkMeta(link) : ((await metaFetch(link)).results || [])[0];
-    if (!r || r.ok === false) { flash(pick.by === 'microlink' ? failureNote() : `The server could not read the page${r && r.error ? ` (${say(r.error)})` : ''}.`, true); return; }
+    if (by === 'thum') { fields = { sh: thumUrl(link, 960) }; return; }
+    const r = by === 'microlink' ? await microlinkMeta(link) : ((await metaFetch(link)).results || [])[0];
+    if (!r || r.ok === false) { flash(by === 'microlink' ? failureNote() : `The server could not read the page${r && r.error ? ` (${say(r.error)})` : ''}.`, true); return; }
     fields = toFields(r);
   }));
   if (!fields || !Object.keys(fields).length) return false;

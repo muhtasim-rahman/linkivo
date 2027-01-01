@@ -5,7 +5,7 @@
  *          Sync has no push channel: changes are FETCHED on start, on focus, when the network comes back, shortly after a write and every 30 s while the app is on screen.
  *          Sign-in stays on Firebase: the ID token is the database token. It needs the claim role=authenticated, which the Worker sets (POST /auth/sync, once per start).
  * API: createSupabaseAdapter({ firebase }) -> { now, update, sync (-> { unsubscribe, resync }), watchTick, get, recent, watchValue, watchRecent, shallowKeys }
- *      publicGet(path) -> the shared lists anyone may read      dbError(status, body) -> Error with .code and .permanent
+ *      publicGet(path) -> the shared lists anyone may read      metaLookup(keys) -> { key: record } (v2.7.9)      dbError(status, body) -> Error with .code and .permanent
  */
 import { SUPABASE_URL, SUPABASE_KEY, WORKER_URL } from '../core/config.js';
 import { log } from '../core/logger.js';
@@ -37,6 +37,15 @@ export async function publicGet(path, fetchFn = fetch) {
   if (path === 'sensitiveSafe') return Object.fromEntries(rows.map((r) => [r.key, true]));
   if (path === 'sensitiveReports') return Object.fromEntries(rows.map((r) => [r.key, { n: r.n }]));
   return rows[0] ? rows[0].value : null;
+}
+
+/** v2.7.9: the shared page list answers only for keys the caller already knows (sql/v2.7/v2.7.9.sql), so one public call serves accounts AND guests:
+ *  no token, no Worker. At most 500 keys a call. Gives up after 8 s so an import never waits on it. -> { key: record } */
+export async function metaLookup(keys, fetchFn = (...a) => fetch(...a)) {
+  const stop = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {};
+  const res = await fetchFn(`${SUPABASE_URL}/rest/v1/rpc/meta_lookup`, { method: 'POST', cache: 'no-store', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_keys: keys }), ...stop });
+  if (!res.ok) throw new Error(`lookup failed (${res.status})`);
+  return (await res.json()) || {};
 }
 
 export function createSupabaseAdapter({ firebase, fetchFn = (...a) => fetch(...a) }) {

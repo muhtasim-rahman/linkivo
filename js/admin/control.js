@@ -79,10 +79,10 @@ export async function defaults() {
     // v2.7.5 (owner: the boxes did not line up): every part has its own grid column, so the box keeps its place whether or not Save or the tick shows
     return { k, max, f, node: h('div', { class: 'adm-frow is-limit' }, h('span', { class: 'adm-frow-l', text: label }), h('span', { class: 'adm-slot' }, f.tick), f.el, h('span', { class: 'adm-fine', text: `up to ${max}` })) };
   });
-  const rows = [], blocks = [], bySection = new Map();
+  const rows = [], blocks = [], bySection = new Map(), groups = [];   // groups: what the settings search shows and hides (v2.7.9)
   for (const e of eligibleEntries(CATALOG)) { if (!bySection.has(e.section)) bySection.set(e.section, []); bySection.get(e.section).push(e); }
   for (const [section, entries] of bySection) {
-    const body = [];
+    const body = [], found = [];
     for (const e of entries) {
       const opts = e.type === 'switch' ? [['true', 'On'], ['false', 'Off']] : (e.options || []).map((o) => [String(o.value), o.label]); if (!opts.length) continue;
       const k = encodeKey(e.key), value = () => (state.cur[k] === undefined ? '' : String(state.cur[k]));
@@ -90,11 +90,28 @@ export async function defaults() {
       const a = instantChoice([['', 'App default'], ...opts], value(), `${e.label} default`, async (v) => { const next = { ...state.cur }; if (v === '') delete next[k]; else next[k] = e.type === 'switch' ? v === 'true' : v; state.cur = await setCfg('appDefaults', next); });
       const b = instant(lock.input, () => lock.input.checked, (v) => { lock.input.checked = v; }, async (v) => { const next = new Set(state.locks); if (v) next.add(k); else next.delete(k); state.locks = new Set(await setCfg('appLocks', [...next])); });
       rows.push({ sync: () => { a.set(value()); b.set(state.locks.has(k)); } });
-      body.push(h('div', { class: 'adm-frow is-setting', title: e.desc || '' }, h('span', { class: 'adm-frow-l' }, h('span', { text: e.label })), h('span', { class: 'adm-slot' }, a.tick, b.el), a.el, lock.el));
+      const row = h('div', { class: 'adm-frow is-setting', title: e.desc || '' }, h('span', { class: 'adm-frow-l' }, h('span', { text: e.label })), h('span', { class: 'adm-slot' }, a.tick, b.el), a.el, lock.el);
+      found.push({ row, text: [section, e.label, e.desc, ...(e.keywords || []), ...opts.map((o) => o[1])].join(' ').toLowerCase() });
+      body.push(row);
     }
-    if (body.length) blocks.push(h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h', text: cap(section) }), ...body));
+    if (body.length) { const card = h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h', text: cap(section) }), ...body); blocks.push(card); groups.push({ card, found }); }
   }
-  return { el: h('div', { class: 'adm-forms' }, h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('sliders', 16), 'Limits'), ...limits.map((l) => l.node)), h('div', { class: 'adm-forms-g' }, ...blocks)),
+  /* v2.7.9 (owner): a search box for the settings only (the limits above are four rows and need none). Rows are hidden, never rebuilt. */
+  const search = h('input', { class: 'adm-search', type: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings', autocomplete: 'off', spellcheck: 'false' });
+  const none = h('p', { class: 'adm-nomatch', role: 'status', hidden: true, text: 'No setting matches. Try another word.' });
+  const filter = () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean); let any = false;
+    for (const g of groups) {
+      let shown = 0;
+      for (const f of g.found) { const hit = words.every((w) => f.text.includes(w)); f.row.hidden = !hit; if (hit) shown++; }
+      g.card.hidden = !shown; any = any || shown > 0;
+    }
+    none.hidden = any;
+  };
+  search.addEventListener('input', filter);
+  search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; filter(); } });
+  const finder = h('label', { class: 'adm-searchbox is-big adm-setfind' }, ic('search', 16), search, h('kbd', { class: 'adm-kbd', 'aria-hidden': 'true', title: 'Press / to search', text: '/' }));
+  return { el: h('div', { class: 'adm-forms' }, h('section', { class: 'adm-card' }, h('h3', { class: 'adm-h' }, ic('sliders', 16), 'Limits'), ...limits.map((l) => l.node)), finder, none, h('div', { class: 'adm-forms-g' }, ...blocks)),
     dirty: () => limits.filter((l) => l.f.dirty()).length,
     refresh: () => queued(async () => { await read(); rows.forEach((r) => r.sync()); limits.forEach((l) => l.f.set(state.lim[l.k] ?? l.max)); }) };
 }

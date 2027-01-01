@@ -25,7 +25,7 @@ export function initTooltips() {
   const tip = document.createElement('div');
   tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.id = 'lk-tip';
   document.body.appendChild(tip);
-  let target = null, hoverTimer = 0, hideTimer = 0, press = null, swallowClick = false;
+  let target = null, hoverTimer = 0, hideTimer = 0, press = null, swallowClick = false, touchedAt = 0;
 
   const find = (node) => (node && node.closest ? node.closest(TIP_SELECTOR) : null);
 
@@ -46,7 +46,8 @@ export function initTooltips() {
 
   function show(el) {
     const text = tipTextOf(el);
-    if (!text) return;
+    // v2.7.9 (owner: two tooltips on Menu): a button with its own hold action never gets this one after a touch, by any path (long press, focus, emulated hover)
+    if (!text || (el.hasAttribute('data-hold') && Date.now() - touchedAt < 5000)) return;
     clearTimeout(hideTimer);
     target = el;
     tip.textContent = text;
@@ -81,7 +82,9 @@ export function initTooltips() {
   // ---- touch: long-press
   function onDown(e) {
     if (e.pointerType === 'mouse') return;
+    touchedAt = Date.now();
     const el = find(e.target);
+    if (el && el.hasAttribute('data-hold')) { hide(); return; }
     if (!el) return;
     press = { el, x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => { if (el.hasAttribute('data-hold')) return; press.fired = true; swallowClick = true; show(el); }, LONG_PRESS_MS) };   // v2.7.8: a held button with its own action shows no tooltip
   }

@@ -75,7 +75,7 @@ export async function undoImport(engine, imp) {
   return ids.length;
 }
 
-export function registerImportJobs({ queue, engine, fetchMeta }) {
+export function registerImportJobs({ queue, engine, fetchMeta, lookup = null }) {
   queue.register('import', async (job, ctx) => {
     const p = job.params;
     const chunks = chunk(p.items, CHUNK);
@@ -89,8 +89,18 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
     const todo = []; for (let i = prefix; i < chunks.length; i++) todo.push(i);
     const sizeDone = () => { let n = 0; for (const i of finished) n += chunks[i].length; return n; };
 
+    // v2.7.9 (owner): what the shared list already knows is written WITH the links, so a known page never waits for the Worker or any other service.
+    // A restored backup carries its own data. A list that can not be reached only means the links are read afterwards, as before.
+    let known = new Map();
+    if (lookup && p.kind !== 'native' && todo.length) known = await lookup(todo.flatMap((i) => chunks[i].map((x) => x.url))).catch((e) => { log.warn('import', 'the shared list could not be asked', e); return new Map(); });
+    job.filled = job.filled || [];   // ids that got their details from the list: the title fetch leaves them alone
+
     const res = await runParallel(todo, async (idx) => {
-      const r = await engine.addLinks(chunks[idx], { fid: p.fid, imp: p.imp, dedupe: p.dedupe, keepIds: true, perItemFolder: p.perItemFolder, recount: false, chained: false });
+      const found = new Map();
+      const items = chunks[idx].map((x) => { const m = known.get(x.url); if (!m) return x; found.set(x.id, m); return { ...x, ...(metaPatch(x, m) || {}) }; });
+      const r = await engine.addLinks(items, { fid: p.fid, imp: p.imp, dedupe: p.dedupe, keepIds: true, perItemFolder: p.perItemFolder, recount: false, chained: false });
+      const extras = []; for (const rec of r.added) { if (!found.has(rec.id)) continue; job.filled.push(rec.id); const x = metaExtras(found.get(rec.id)); if (x) extras.push([rec.id, x]); }
+      if (extras.length) await engine.saveLinkMeta(extras).catch((e) => log.warn('import', 'page data of known pages not saved', e));
       if (!job.stats.byChunk[idx]) job.stats.byChunk[idx] = [r.added.length + r.existing, r.skipped, r.invalid];
       finished.add(idx);
       while (finished.has(prefix)) prefix++;
@@ -118,11 +128,12 @@ export function registerImportJobs({ queue, engine, fetchMeta }) {
     job.live = [];
     ctx.progress({ done: total, total, cursor: chunks.length });
     job.result = { saved: job.stats.saved, skipped: job.stats.skipped, invalid: job.stats.invalid, imp: p.imp, fid: p.fid };
-    await logActivity(engine, 'import', `${job.stats.saved} links saved, ${job.stats.skipped} duplicates skipped`);
+    await logActivity(engine, 'import', `${job.stats.saved} links saved, ${job.stats.skipped} duplicates skipped${job.filled.length ? `, ${job.filled.length} with details from the shared list` : ''}`);
     job.params = { ...p, items: [], updates: [], meta: [] };       // the finished job keeps only what Undo and the summary need, not thousands of links
 
     if (p.enrich && p.kind !== 'native') {
-      const ids = engine.linksOfImport(p.imp).map((l) => l.id);
+      const done = new Set(job.filled);
+      const ids = engine.linksOfImport(p.imp).map((l) => l.id).filter((id) => !done.has(id));
       if (ids.length) await queue.enqueue({ type: 'enrich', title: 'Fetching titles', params: { ids }, chip: true });
     }
   });

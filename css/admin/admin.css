@@ -171,6 +171,15 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 .adm-needs:empty { display: none; }
 .adm-clear { display: flex; align-items: center; gap: var(--s2); margin: calc(var(--s2) * -1) 0; color: var(--sub); font-size: var(--fs-sm); }
 .adm-clear .adm-ic { color: var(--success); }
+/* v2.7.9: what a level can and cannot do (roles.js) */
+.adm-access-box { display: grid; gap: var(--s3); }
+.adm-access { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: 1.4; }
+.adm-access li { display: flex; align-items: flex-start; gap: var(--s2); }
+.adm-access .adm-ic { flex: none; margin-top: 2px; color: var(--success); }
+.adm-access.is-cannot { color: var(--sub); }
+.adm-access.is-cannot .adm-ic { color: var(--sub); }
+.adm-yours { display: grid; gap: var(--s3); max-width: 560px; }
+.adm-dlg-err { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
 @media (max-width: 1100px) { .adm-dash { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
   .adm-ov { gap: var(--s3); } .adm-dash { gap: var(--s3); }
@@ -217,6 +226,8 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 /* ---- forms (defaults, notices, statistics, testing, dialogs) */
 .adm-forms { display: grid; gap: var(--s4); max-width: 860px; margin: 0 auto; }
 .adm-forms-g { display: grid; gap: var(--s4); }
+.adm-setfind { flex: none; } .adm-frow[hidden], .adm-card[hidden] { display: none; }
+.adm-nomatch { margin: 0; padding: var(--s4); text-align: center; color: var(--sub); font-size: var(--fs-sm); }
 .adm-frow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) auto; align-items: center; gap: var(--s3); min-height: 48px; border-bottom: 1px solid var(--line); padding: var(--s1) 0; } .adm-frow:last-child { border-bottom: 0; }
 .adm-frow-l { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); min-width: 0; } .adm-frow-k { display: inline-flex; align-items: center; gap: 6px; color: var(--sub); }
 .adm-typed { display: flex; align-items: center; gap: var(--s2); min-width: 0; } .adm-typed > .adm-in, .adm-typed > .adm-ta { flex: 1; }
@@ -357,6 +368,7 @@ th[aria-sort] .adm-sort { color: var(--text); } th[aria-sort] .adm-sort .adm-ic 
 
 /* busy buttons (a spinner where the icon or label is, the size stays) */
 .is-working { position: relative; }
+.is-working { -webkit-text-fill-color: transparent; }   /* v2.7.9: a label that is bare text was drawn under the spinner; the spinner takes `color`, so it stays */
 .is-working > * { visibility: hidden; }
 .is-working::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: lk-spin 0.7s linear infinite; }
 .adm-btn.is-working[disabled], .adm-act.is-working[disabled], .adm-ib.is-working[disabled] { opacity: 1; }

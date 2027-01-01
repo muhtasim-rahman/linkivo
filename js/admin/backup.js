@@ -146,6 +146,18 @@ export function backup() {
   for (const type of ['dragleave', 'drop']) drop.addEventListener(type, () => drop.classList.remove('is-over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); open(e.dataTransfer?.files?.[0]); });
 
+  /** v2.7.9 (owner): the file and its Import button are gone once it is in, so it can not be run a second time by mistake. */
+  function finished(name, r) {
+    release?.(); release = null;
+    found.replaceChildren(h('div', { class: 'adm-bk-done', role: 'status' },
+      h('span', { class: 'adm-bk-tick' }, ic('check', 26)),
+      h('h3', { text: 'Import finished' }),
+      h('p', { text: `${fmt(r.written)} written, ${fmt(r.same)} already there${r.bad ? `, ${fmt(r.bad)} not valid` : ''}.` }),
+      h('p', { class: 'adm-fine', text: name }),
+      btn('Import another file', { kind: 'quiet', onClick: clear })));
+    flash('Imported');
+  }
+
   function preview(data, name) {
     const plan = importPlan(data);
     if (!plan.length || data.app !== 'linkivo') { found.replaceChildren(h('p', { class: 'adm-fine', text: 'This is not a Linkivo panel backup.' })); return; }
@@ -163,12 +175,13 @@ export function backup() {
       const c = await askConfirm({ title: replace ? 'Replace with the file?' : 'Import what is missing?', text: replace ? 'Rows with the same key take the values from the file, for everyone. This cannot be undone.' : 'Only rows that are not there yet are written.', word: replace ? 'replace' : '', pin: true, action: 'Import', danger: replace });
       if (!c) return;
       bar.hidden = false; other.disabled = true;
+      let result = null;
       await run(go, () => working(go, () => guarded('The import is still running.', async () => {
         const r = await restore(plan, mode, c.pin, (part, text) => { bar.firstChild.style.width = `${Math.round(part * 100)}%`; bar.setAttribute('aria-valuenow', String(Math.round(part * 100))); note.textContent = text; });
-        note.textContent = `${fmt(r.written)} written, ${fmt(r.same)} already there${r.bad ? `, ${fmt(r.bad)} not valid` : ''}.`;
-        release?.(); release = null; flash('Imported');
+        result = r;
       })));
       other.disabled = false;
+      if (result) finished(name, result);
     });
     found.replaceChildren(
       h('p', { class: 'adm-bk-meta' }, h('b', { text: name }), h('span', { text: `${data.at ? `Made ${new Date(data.at).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}` : 'No date in the file'}${data.plain ? ' · older file without encryption' : ''}` })),

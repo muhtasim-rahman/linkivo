@@ -119,6 +119,8 @@ video.adm-pic { background: #000; }
 .adm-split-i:focus-visible { background: var(--accent-soft); }
 @media (hover: hover) { .adm-split-i:hover { background: var(--accent-soft); } }
 .adm-pf.is-tight .adm-split > .adm-act:first-child { flex-direction: column; }
+.adm-pf.is-paired > * { grid-column: span var(--span, 3); min-width: 0; }
+.adm-pf.is-paired > :nth-child(2) .adm-split-m, .adm-pf.is-paired > :last-child .adm-split-m { left: auto; right: 0; }   /* v2.7.9: a menu on the right half opens leftwards */
 
 /* v2.7.7: "Save what was found?" — picture and facts scroll inside a window that keeps its height */
 .adm-dlg.is-preview[open] { display: flex; flex-direction: column; }

@@ -177,7 +177,7 @@ export function choice(options, value = options[0][0], label = 'Choose') {
 export const dropdown = (options, value, onChange, label) => createSelect({ options: options.map(([v, l]) => ({ value: String(v), label: String(l) })), value: String(value), onChange, label, align: 'end' });
 
 /** A small dialog with a few fields (text / email / choice). Resolves { name: value } or null. `pin` also asks the admin PIN again and adds it as `pin`. */
-export function askFields({ title, text = '', fields, action = 'Save', pin = false, danger = false }) {
+export function askFields({ title, text = '', fields, action = 'Save', pin = false, danger = false, check = null }) {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'adm-dlg', 'aria-label': title }), inputs = {};
     const nodes = fields.map((f) => {
@@ -187,10 +187,17 @@ export function askFields({ title, text = '', fields, action = 'Save', pin = fal
     });
     const code = pin ? pinInput() : null, go = btn(action, { kind: danger ? 'danger' : 'main' }), no = btn('Cancel', { kind: 'quiet' });
     let out = null;
-    go.addEventListener('click', () => { out = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, String(el.value).trim()])); if (code) out.pin = code.value; dlg.close(); }); no.addEventListener('click', () => dlg.close());
+    const wrong = h('p', { class: 'adm-dlg-err', role: 'alert', hidden: true });
+    go.addEventListener('click', () => {
+      const v = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, String(el.value).trim()]));
+      const why = check ? check(v) : '';   // v2.7.9: refuse here, before anything is sent
+      if (why) { wrong.textContent = why; wrong.hidden = false; return; }
+      out = v; if (code) out.pin = code.value; dlg.close();
+    });
+    no.addEventListener('click', () => dlg.close());
     dlg.addEventListener('close', () => { dlg.remove(); resolve(out); });
     submitOnEnter(dlg, go);
-    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ...nodes, code && field('Admin PIN, to be sure it is you', code), h('div', { class: 'adm-dlg-row' }, no, go));
+    dlg.append(h('h2', { class: 'adm-dlg-t', text: title }), text ? h('p', { class: 'adm-dlg-p', text }) : null, ...nodes, code && field('Admin PIN, to be sure it is you', code), wrong, h('div', { class: 'adm-dlg-row' }, no, go));
     openDialog(dlg); const first = Object.values(inputs)[0]; (first && first.focus ? first : go).focus({ preventScroll: true });
   });
 }

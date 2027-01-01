@@ -3,7 +3,8 @@
  * v2.5.1 (owner: "on a PC, clicking keys and typing mix up, and the last key stays lit"): the keys never take focus from a mouse click (mousedown is cancelled), focus stays on the pad, a typed digit
  *          flashes its key for a moment (class is-hit), Space/Enter on a focused key no longer adds a digit twice, and the digits of the physical keyboard work anywhere on the page while a pad
  *          is on screen (only the newest pad listens, so the lock screen below a PIN popup stays quiet).
- * Purpose: the PIN keypad used by the lock screen and by every place that asks for a PIN (4 to 8 digits). Big round keys (56px, comfortable for a thumb), dots that grow as digits
+ * v2.7.9 (owner: one clean design, open round keys): no drawings and no second colour. App PIN and Folder code share the layout; a small icon and name say which one it is.
+ * Purpose: the PIN keypad used by the lock screen and by every place that asks for a PIN (4 to 8 digits). Open round keys that fill the width (56px high, comfortable for a thumb), dots that grow as digits
  *          are typed, a check key (or Enter, or the 8th digit) to send, backspace, and the physical keyboard works too. After a wrong PIN the dots shake once; while the app is
  *          locked out the keys are disabled and a countdown is shown. The PIN is only ever held in memory here, in a variable that is cleared after use.
  * API: buildPinPad({ onSubmit(pin) -> Promise, min = 4, max = 8, submitLabel, autoAt (length or () => length, v2.5.2), autoMax (default true), kind: 'app' | 'vault' (v2.7.8) }) -> { el, reset(), message(text, kind?), shake(), lockFor(seconds, text?), setBusy(bool), focus() }
@@ -21,17 +22,6 @@ export function isWeakPin(pin) {
 }
 
 const pads = [];   // every live pad, newest last (see docKey)
-/* v2.7.8 (owner: the two looked the same and were easy to mix up): the app PIN is a phone with a padlock in the accent colour with round keys;
- * the folder code is a safe in brass with square keys, six slots and a dial that turns with every digit. */
-const ART = {
-  app: '<rect x="22" y="4" width="36" height="64" rx="9" class="a-body"/><path d="M34 10h12" class="a-line"/><path d="M33 36v-5a7 7 0 0 1 14 0v5" class="a-line"/><rect x="29" y="36" width="22" height="18" rx="5" class="a-fill"/><circle cx="40" cy="44" r="2.6" class="a-hole"/><path d="M40 45v4" class="a-hole-l"/>',
-  vault: '<rect x="6" y="6" width="68" height="58" rx="10" class="a-body"/><rect x="13" y="13" width="54" height="44" rx="6" class="a-line"/><path d="M13 23h-5M13 47h-5M18 64v4M62 64v4" class="a-line"/><g class="a-dial"><circle cx="40" cy="35" r="13" class="a-fill"/><circle cx="40" cy="35" r="4" class="a-hole"/><path d="M40 22v6M40 42v6M27 35h6M47 35h6" class="a-hole-l"/></g><path d="M58 31v8" class="a-line"/>'
-};
-const artFor = (kind) => {
-  const box = h('div', { class: 'pin-art', 'aria-hidden': 'true' });
-  box.innerHTML = `<svg viewBox="0 0 80 72" width="80" height="72" fill="none">${ART[kind]}</svg>`;   // safe: the two fixed drawings of this file, no outside text
-  return box;
-};
 export function buildPinPad({ onSubmit, min: minIn = 4, max: maxIn = 8, submitLabel = 'Unlock', autoAt = 0, autoMax = true, kind = 'app' } = {}) {
   // v2.5.4: min and max may be functions, so a pad that was built for a known PIN length opens up again (4 to 8) once that length turned out to be stale (the PIN was changed on another device)
   const lo = () => (typeof minIn === 'function' ? minIn() : minIn), hi = () => (typeof maxIn === 'function' ? maxIn() : maxIn);
@@ -44,8 +34,9 @@ export function buildPinPad({ onSubmit, min: minIn = 4, max: maxIn = 8, submitLa
   const back = key(icon('arrow-left', { size: 22 }), 'is-aux', () => { value = value.slice(0, -1); paint(); }, 'Delete the last digit');
   const go = key(icon('check', { size: 24 }), 'is-go', () => submit(), submitLabel);
   const grid = h('div', { class: 'pin-grid' }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(digit), back, digit(0), go);
-  const badge = h('div', { class: 'pin-kind' }, h('b', { text: kind === 'vault' ? 'Folder code' : 'App PIN' }), h('span', { text: kind === 'vault' ? 'Opens locked folders' : 'Opens Linkivo' }));
-  const el = h('div', { class: ['pin', `is-${kind === 'vault' ? 'vault' : 'app'}`], tabindex: '-1' }, h('div', { class: 'pin-head' }, artFor(kind === 'vault' ? 'vault' : 'app'), badge), dots, msg, grid);
+  const vault = kind === 'vault';
+  const which = h('p', { class: 'pin-kind' }, icon(vault ? 'folder' : 'lock', { size: 16 }), h('span', { text: vault ? 'Folder code' : 'App PIN' }));
+  const el = h('div', { class: ['pin', vault ? 'is-vault' : 'is-app'], tabindex: '-1' }, which, dots, msg, grid);
 
   function paint() {
     const n = Math.max(lo(), value.length), known = typeof autoAt === 'function' ? autoAt() : autoAt;
@@ -53,7 +44,6 @@ export function buildPinPad({ onSubmit, min: minIn = 4, max: maxIn = 8, submitLa
     dots.replaceChildren(...Array.from({ length: n }, (_, i) => h('span', { class: ['pin-dot', i < value.length && 'is-on'] })), ...(more ? [h('span', { class: 'pin-dot is-more' })] : []));
     dots.setAttribute('aria-label', `${value.length} digit${value.length === 1 ? '' : 's'} entered, at least ${lo()}`);
     const off = busy || until > Date.now();
-    el.style.setProperty('--turn', `${value.length * 60}deg`);
     for (const k of keys) k.disabled = off;
     go.disabled = off || value.length < lo(); back.disabled = off || !value.length;
   }
